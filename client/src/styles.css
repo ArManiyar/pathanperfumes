@@ -1,0 +1,19 @@
+:root { --bg:#1c1410; --ink:#f3e9d8; --muted:#b9a88f; --gold:#c9a24b; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #root { min-height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: Georgia, "Times New Roman", serif; }
+main {
+  min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; text-align: center; padding: 32px 24px; max-width: 52rem; margin: 0 auto;
+}
+h1 { font-size: clamp(2.4rem, 8vw, 4rem); font-weight: 400; letter-spacing: .04em; line-height: 1.1; }
+.rule { width: 64px; height: 1px; background: var(--gold); margin: 28px auto; }
+p { color: var(--muted); font-size: 1.1rem; line-height: 1.7; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; width: 100%; margin-top: 32px; }
+.card { border: 1px solid #3a2d22; padding: 20px; text-align: left; }
+.card h2 { font-size: 1.2rem; font-weight: 400; color: var(--ink); margin-bottom: 8px; }
+.small { font-size: .95rem; }
+.price { display: block; margin-top: 12px; color: var(--gold); }
+.btn { display: inline-block; margin-top: 32px; padding: 12px 28px; border: 1px solid var(--gold); color: var(--gold); text-decoration: none; }
+.btn:hover, .btn:focus-visible { background: var(--gold); color: var(--bg); }
+.note { margin-top: 24px; color: var(--muted); }
