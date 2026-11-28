@@ -1,34 +1,62 @@
-# pathanperfumes.com (MERN)
+# pathanperfumes.com (React + Node/Express + MySQL)
 
 ```
-pathanperfumes-mern/
-├── server/   Express + MongoDB (Mongoose): products, login, admin-only product editing
-└── client/   React (Vite): storefront homepage UI (responsive, dummy art + products)
+React (Vite)  ──►  Express API (Node 18+)  ──►  MySQL 8 (any external host, or local Docker)
+ client/             server/                      server/src/db/migrations/*.sql
 ```
 
-API
-- GET  /api/hello                health check
+```
+server/src/
+  index.js            app setup, security headers, CORS, graceful shutdown
+  config/db.js        mysql2 connection pool, transactions, SSL handling
+  db/migrations/      numbered .sql files (the schema lives here)
+  db/migrate.js       applies pending migrations (npm run migrate)
+  repositories/       all SQL (userRepo, productRepo)
+  routes/             HTTP endpoints (health, auth, products)
+  middleware/         JWT auth + admin check
+  utils/              validation, error handling, password hashing
+  scripts/seed.js     admin user + sample perfumes (safe to re-run)
+client/src/           storefront UI (components/, data/dummy.js)
+```
+
+## API
+- GET  /api/hello                health check (also reports database status)
 - GET  /api/products             list (?q=, ?category=, ?page=, ?limit=)
 - GET  /api/products/:slug       one product
 - POST /api/auth/register        create customer account
 - POST /api/auth/login           returns a JWT
 - GET  /api/auth/me              current user (Bearer token)
-- POST/PUT/DELETE /api/products  admin only
+- POST/PUT/DELETE /api/products  admin only (PUT with `variants` replaces the variant list)
 
-## 1. Run on your computer
+Products come back as `{ id, slug, name, brand, description, category, image, notes:{top,heart,base}, variants:[{id,sizeMl,price,stock,sku}] }`. Prices are in rupees.
 
-You need Node 18+ and a MongoDB database. Easiest: a free MongoDB Atlas cluster
-(cloud.mongodb.com), then copy its connection string.
+## 1. Database
+
+Any MySQL 8.0+ server works (MariaDB 10.5+ also works). Pick one:
+
+**Hosted MySQL** (Hostinger remote MySQL, Aiven, DigitalOcean, AWS RDS, ...)
+1. Create a database and a user. If the host has an IP allow-list, add your API server's IP.
+2. Build the connection string: `mysql://USER:PASSWORD@HOST:3306/DATABASE`
+   (URL-encode special characters in the password: `@` becomes `%40`, `#` becomes `%23`).
+3. Put it in `server/.env` as `DATABASE_URL`.
+   TLS is switched on automatically for remote hosts. If your host has no TLS, set `DATABASE_SSL=false`;
+   if it uses a self-signed certificate, provide `DATABASE_SSL_CA` (or, as a last resort, `DATABASE_SSL_REJECT_UNAUTHORIZED=false`).
+
+**Local alternative:** `docker compose up -d` starts MySQL 8.4 on port 3306. The default
+`DATABASE_URL` in `.env.example` already points to it.
+
+## 2. Run on your computer
 
 Terminal 1 (server):
 ```bash
 cd server
 npm install
-cp .env.example .env        # then edit .env: MONGODB_URI, JWT_SECRET, ADMIN_PASSWORD
-npm run seed                # creates the admin user + 2 sample perfumes
+cp .env.example .env     # edit DATABASE_URL, JWT_SECRET, ADMIN_PASSWORD
+npm run migrate          # creates the tables
+npm run seed             # admin user + 6 sample perfumes
 npm run dev
 ```
-Check http://localhost:5000/api/hello
+Check http://localhost:5000/api/hello. It should say `"database": "connected"`.
 
 Terminal 2 (client):
 ```bash
@@ -38,44 +66,43 @@ npm run dev
 ```
 Open http://localhost:3000
 
-Create a JWT secret with:
-`node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
+Changing the schema later: add `002_something.sql` to `server/src/db/migrations/` and run `npm run migrate`.
+Never edit a migration that has already been applied. MySQL cannot roll back `CREATE`/`ALTER`, so keep each
+migration small; a migration is recorded as applied only after all of its statements succeed.
 
-## 2. Put the Hello page live on Hostinger shared hosting
+## 3. Put the site live
 
+Frontend (Hostinger shared hosting):
 ```bash
-cd client
-npm run build
+cd client && npm run build
 ```
-Upload everything inside `client/dist/` (index.html and the assets folder) into `public_html`
-using hPanel File Manager. Turn on SSL and Force HTTPS.
+Upload everything inside `client/dist/` to `public_html`. Turn on SSL and Force HTTPS.
 
-Without a backend the page still shows "Hello from Pathan Perfumes".
-
-## 3. Deploy the API (when ready)
-
-Option A: Hostinger "Node.js Apps" (if your plan shows it in hPanel).
-Option B: Render / Railway (free or low-cost tiers) with MongoDB Atlas.
-
-Set these environment variables on the host (never upload your .env to GitHub):
-- MONGODB_URI, JWT_SECRET
-- CORS_ORIGIN=https://pathanperfumes.com,https://www.pathanperfumes.com
-- Start command: `npm start` (root directory: `server`)
+API: deploy `server/` to Hostinger "Node.js Apps", Render or Railway.
+Set these environment variables on the host (never commit `.env`):
+- `DATABASE_URL` (your MySQL connection string), `JWT_SECRET`
+- `CORS_ORIGIN=https://pathanperfumes.com,https://www.pathanperfumes.com`
+- Build/start: `npm install` then `npm start` (root directory: `server`)
+- Run `npm run migrate` once (locally with the live `DATABASE_URL` is fine, if the host allows your IP).
 
 Then rebuild the client pointing at the live API and re-upload dist/:
 ```bash
-cd client
-VITE_API_URL=https://api.pathanperfumes.com npm run build
+cd client && VITE_API_URL=https://api.pathanperfumes.com npm run build
 ```
-In Atlas, add your host's IP (or allow 0.0.0.0/0 while testing) under Network Access.
+
+## Security notes
+- This app reads and writes the database only through the Express server. Use a dedicated MySQL user with
+  rights on this one database only (not root), and never expose port 3306 to the whole internet.
+- Passwords are bcrypt-hashed; new accounts are always `customer`; admins are created by the seed script.
+- Keep `DATABASE_URL` and `JWT_SECRET` on the server only. Do not put them in `client/.env`.
+- All SQL uses `?` placeholders (values are never concatenated into queries).
+
+## Notes for people coming from the PostgreSQL version
+- IDs are still UUID strings (stored as `CHAR(36)`, generated by the API), so the JSON the React app gets is unchanged.
+- Product search is a case-insensitive "contains" match on name, brand and description (every word must match),
+  replacing PostgreSQL full-text search. For a very large catalog, add a `FULLTEXT` index in a new migration.
+- Existing data: export from Postgres and import through the seed/admin API, or write a one-off script. Nothing is migrated automatically.
 
 ## Next steps
-Cart, orders (store prices on each order item), Razorpay payments with server-side
-verification, an admin screen for products, and image uploads (Cloudinary).
-
-## Storefront UI (client/src)
-- `components/Header.jsx`  announcement bar, nav, mobile drawer menu
-- `components/Sections.jsx` Hero, TrustStrip, BestSellers/ProductCard, Story, Newsletter, Footer
-- `components/Art.jsx`  dummy SVG bottles / flower / silk. Replace with real photos later
-- `data/dummy.js`  dummy products, nav links, free-shipping threshold, WhatsApp number
-- If the API returns products they replace the dummy ones; otherwise dummy data shows.
+Cart and orders (copy the price onto each order line at purchase time), Razorpay payments with
+server-side verification, an admin screen for products, and image uploads (Cloudinary or S3).

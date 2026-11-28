@@ -1,22 +1,24 @@
 import jwt from "jsonwebtoken";
-import User from "../models/User.js";
+import * as users from "../repositories/userRepo.js";
+import { asyncHandler } from "../utils/errors.js";
 
-export const asyncHandler = (fn) => (req, res, next) =>
-  Promise.resolve(fn(req, res, next)).catch(next);
+export { asyncHandler };
 
 export const protect = asyncHandler(async (req, res, next) => {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
   if (!token) return res.status(401).json({ error: "Not signed in" });
+
+  let id;
   try {
-    const { id } = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(id);
-    if (!user) return res.status(401).json({ error: "User no longer exists" });
-    req.user = user;
-    next();
+    ({ id } = jwt.verify(token, process.env.JWT_SECRET));
   } catch {
-    res.status(401).json({ error: "Invalid or expired token" });
+    return res.status(401).json({ error: "Invalid or expired token" });
   }
+  const user = await users.findById(id);
+  if (!user) return res.status(401).json({ error: "User no longer exists" });
+  req.user = user;
+  next();
 });
 
 export const adminOnly = (req, res, next) => {
