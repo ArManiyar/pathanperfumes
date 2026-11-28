@@ -1,43 +1,121 @@
 import { Router } from "express";
 import jwt from "jsonwebtoken";
-import User from "../models/User.js";
+import * as users from "../repositories/userRepo.js";
+import { otp } from "../services/otpService.js";
 import { asyncHandler, protect } from "../middleware/auth.js";
+import { authLimiter, otpLimiter, loginLimiter } from "../middleware/rateLimit.js";
+import { hashPassword, checkPassword } from "../utils/password.js";
+import { parseRegister, parseLogin, parseIdentifier, parseCode } from "../utils/validate.js";
+import { maskDestination } from "../utils/contact.js";
+import { HttpError } from "../utils/errors.js";
 
+/**
+ * Account flow
+ *   register  -> account is created UNVERIFIED and a code is sent (email or SMS)
+ *   verify    -> right code marks the contact verified and signs the person in
+ *   login     -> password check; unverified accounts get 403 NOT_VERIFIED (the app then offers /resend)
+ *   delete    -> /delete/request (password) sends a code, DELETE /me (code) removes the account
+ */
 const router = Router();
+router.use(authLimiter);
 
-const signToken = (user) =>
-  jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: "7d" });
+const signToken = (user) => jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "7d" });
+const publicUser = (u) => ({
+  id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role,
+  emailVerified: Boolean(u.email_verified_at), phoneVerified: Boolean(u.phone_verified_at),
+});
+const sent = (info) => ({
+  verificationRequired: true,
+  channel: info.channel,
+  destination: maskDestination(info.channel, info.destination),
+  resendAfterSeconds: info.resendAfterSeconds,
+});
 
-const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role });
+// ---------- sign up ----------
+router.post("/register", otpLimiter, asyncHandler(async (req, res) => {
+  const { name, password, channel, destination } = parseRegister(req.body);
 
-router.post(
-  "/register",
-  asyncHandler(async (req, res) => {
-    const { name, email, password, phone } = req.body || {};
-    if (!name || !email || !password || password.length < 8) {
-      return res.status(400).json({ error: "Name, email and a password of 8+ characters are required" });
-    }
-    if (await User.findOne({ email })) {
-      return res.status(409).json({ error: "Email already registered" });
-    }
-    // role is never taken from the request: new accounts are always customers
-    const user = await User.create({ name, email, password, phone });
-    res.status(201).json({ token: signToken(user), user: publicUser(user) });
-  })
-);
+  let user = await users.findByContact(channel, destination);
+  if (user && users.isVerified(user, channel)) {
+    throw new HttpError(409, channel === "email" ? "This email is already registered. Try signing in" : "This mobile number is already registered. Try signing in", "ALREADY_REGISTERED");
+  }
+  const passwordHash = await hashPassword(password);
+  if (user) await users.refreshUnverified(user.id, { name, passwordHash });
+  // role is never taken from the request: new accounts are always customers
+  else user = await users.create({ name, channel, destination, passwordHash });
 
-router.post(
-  "/login",
-  asyncHandler(async (req, res) => {
-    const { email, password } = req.body || {};
-    const user = await User.findOne({ email }).select("+password");
-    if (!user || !(await user.matchPassword(password || ""))) {
-      return res.status(401).json({ error: "Wrong email or password" });
-    }
-    res.json({ token: signToken(user), user: publicUser(user) });
-  })
-);
+  const info = await otp.issue({ userId: user.id, purpose: "register", channel, destination });
+  res.status(202).json(sent(info));
+}));
+
+// ---------- verify the code, then sign in ----------
+router.post("/verify", otpLimiter, asyncHandler(async (req, res) => {
+  const id = parseIdentifier(req.body?.identifier);
+  const code = parseCode(req.body?.code);
+  const user = await users.findByContact(id.channel, id.value);
+  // same message for "no such account" and "wrong code" so this can't be used to find registered contacts
+  if (!user) throw new HttpError(400, "That code is not correct", "OTP_WRONG");
+
+  const { channel } = await otp.verify({ userId: user.id, purpose: "register", code });
+  await users.markVerified(user.id, channel);
+  const fresh = await users.findById(user.id);
+  res.json({ token: signToken(fresh), user: publicUser(fresh) });
+}));
+
+// ---------- send a new code ----------
+router.post("/resend", otpLimiter, asyncHandler(async (req, res) => {
+  const id = parseIdentifier(req.body?.identifier);
+  const user = await users.findByContact(id.channel, id.value);
+  // Always answer "sent" so the endpoint doesn't reveal who has an account.
+  if (!user || users.isVerified(user, id.channel)) return res.status(202).json({ sent: true });
+  const info = await otp.issue({ userId: user.id, purpose: "register", channel: id.channel, destination: id.value });
+  res.status(202).json(sent(info));
+}));
+
+// ---------- sign in ----------
+router.post("/login", loginLimiter, asyncHandler(async (req, res) => {
+  const { channel, value, password } = parseLogin(req.body);
+  const user = await users.findByContact(channel, value);
+  if (!(await checkPassword(password, user?.password_hash)) || !user) {
+    throw new HttpError(401, "Wrong email/mobile or password");
+  }
+  if (!users.isVerified(user, channel)) {
+    throw new HttpError(403, "Please verify your account first", "NOT_VERIFIED");
+  }
+  res.json({ token: signToken(user), user: publicUser(user) });
+}));
 
 router.get("/me", protect, (req, res) => res.json({ user: publicUser(req.user) }));
+
+// ---------- delete account (password, then a code sent to the verified contact) ----------
+const deletionContact = (user) =>
+  user.email_verified_at
+    ? { channel: "email", destination: user.email }
+    : { channel: "sms", destination: user.phone };
+
+async function assertNotLastAdmin(user) {
+  if (user.role === "admin" && (await users.countAdmins()) <= 1) {
+    throw new HttpError(400, "This is the only admin account, so it cannot be deleted", "LAST_ADMIN");
+  }
+}
+
+router.post("/delete/request", protect, otpLimiter, asyncHandler(async (req, res) => {
+  const full = await users.findByIdWithHash(req.user.id);
+  if (typeof req.body?.password !== "string" || !(await checkPassword(req.body.password, full.password_hash))) {
+    throw new HttpError(401, "Wrong password");
+  }
+  await assertNotLastAdmin(full);
+  const { channel, destination } = deletionContact(full);
+  const info = await otp.issue({ userId: full.id, purpose: "delete", channel, destination });
+  res.status(202).json(sent(info));
+}));
+
+router.delete("/me", protect, otpLimiter, asyncHandler(async (req, res) => {
+  const code = parseCode(req.body?.code);
+  await assertNotLastAdmin(req.user);
+  await otp.verify({ userId: req.user.id, purpose: "delete", code });
+  await users.remove(req.user.id);
+  res.json({ deleted: true });
+}));
 
 export default router;

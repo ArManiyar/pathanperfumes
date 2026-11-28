@@ -5,7 +5,8 @@ import { fileURLToPath } from "url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { connectDB } from "./config/db.js";
+import { connectDB, closeDB } from "./config/db.js";
+import { errorHandler } from "./utils/errors.js";
 import healthRoutes from "./routes/health.js";
 import authRoutes from "./routes/auth.js";
 import productRoutes from "./routes/products.js";
@@ -41,15 +42,12 @@ if (process.env.SERVE_CLIENT === "true") {
 
 app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
 
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, next) => {
-  console.error(err);
-  if (err.name === "ValidationError") return res.status(400).json({ error: err.message });
-  if (err.code === 11000) return res.status(409).json({ error: "Duplicate value (slug, SKU or email already exists)" });
-  res.status(500).json({ error: "Something went wrong" });
-});
+app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 connectDB().then(() => {
-  app.listen(PORT, () => console.log(`API running on port ${PORT}`));
+  const server = app.listen(PORT, () => console.log(`API running on port ${PORT}`));
+  const shutdown = () => server.close(async () => { await closeDB(); process.exit(0); });
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
 });

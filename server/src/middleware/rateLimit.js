@@ -1,0 +1,17 @@
+import rateLimit from "express-rate-limit";
+
+const make = (limit, windowMinutes, message) =>
+  rateLimit({
+    windowMs: windowMinutes * 60_000,
+    limit,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: message, code: "RATE_LIMITED" },
+  });
+
+/** Every /api/auth request, per IP. */
+export const authLimiter = make(60, 15, "Too many requests. Please try again in a few minutes");
+/** Anything that sends a code or checks one, per IP (on top of the per-account limits in otpService). */
+export const otpLimiter = make(15, 15, "Too many attempts. Please try again in a few minutes");
+/** Password guessing on /login, per IP. */
+export const loginLimiter = make(10, 15, "Too many sign-in attempts. Please try again in a few minutes");
