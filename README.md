@@ -3,7 +3,7 @@
 ```
 pathanperfumes-mern/
 ├── server/   Express + MongoDB (Mongoose): products, login, admin-only product editing
-└── client/   React (Vite): Hello page that loads data from the API
+└── client/   React (Vite): storefront homepage UI (responsive, dummy art + products)
 ```
 
 API
@@ -72,3 +72,10 @@ In Atlas, add your host's IP (or allow 0.0.0.0/0 while testing) under Network Ac
 ## Next steps
 Cart, orders (store prices on each order item), Razorpay payments with server-side
 verification, an admin screen for products, and image uploads (Cloudinary).
+
+## Storefront UI (client/src)
+- `components/Header.jsx`  announcement bar, nav, mobile drawer menu
+- `components/Sections.jsx` Hero, TrustStrip, BestSellers/ProductCard, Story, Newsletter, Footer
+- `components/Art.jsx`  dummy SVG bottles / flower / silk. Replace with real photos later
+- `data/dummy.js`  dummy products, nav links, free-shipping threshold, WhatsApp number
+- If the API returns products they replace the dummy ones; otherwise dummy data shows.
