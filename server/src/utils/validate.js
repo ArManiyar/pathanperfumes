@@ -1,4 +1,5 @@
 import { HttpError } from "./errors.js";
+import { isEmail, normalizePhone } from "./contact.js";
 
 export const CATEGORIES = ["men", "women", "unisex", "attar", "gift-set"];
 
@@ -70,12 +71,53 @@ export function parseProduct(body = {}, { partial = false } = {}) {
   return { fields: out, variants };
 }
 
-export function parseCredentials({ name, email, password, phone } = {}, { register = false } = {}) {
-  const cleanEmail = str(email, "email", { max: 254, required: true }).toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) throw new HttpError(400, "Enter a valid email address");
-  if (typeof password !== "string" || (register && password.length < 8) || password.length > 200) {
-    throw new HttpError(400, register ? "Password must be at least 8 characters" : "Password is required");
+// ---------- accounts ----------
+
+export const CHANNELS = ["email", "sms"];
+
+/** One text box for "email or mobile": anything with an @ is an email, otherwise a phone number. */
+export function parseIdentifier(value, field = "identifier") {
+  const t = str(value, field, { max: 254, required: true }).trim();
+  if (t.includes("@")) {
+    const email = t.toLowerCase();
+    if (!isEmail(email)) throw new HttpError(400, "Enter a valid email address");
+    return { channel: "email", value: email };
   }
-  if (!register) return { email: cleanEmail, password };
-  return { name: str(name, "name", { max: 120, required: true }), email: cleanEmail, password, phone: str(phone, "phone", { max: 30 }) };
+  const phone = normalizePhone(t);
+  if (!phone) throw new HttpError(400, "Enter a valid mobile number, e.g. 9876543210 or +919876543210");
+  return { channel: "sms", value: phone };
 }
+
+// bcrypt only uses the first 72 bytes of a password, so longer ones are refused rather than silently cut.
+const checkPasswordRules = (password) => {
+  if (typeof password !== "string" || password.length < 8) throw new HttpError(400, "Password must be at least 8 characters");
+  if (Buffer.byteLength(password) > 72) throw new HttpError(400, "Password is too long (72 characters at most)");
+};
+
+/** Sign-up: the person picks how to verify (email or SMS) and gives that contact. */
+export function parseRegister({ name, password, channel, email, phone } = {}) {
+  if (!CHANNELS.includes(channel)) throw new HttpError(400, "Choose email or mobile verification");
+  checkPasswordRules(password);
+  const out = { name: str(name, "name", { max: 120, required: true }), password, channel };
+  if (channel === "email") {
+    const id = parseIdentifier(email, "email");
+    if (id.channel !== "email") throw new HttpError(400, "Enter a valid email address");
+    out.destination = id.value;
+  } else {
+    const id = parseIdentifier(phone, "phone");
+    if (id.channel !== "sms") throw new HttpError(400, "Enter a valid mobile number");
+    out.destination = id.value;
+  }
+  return out;
+}
+
+export function parseLogin({ identifier, password } = {}) {
+  if (typeof password !== "string" || !password || password.length > 200) throw new HttpError(400, "Password is required");
+  return { ...parseIdentifier(identifier), password };
+}
+
+export const parseCode = (code) => {
+  const c = String(code ?? "").replace(/\s/g, "");
+  if (!/^\d{6}$/.test(c)) throw new HttpError(400, "Enter the 6-digit code");
+  return c;
+};

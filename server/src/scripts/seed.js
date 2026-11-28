@@ -31,9 +31,9 @@ const sample = [
 try {
   const email = (process.env.ADMIN_EMAIL || "").toLowerCase();
   if (email && process.env.ADMIN_PASSWORD) {
-    if (await users.emailExists(email)) console.log("Admin already exists");
+    if (await users.findByContact("email", email)) console.log("Admin already exists");
     else {
-      await users.create({ name: "Admin", email, passwordHash: await hashPassword(process.env.ADMIN_PASSWORD), role: "admin" });
+      await users.create({ name: "Admin", channel: "email", destination: email, passwordHash: await hashPassword(process.env.ADMIN_PASSWORD), role: "admin", verified: true });
       console.log("Admin created:", email);
     }
   }

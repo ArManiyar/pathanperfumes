@@ -11,22 +11,30 @@ server/src/
   config/db.js        mysql2 connection pool, transactions, SSL handling
   db/migrations/      numbered .sql files (the schema lives here)
   db/migrate.js       applies pending migrations (npm run migrate)
-  repositories/       all SQL (userRepo, productRepo)
+  repositories/       all SQL (userRepo, productRepo, otpRepo)
+  services/           otpService (code rules), notify (email via SMTP, SMS via Twilio/MSG91)
   routes/             HTTP endpoints (health, auth, products)
   middleware/         JWT auth + admin check
   utils/              validation, error handling, password hashing
   scripts/seed.js     admin user + sample perfumes (safe to re-run)
 client/src/           storefront UI (components/, data/dummy.js)
+  auth/               AuthContext (session + API calls), AuthModal (sign in / sign up / verify / delete)
 ```
 
 ## API
 - GET  /api/hello                health check (also reports database status)
 - GET  /api/products             list (?q=, ?category=, ?page=, ?limit=)
 - GET  /api/products/:slug       one product
-- POST /api/auth/register        create customer account
-- POST /api/auth/login           returns a JWT
-- GET  /api/auth/me              current user (Bearer token)
 - POST/PUT/DELETE /api/products  admin only (PUT with `variants` replaces the variant list)
+
+Accounts (all under `/api/auth`, see "Accounts and verification" below):
+- POST   /register               create an unverified account and send a code (email or SMS)
+- POST   /verify                 check the code, mark the contact verified, return a JWT
+- POST   /resend                 send a new code (60 s apart, 5 per hour)
+- POST   /login                  email or mobile + password, returns a JWT
+- GET    /me                     current user (Bearer token)
+- POST   /delete/request         signed in: password -> sends a confirmation code
+- DELETE /me                     signed in: code -> permanently deletes the account
 
 Products come back as `{ id, slug, name, brand, description, category, image, notes:{top,heart,base}, variants:[{id,sizeMl,price,stock,sku}] }`. Prices are in rupees.
 
@@ -90,10 +98,38 @@ Then rebuild the client pointing at the live API and re-upload dist/:
 cd client && VITE_API_URL=https://api.pathanperfumes.com npm run build
 ```
 
+## Accounts and verification
+
+**Sign up.** The customer picks *Email* or *Mobile OTP*, enters that contact, a name and a password. The
+account is created **unverified** and a 6-digit code is sent. Entering it marks the contact verified and signs
+them in. Signing in before verifying returns `403 NOT_VERIFIED`; the site then sends a fresh code and asks for it.
+If someone abandons sign-up, the same email/number can sign up again later (nobody can squat on it).
+
+**Sign in.** Email *or* mobile number plus password. A mobile number works with or without `+91`.
+
+**Delete account.** Signed-in customer enters their password, receives a code on their verified email (or
+mobile), enters it, and the account is permanently deleted. The only admin account cannot be deleted.
+
+**Code rules** (`server/src/services/otpService.js`): 6 digits, valid 10 minutes, single use, 5 wrong guesses
+then a new code is needed, a new code every 60 s and at most 5 per hour, a new code cancels the old one, and only
+a keyed hash is stored. Per-IP limits sit on top (`middleware/rateLimit.js`).
+
+**Where codes go** (set in `server/.env`, see `.env.example`):
+- *Email*: any SMTP mailbox. On Hostinger create a mailbox (Emails in hPanel, e.g. `no-reply@pathanperfumes.com`)
+  and set `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`.
+- *SMS*: `SMS_PROVIDER=twilio` (Twilio keys) or `msg91` (auth key + template id). In India, SMS needs a registered
+  sender and an approved message template (DLT); MSG91 walks you through it. The template must contain the `##OTP##` variable.
+- *Development*: with nothing configured, the code is **printed in the server terminal**, so you can test everything locally.
+- *Production*: set `NODE_ENV=production`. The server then refuses to "send" codes unless email/SMS is really configured.
+
+Existing accounts (such as the seeded admin) are treated as verified by migration `002`.
+
 ## Security notes
 - This app reads and writes the database only through the Express server. Use a dedicated MySQL user with
   rights on this one database only (not root), and never expose port 3306 to the whole internet.
-- Passwords are bcrypt-hashed; new accounts are always `customer`; admins are created by the seed script.
+- Passwords are bcrypt-hashed (8 to 72 characters); new accounts are always `customer`; admins are created by the seed script.
+- Login gives the same error for an unknown account and a wrong password, and verification endpoints don't reveal who has an account.
+- The JWT is kept in the browser's localStorage, which is fine for this site but means any XSS bug could read it. Keep the site free of untrusted HTML.
 - Keep `DATABASE_URL` and `JWT_SECRET` on the server only. Do not put them in `client/.env`.
 - All SQL uses `?` placeholders (values are never concatenated into queries).
 
@@ -104,5 +140,5 @@ cd client && VITE_API_URL=https://api.pathanperfumes.com npm run build
 - Existing data: export from Postgres and import through the seed/admin API, or write a one-off script. Nothing is migrated automatically.
 
 ## Next steps
-Cart and orders (copy the price onto each order line at purchase time), Razorpay payments with
+Forgot-password (reuses the same code system), cart and orders (copy the price onto each order line at purchase time; when orders exist, change account deletion to anonymise the user instead of removing the row), Razorpay payments with
 server-side verification, an admin screen for products, and image uploads (Cloudinary or S3).

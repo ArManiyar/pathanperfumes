@@ -1,7 +1,9 @@
 export class HttpError extends Error {
-  constructor(status, message) {
+  /** `code` is a short machine-readable reason the React app can act on (e.g. NOT_VERIFIED). */
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -11,7 +13,7 @@ export const asyncHandler = (fn) => (req, res, next) =>
 /** Express error middleware: turns HttpErrors and MySQL errors into clean JSON. */
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, next) {
-  if (err.status) return res.status(err.status).json({ error: err.message });
+  if (err.status) return res.status(err.status).json({ error: err.message, ...(err.code && { code: err.code }) });
   switch (err.code) {
     case "ER_DUP_ENTRY": // 1062 unique violation
       return res.status(409).json({ error: "Duplicate value (slug, SKU or email already exists)" });

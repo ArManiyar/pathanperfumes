@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon, Monogram } from "./Icons.jsx";
 import { NAV_LEFT, NAV_RIGHT } from "../data/dummy.js";
+import { useAuth } from "../auth/AuthContext.jsx";
 
 export function Logo() {
   return (
@@ -13,6 +14,8 @@ export function Logo() {
 
 export default function Header({ cartCount, shippingMin }) {
   const [open, setOpen] = useState(false);
+  const { user, open: openAuth } = useAuth();
+  const accountLabel = user ? user.name.split(" ")[0] : "Account";
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -29,7 +32,7 @@ export default function Header({ cartCount, shippingMin }) {
           <p className="topbar-msg"><i /> Free shipping on orders over ₹{shippingMin} <i /></p>
           <nav className="topbar-tools" aria-label="Account and cart">
             <button type="button">Search <Icon name="search" size={13} /></button>
-            <button type="button">Account <Icon name="user" size={13} /></button>
+            <button type="button" onClick={() => openAuth()}>{accountLabel} <Icon name="user" size={13} /></button>
             <button type="button">Cart ({cartCount}) <Icon name="bag" size={13} /></button>
           </nav>
         </div>
@@ -77,7 +80,7 @@ export default function Header({ cartCount, shippingMin }) {
             ))}
           </nav>
           <div className="drawer-foot">
-            <a href="#account" tabIndex={open ? 0 : -1}><Icon name="user" size={16} /> Account</a>
+            <a href="#account" tabIndex={open ? 0 : -1} onClick={(e) => { e.preventDefault(); setOpen(false); openAuth(); }}><Icon name="user" size={16} /> {accountLabel}</a>
             <a href="#cart" tabIndex={open ? 0 : -1}><Icon name="bag" size={16} /> Cart ({cartCount})</a>
           </div>
         </aside>

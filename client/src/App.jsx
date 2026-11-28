@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Header from "./components/Header.jsx";
 import { Hero, TrustStrip, BestSellers, Story, Newsletter, Footer } from "./components/Sections.jsx";
+import AuthModal from "./auth/AuthModal.jsx";
 import { DUMMY_PRODUCTS, FREE_SHIPPING_MIN } from "./data/dummy.js";
 
 const API = import.meta.env.VITE_API_URL || "";
@@ -43,6 +44,7 @@ export default function App() {
         <Newsletter />
       </main>
       <Footer />
+      <AuthModal />
     </>
   );
 }
