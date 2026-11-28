@@ -6,6 +6,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { connectDB, closeDB } from "./config/db.js";
+import { runMigrations } from "./db/runMigrations.js";
 import { errorHandler } from "./utils/errors.js";
 import healthRoutes from "./routes/health.js";
 import authRoutes from "./routes/auth.js";
@@ -45,9 +46,21 @@ app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
-connectDB().then(() => {
+async function boot() {
+  const connected = await connectDB();
+  // Create/update tables on every start (no-op when already up to date).
+  // Set AUTO_MIGRATE=false to turn this off.
+  if (connected && process.env.AUTO_MIGRATE !== "false") {
+    try {
+      await runMigrations();
+    } catch (err) {
+      console.error("Auto-migration failed:", err.message);
+    }
+  }
   const server = app.listen(PORT, () => console.log(`API running on port ${PORT}`));
   const shutdown = () => server.close(async () => { await closeDB(); process.exit(0); });
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
-});
+}
+
+boot();
