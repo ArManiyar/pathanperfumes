@@ -6,6 +6,6 @@ export default defineConfig({
   server: {
     port: 3000,
     // In development, forward /api calls to the Express server
-    proxy: { "/api": process.env.API_PROXY || "http://localhost:5000" },
+    proxy: { "/api": process.env.API_PROXY || "http://localhost:5001" },
   },
 });
