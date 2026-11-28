@@ -5,14 +5,17 @@ import { DUMMY_PRODUCTS, FREE_SHIPPING_MIN } from "./data/dummy.js";
 
 const API = import.meta.env.VITE_API_URL || "";
 
-// Turn an API product into the shape the cards expect; art is dummy until real images exist.
+// Turn an API product into the shape the cards expect.
+// Bottle art is dummy until real photos exist: match by slug, else reuse by position.
 const fromApi = (p, i) => {
-  const base = DUMMY_PRODUCTS[i % DUMMY_PRODUCTS.length];
-  const v = p.variants?.length ? p.variants.reduce((a, b) => (b.price < a.price ? b : a)) : null;
+  const base = DUMMY_PRODUCTS.find((d) => d.slug === p.slug) || DUMMY_PRODUCTS[i % DUMMY_PRODUCTS.length];
+  const prices = (p.variants || []).map((v) => v.price);
+  const [w1, w2 = ""] = p.name.toUpperCase().split(" ");
   return {
-    id: p._id, slug: p.slug, name: p.name, brand: p.category || base.brand,
-    rating: base.rating, reviews: base.reviews, price: v ? v.price : base.price,
-    art: { ...base.art, label: [base.art.label[0], p.name.split(" ")[0].toUpperCase(), (p.name.split(" ")[1] || "").toUpperCase()] },
+    id: p.id, slug: p.slug, name: p.name, brand: p.brand || p.category || base.brand,
+    rating: base.rating, reviews: base.reviews,
+    price: prices.length ? Math.min(...prices) : base.price,
+    art: { ...base.art, label: [(p.brand || base.brand).toUpperCase().slice(0, 12), w1, w2] },
   };
 };
 
