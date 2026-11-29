@@ -3,6 +3,7 @@ import Header from "./components/Header.jsx";
 import { Hero, TrustStrip, BestSellers, Story, Newsletter, Footer } from "./components/Sections.jsx";
 import AuthModal from "./auth/AuthModal.jsx";
 import { DUMMY_PRODUCTS, FREE_SHIPPING_MIN } from "./data/dummy.js";
+import Maintenance from "./Maintenance";
 
 const API = import.meta.env.VITE_API_URL || "";
 
@@ -23,6 +24,7 @@ const fromApi = (p, i) => {
 export default function App() {
   const [products, setProducts] = useState(DUMMY_PRODUCTS);
   const [cart, setCart] = useState([]);
+  const maintenance = import.meta.env.VITE_MAINTENANCE_MODE === "true";
 
   useEffect(() => {
     fetch(`${API}/api/products?limit=4`)
@@ -32,6 +34,10 @@ export default function App() {
   }, []);
 
   const addToCart = (p) => setCart((c) => [...c, p]);
+
+  if (maintenance) {
+    return <Maintenance />;
+  }
 
   return (
     <>
