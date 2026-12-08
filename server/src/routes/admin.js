@@ -1,0 +1,184 @@
+import express, { Router } from "express";
+import * as repo from "../repositories/adminRepo.js";
+import * as sections from "../repositories/sectionRepo.js";
+import * as media from "../repositories/mediaRepo.js";
+import { asyncHandler, protect, adminOnly } from "../middleware/auth.js";
+import { HttpError } from "../utils/errors.js";
+import { parseProduct } from "../utils/validate.js";
+
+const router = Router();
+router.use(protect, adminOnly); // every route below is admin-only
+
+const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+router.get("/stats", asyncHandler(async (_req, res) => res.json(await repo.stats())));
+
+router.get("/orders", asyncHandler(async (req, res) => {
+  const page = Math.max(parseInt(req.query.page) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 15, 1), 50);
+  const status = repo.STATUSES.includes(req.query.status) ? req.query.status : undefined;
+  const q = req.query.q ? String(req.query.q).slice(0, 100) : undefined;
+  res.json(await repo.listOrders({ status, q, page, limit }));
+}));
+
+router.get("/orders/:id", asyncHandler(async (req, res) => {
+  const order = await repo.getOrder(req.params.id);
+  if (!order) throw new HttpError(404, "Order not found");
+  res.json(order);
+}));
+
+router.patch("/orders/:id/status", asyncHandler(async (req, res) => {
+  const { to } = req.body || {};
+  if (!repo.STATUSES.includes(to)) throw new HttpError(400, "Unknown status");
+  res.json(await repo.changeStatus(req.params.id, req.user.id, {
+    to, note: text(req.body.note, 500), courier: text(req.body.courier, 80), trackingNo: text(req.body.trackingNo, 80),
+  }));
+}));
+
+router.patch("/orders/:id/payment", asyncHandler(async (req, res) => {
+  const { to } = req.body || {};
+  if (!["paid", "refunded"].includes(to)) throw new HttpError(400, "Payment can be set to paid or refunded");
+  res.json(await repo.setPayment(req.params.id, req.user.id, to));
+}));
+
+router.get("/stock", asyncHandler(async (_req, res) => res.json({ items: await repo.listStock() })));
+
+router.patch("/variants/:id/stock", asyncHandler(async (req, res) => {
+  if (req.body?.delta !== undefined) { // add (or remove) bottles
+    const delta = Number(req.body.delta);
+    if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 100000) throw new HttpError(400, "Enter a whole number of bottles");
+    return res.json(await repo.addStock(req.params.id, delta));
+  }
+  const stock = Number(req.body?.stock);
+  if (!Number.isInteger(stock) || stock < 0) throw new HttpError(400, "Stock must be a whole number, 0 or more");
+  if (!(await repo.setStock(req.params.id, stock))) throw new HttpError(404, "Variant not found");
+  res.json({ id: req.params.id, stock });
+}));
+
+// ----- products and sizes -----
+function parseSizes(list) {
+  if (!Array.isArray(list) || !list.length) throw new HttpError(400, "Add at least one size");
+  if (list.length > 12) throw new HttpError(400, "Too many sizes");
+  const sizes = new Set(), skus = new Set();
+  return list.map((v, i) => {
+    const n = `Size ${i + 1}`;
+    const sizeMl = Number(v?.sizeMl), price = Number(v?.price), stock = Number(v?.stock ?? 0), sku = text(v?.sku, 64);
+    if (!Number.isInteger(sizeMl) || sizeMl < 1) throw new HttpError(400, `${n}: enter the size in ml`);
+    if (!Number.isFinite(price) || price < 0) throw new HttpError(400, `${n}: enter a price`);
+    if (!Number.isInteger(stock) || stock < 0) throw new HttpError(400, `${n}: stock must be a whole number, 0 or more`);
+    if (!sku) throw new HttpError(400, `${n}: enter a SKU`);
+    if (sizes.has(sizeMl)) throw new HttpError(400, "Each size can only appear once");
+    if (skus.has(sku)) throw new HttpError(400, "Each SKU can only appear once");
+    sizes.add(sizeMl); skus.add(sku);
+    return { id: typeof v.id === "string" ? v.id : null, sizeMl, price, stock, sku };
+  });
+}
+
+function parseProductBody(body = {}, isEdit) {
+  const { variants, slug, sectionId, ...rest } = body; // slug is never changed after creation, so links keep working
+  const { fields } = parseProduct(isEdit ? rest : { ...rest, slug }, { partial: isEdit });
+  if (sectionId !== undefined) {
+    if (sectionId !== null && typeof sectionId !== "string") throw new HttpError(400, "Pick a section from the list");
+    fields.section_id = sectionId || null; // null/"" = not in any section
+  }
+  if (!isEdit && !variants) throw new HttpError(400, "Add at least one size");
+  return { fields, variants: variants === undefined ? undefined : parseSizes(variants) };
+}
+
+router.get("/products", asyncHandler(async (_req, res) => res.json({ items: await repo.listProducts() })));
+router.post("/products", asyncHandler(async (req, res) => res.status(201).json(await repo.saveProduct(null, parseProductBody(req.body, false)))));
+router.put("/products/:id", asyncHandler(async (req, res) => res.json(await repo.saveProduct(req.params.id, parseProductBody(req.body, true)))));
+router.delete("/products/:id", asyncHandler(async (req, res) => {
+  if (!(await repo.deleteProduct(req.params.id))) throw new HttpError(404, "Product not found");
+  res.json({ deleted: true });
+}));
+
+// ----- sections: the groups of perfumes shown on the homepage -----
+const sectionName = (v) => {
+  const name = text(v, 80);
+  if (!name) throw new HttpError(400, "Enter a section name");
+  return name;
+};
+
+router.get("/sections", asyncHandler(async (_req, res) => res.json({ items: await sections.list() })));
+router.post("/sections", asyncHandler(async (req, res) => res.status(201).json(await sections.create(sectionName(req.body?.name)))));
+router.put("/sections/order", asyncHandler(async (req, res) => {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids) || ids.some((i) => typeof i !== "string")) throw new HttpError(400, "Send the section ids in order");
+  await sections.reorder(ids);
+  res.json({ items: await sections.list() });
+}));
+router.patch("/sections/:id", asyncHandler(async (req, res) => {
+  const s = await sections.rename(req.params.id, sectionName(req.body?.name));
+  if (!s) throw new HttpError(404, "Section not found");
+  res.json(s);
+}));
+router.delete("/sections/:id", asyncHandler(async (req, res) => {
+  if (!(await sections.remove(req.params.id))) throw new HttpError(404, "Section not found");
+  res.json({ deleted: true });
+}));
+
+// ----- photos: upload once, then pick them for any perfume -----
+const MAX_PHOTO = 6 * 1024 * 1024;
+router.get("/media", asyncHandler(async (_req, res) => res.json({ items: await media.list() })));
+router.post("/media",
+  express.raw({ type: ["image/jpeg", "image/png", "image/webp", "image/gif"], limit: MAX_PHOTO }),
+  asyncHandler(async (req, res) => {
+    const mime = media.sniff(req.body);
+    if (!mime) throw new HttpError(400, "Upload a JPG, PNG, WebP or GIF photo");
+    const filename = text(String(req.query.name || ""), 200).replace(/[\\/]/g, "") || "photo";
+    res.status(201).json(await media.add({ filename, mime, data: req.body }));
+  }));
+router.delete("/media/:id", asyncHandler(async (req, res) => {
+  const r = await media.remove(req.params.id);
+  if (!r) throw new HttpError(404, "Photo not found");
+  res.json(r);
+}));
+
+// ----- coupons -----
+const optNum = (v, field, { min = 0, integer = false } = {}) => {
+  if (v === undefined || v === null || v === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || (integer && !Number.isInteger(n))) throw new HttpError(400, `${field} is not valid`);
+  return n;
+};
+const optDate = (v, field) => {
+  if (!v) return null;
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) throw new HttpError(400, `${field} is not a valid date`);
+  return d;
+};
+
+router.get("/coupons", asyncHandler(async (_req, res) => res.json({ items: await repo.listCoupons() })));
+
+router.post("/coupons", asyncHandler(async (req, res) => {
+  const b = req.body || {};
+  const code = text(b.code, 20).toUpperCase();
+  if (!/^[A-Z0-9]{3,20}$/.test(code)) throw new HttpError(400, "Code must be 3 to 20 letters or numbers, no spaces");
+  if (!["percent", "flat"].includes(b.type)) throw new HttpError(400, "Choose percent or flat");
+  const value = optNum(b.value, "Value", { min: 0.01 });
+  if (value === null) throw new HttpError(400, "Enter the discount value");
+  if (b.type === "percent" && value > 100) throw new HttpError(400, "A percentage cannot be more than 100");
+  const startsAt = optDate(b.startsAt, "Start date"), expiresAt = optDate(b.expiresAt, "Expiry date");
+  if (startsAt && expiresAt && expiresAt <= startsAt) throw new HttpError(400, "Expiry must be after the start");
+  res.status(201).json(await repo.createCoupon({
+    code, type: b.type, value, description: text(b.description, 200),
+    maxDiscount: b.type === "percent" ? optNum(b.maxDiscount, "Maximum discount", { min: 0.01 }) : null,
+    minOrder: optNum(b.minOrder, "Minimum order") ?? 0,
+    usageLimit: optNum(b.usageLimit, "Usage limit", { min: 1, integer: true }), startsAt, expiresAt,
+  }));
+}));
+
+router.patch("/coupons/:id", asyncHandler(async (req, res) => {
+  if (typeof req.body?.isActive !== "boolean") throw new HttpError(400, "isActive must be true or false");
+  const c = await repo.setCouponActive(req.params.id, req.body.isActive);
+  if (!c) throw new HttpError(404, "Coupon not found");
+  res.json(c);
+}));
+
+router.delete("/coupons/:id", asyncHandler(async (req, res) => {
+  if (!(await repo.deleteCoupon(req.params.id))) throw new HttpError(404, "Coupon not found");
+  res.json({ deleted: true });
+}));
+
+export default router;

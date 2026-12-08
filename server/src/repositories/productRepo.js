@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { query, withTransaction } from "../config/db.js";
 
 const COLUMNS = `p.id, p.slug, p.name, p.brand, p.description, p.category, p.image,
-  p.notes_top, p.notes_heart, p.notes_base, p.is_active, p.created_at, p.updated_at`;
+  p.notes_top, p.notes_heart, p.notes_base, p.section_id, p.is_active, p.created_at, p.updated_at`;
 
 // Shape a row the way the React app expects: notes nested, variants attached, camelCase keys.
 const toProduct = (r, variants = []) => ({
@@ -13,6 +13,7 @@ const toProduct = (r, variants = []) => ({
   description: r.description,
   category: r.category,
   image: r.image,
+  sectionId: r.section_id ?? null,
   isActive: Boolean(r.is_active),
   createdAt: r.created_at,
   updatedAt: r.updated_at,
@@ -65,6 +66,12 @@ export async function list({ q, category, page, limit }) {
     query(`SELECT COUNT(*) AS total FROM products p WHERE ${clause}`, params),
   ]);
   return { items: await hydrate(rows), total: Number(total), page, pages: Math.ceil(Number(total) / limit) };
+}
+
+/** Every live perfume (used to build the homepage sections). */
+export async function listAllActive() {
+  const rows = await query(`SELECT ${COLUMNS} FROM products p WHERE p.is_active = 1 ORDER BY p.created_at DESC, p.id LIMIT 1000`);
+  return hydrate(rows);
 }
 
 async function findOne(whereSql, value, db) {

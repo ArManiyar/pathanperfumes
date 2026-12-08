@@ -47,37 +47,58 @@ function Stars({ value }) {
 
 export function ProductCard({ p, onAdd }) {
   const [added, setAdded] = useState(false);
+  const vs = p.variants || [];
+  const [vid, setVid] = useState(() => (vs.find((x) => x.stock > 0) || vs[0])?.id);
+  const v = vs.find((x) => x.id === vid);
+  const soldOut = vs.length > 0 && (!vs.some((x) => x.stock > 0) || (v && v.stock < 1));
   const add = () => {
-    onAdd(p);
+    onAdd(p, v || null);
     setAdded(true);
     setTimeout(() => setAdded(false), 1400);
   };
   return (
     <article className="product">
       <a className="product-img" href={`#${p.slug}`} aria-label={p.name}>
-        <Bottle {...p.art} />
+        {p.image ? <img src={p.image} alt={p.name} loading="lazy" /> : <Bottle {...p.art} />}
       </a>
       <h3>{p.name}</h3>
       <p className="product-brand">{p.brand}</p>
-      <p className="product-rate"><Stars value={p.rating} /> <span>{p.rating} ({p.reviews})</span></p>
-      <p className="product-price">{inr(p.price)}</p>
-      <button type="button" className="btn btn-outline" onClick={add}>
-        {added ? "Added ✓" : "Add to cart"}
+      {p.rating && <p className="product-rate"><Stars value={p.rating} /> <span>{p.rating} ({p.reviews})</span></p>}
+      {vs.length > 1 && (
+        <select className="product-size" aria-label={`Size for ${p.name}`} value={vid} onChange={(e) => setVid(e.target.value)}>
+          {vs.map((x) => <option key={x.id} value={x.id} disabled={x.stock < 1}>{x.sizeMl} ml{x.stock < 1 ? " (sold out)" : ""}</option>)}
+        </select>
+      )}
+      <p className="product-price">{inr(v ? v.price : p.price)}{vs.length === 1 && <small> · {v.sizeMl} ml</small>}</p>
+      <button type="button" className="btn btn-outline" onClick={add} disabled={soldOut}>
+        {soldOut ? "Sold out" : added ? "Added ✓" : "Add to cart"}
       </button>
     </article>
   );
 }
 
-export function BestSellers({ products, onAdd }) {
+/** Every section the admin has created, in order, each with its perfumes. */
+export function Shop({ sections, onAdd }) {
+  if (!sections.length) {
+    return (
+      <section className="best" id="shop">
+        <div className="wrap"><p className="shop-empty">Our collection is being updated. Please check back soon.</p></div>
+      </section>
+    );
+  }
   return (
-    <section className="best" id="shop">
-      <div className="wrap">
-        <h2 className="rule-title"><span>BEST SELLERS</span></h2>
-        <div className="product-grid">
-          {products.map((p) => <ProductCard key={p.id} p={p} onAdd={onAdd} />)}
-        </div>
-      </div>
-    </section>
+    <div id="shop">
+      {sections.map((s) => (
+        <section className="best" id={`shop-${s.slug}`} key={s.id} aria-label={s.name}>
+          <div className="wrap">
+            <h2 className="rule-title"><span>{s.name.toUpperCase()}</span></h2>
+            <div className="product-grid">
+              {s.products.map((p) => <ProductCard key={p.id} p={p} onAdd={onAdd} />)}
+            </div>
+          </div>
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -127,7 +148,7 @@ export function Newsletter() {
 }
 
 export function Footer() {
-  const links = ["Shop", "Brands", "About", "Journal", "Contact"];
+  const links = ["Shop", "Brands", "About", "Contact"];
   return (
     <footer className="footer">
       <div className="wrap footer-inner">
@@ -138,8 +159,8 @@ export function Footer() {
           {links.map((l) => <a key={l} href={`#${l.toLowerCase()}`}>{l}</a>)}
         </nav>
         <div className="social">
-          <a href="#instagram" aria-label="Instagram"><Icon name="instagram" size={20} /></a>
-          <a href="#pinterest" aria-label="Pinterest"><Icon name="pinterest" size={20} /></a>
+          <a href={`https://www.instagram.com/pathan_perfumes`} target="_blank" aria-label="Instagram"><Icon name="instagram" size={20} /></a>
+          <a href={`https://www.facebook.com/share/1EGk9p39KA/?mibextid=wwXIfr`} target="_blank" aria-label="Facebook"><Icon name="facebook" size={20} /></a>
           <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=Hello%20Pathan%20Perfumes`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">
             <Icon name="whatsapp" size={20} />
           </a>

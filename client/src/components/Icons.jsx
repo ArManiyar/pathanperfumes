@@ -16,7 +16,7 @@ export const Icon = ({ name, size, ...rest }) => {
     case "chevron": return <svg {...p}><path d="M6 9l6 6 6-6"/></svg>;
     case "arrow": return <svg {...p}><path d="M5 12h14M13 6l6 6-6 6"/></svg>;
     case "instagram": return <svg {...p}><rect x="4" y="4" width="16" height="16" rx="4.500"/><circle cx="12" cy="12" r="3.600"/><circle cx="16.800" cy="7.200" r=".6" fill="currentColor"/></svg>;
-    case "pinterest": return <svg {...p}><circle cx="12" cy="12" r="8.500"/><path d="M11 8.500c2.500-1 4.500.5 4 3s-2.500 3.500-3.800 2.800M11.200 11.500L9.500 19"/></svg>;
+    case "facebook": return <svg {...p}><path d="M13.5 21v-8.2h2.8l.4-3.2h-3.2V7.5c0-.9.3-1.6 1.6-1.6h1.7V3.1c-.3 0-1.4-.1-2.6-.1-2.6 0-4.4 1.6-4.4 4.5v2.1H7v3.2h2.8V21h3.7Z" fill="currentColor"/></svg>;
     case "whatsapp": return <svg {...p}><path d="M4 20l1.200-4A8 8 0 1 1 8 18.800z"/><path d="M9 9c0 3 3 6 6 6l1-1.500-2-1-1 .8c-1-.4-2-1.400-2.400-2.400l.8-1-1-2z"/></svg>;
     default: return null;
   }

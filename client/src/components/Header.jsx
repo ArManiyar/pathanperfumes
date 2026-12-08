@@ -12,7 +12,7 @@ export function Logo() {
   );
 }
 
-export default function Header({ cartCount, shippingMin }) {
+export default function Header({ cartCount, shippingMin, onCart }) {
   const [open, setOpen] = useState(false);
   const { user, open: openAuth } = useAuth();
   const accountLabel = user ? user.name.split(" ")[0] : "Account";
@@ -33,7 +33,7 @@ export default function Header({ cartCount, shippingMin }) {
           <nav className="topbar-tools" aria-label="Account and cart">
             <button type="button">Search <Icon name="search" size={13} /></button>
             <button type="button" onClick={() => openAuth()}>{accountLabel} <Icon name="user" size={13} /></button>
-            <button type="button">Cart ({cartCount}) <Icon name="bag" size={13} /></button>
+            <button type="button" onClick={onCart}>Cart ({cartCount}) <Icon name="bag" size={13} /></button>
           </nav>
         </div>
       </div>
@@ -57,7 +57,7 @@ export default function Header({ cartCount, shippingMin }) {
 
           <div className="mobile-tools">
             <button className="icon-btn" type="button" aria-label="Search"><Icon name="search" size={21} /></button>
-            <button className="icon-btn cart-btn" type="button" aria-label={`Cart, ${cartCount} items`}>
+            <button className="icon-btn cart-btn" type="button" onClick={onCart} aria-label={`Cart, ${cartCount} items`}>
               <Icon name="bag" size={22} />
               {cartCount > 0 && <b>{cartCount}</b>}
             </button>
@@ -81,7 +81,7 @@ export default function Header({ cartCount, shippingMin }) {
           </nav>
           <div className="drawer-foot">
             <a href="#account" tabIndex={open ? 0 : -1} onClick={(e) => { e.preventDefault(); setOpen(false); openAuth(); }}><Icon name="user" size={16} /> {accountLabel}</a>
-            <a href="#cart" tabIndex={open ? 0 : -1}><Icon name="bag" size={16} /> Cart ({cartCount})</a>
+            <a href="#cart" tabIndex={open ? 0 : -1} onClick={(e) => { e.preventDefault(); setOpen(false); onCart(); }}><Icon name="bag" size={16} /> Cart ({cartCount})</a>
           </div>
         </aside>
       </div>

@@ -26,6 +26,13 @@ client/src/           storefront UI (components/, data/dummy.js)
 - GET  /api/products             list (?q=, ?category=, ?page=, ?limit=)
 - GET  /api/products/:slug       one product
 - POST/PUT/DELETE /api/products  admin only (PUT with `variants` replaces the variant list)
+- GET  /api/sections             the homepage: `{ sections: [{ id, slug, name, products: [...] }] }`, in display order.
+                                 Only live perfumes; sections with none are left out; perfumes with no section come last under "More Perfumes"
+- GET  /api/media/:id            a photo uploaded from the admin panel (public, cached for a year)
+
+Admin only, under `/api/admin`: `GET/POST /sections`, `PATCH/DELETE /sections/:id`, `PUT /sections/order` (`{ ids: [...] }`),
+`GET/POST /media` (POST the raw image bytes, `Content-Type: image/jpeg|png|webp|gif`, 6 MB max, `?name=` for the file name), `DELETE /media/:id`.
+Perfumes take a `sectionId` (or `null`) on `POST/PUT /api/admin/products`.
 
 Accounts (all under `/api/auth`, see "Accounts and verification" below):
 - POST   /register               create an unverified account and send a code (email or SMS)
@@ -37,6 +44,14 @@ Accounts (all under `/api/auth`, see "Accounts and verification" below):
 - DELETE /me                     signed in: code -> permanently deletes the account
 
 Products come back as `{ id, slug, name, brand, description, category, image, notes:{top,heart,base}, variants:[{id,sizeMl,price,stock,sku}] }`. Prices are in rupees.
+
+## Managing the store from the admin panel (`/#admin`)
+
+- **Products**: add or edit a perfume, its sizes, prices and stock. A perfume with "Show in the store" ticked is on the website straight away.
+- **Sections**: the headings on the homepage ("Best Sellers", "Attars", ...). Create, rename, reorder and delete them, and put perfumes in them
+  (move an existing one, or "Add new perfume here"). Deleting a section never deletes its perfumes; they move to "More Perfumes".
+- **Photos**: upload pictures of the bottles (several at once), then choose one when adding or editing a perfume. Photos are shrunk in the
+  browser first and stored in the database (table `media`), so they survive redeploys on any host. Perfumes without a photo show a drawn bottle.
 
 ## 1. Database
 

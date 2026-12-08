@@ -15,3 +15,5 @@ export const authLimiter = make(60, 15, "Too many requests. Please try again in 
 export const otpLimiter = make(15, 15, "Too many attempts. Please try again in a few minutes");
 /** Password guessing on /login, per IP. */
 export const loginLimiter = make(10, 15, "Too many sign-in attempts. Please try again in a few minutes");
+/** Cart pricing and order placement, per IP. */
+export const orderLimiter = make(60, 15, "Too many requests. Please try again in a few minutes");
