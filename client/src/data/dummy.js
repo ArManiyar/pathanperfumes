@@ -12,7 +12,7 @@ export const DUMMY_PRODUCTS = [
 ];
 
 export const NAV_LEFT = ["Shop", "Brands", "About"];
-export const NAV_RIGHT = ["Journal", "Contact"];
+export const NAV_RIGHT = ["Contact"];
 
 export const TRUST = [
   { icon: "truck", title: "Free shipping", sub: "on orders over ₹999" },

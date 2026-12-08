@@ -121,3 +121,14 @@
 .gallery.big li { display: grid; gap: 4px; align-content: start; }
 .gallery.big b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gallery.big .btn { justify-self: start; margin-top: 4px; min-height: 34px; }
+
+/* hero banner slides */
+.hrow { flex-wrap: wrap; padding: 12px 0; }
+.hrow-thumb { width: 88px; height: 56px; object-fit: contain; background: var(--cream); flex: none; } .hrow-thumb.none { display: inline-block; border: 1px dashed var(--line); }
+.hrow .adm-row.tight { flex-wrap: wrap; }
+.pform small { display: block; }
+.pform { grid-template-columns: minmax(0, 1fr); }
+.pform-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.pform label, .pform-two > * { min-width: 0; }
+@media (max-width: 520px) { .pform-two { grid-template-columns: minmax(0, 1fr); } }
+.adm input[type="datetime-local"] { min-width: 0; padding: 0 8px; font-size: 13px; }

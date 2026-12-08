@@ -660,6 +660,164 @@ function Coupons() {
   );
 }
 
+// ---------- hero banner: the rotating slides at the top of the homepage ----------
+const KIND = { offer: "Discount offer", premium: "Premium perfume", custom: "Custom" };
+const SLIDE_STATE = { live: ["delivered", "Showing"], off: ["cancelled", "Switched off"], scheduled: ["confirmed", "Scheduled"], expired: ["returned", "Ended"] };
+const HINT = {
+  offer: { eyebrow: "Limited time offer", title: "Flat 20% off on attars", badge: "20% OFF", subtitle: "Use code EID20 at checkout." },
+  premium: { eyebrow: "Premium collection", title: "Oud Honour", badge: "BEST PREMIUM", subtitle: "A rich, long-lasting oud for special evenings." },
+  custom: { eyebrow: "New arrival", title: "Fragrance that stays with you", badge: "", subtitle: "" },
+};
+const BLANK_SLIDE = { kind: "offer", eyebrow: "", title: "", subtitle: "", badge: "", image: "", productId: "", ctaLabel: "", ctaLink: "", startsAt: "", endsAt: "", isActive: true };
+// <input type="datetime-local"> wants local time without a zone.
+const localInput = (d) => (d ? new Date(new Date(d).getTime() - new Date(d).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
+const slideToForm = (s) => ({ kind: s.kind, eyebrow: s.eyebrow, title: s.title, subtitle: s.subtitle, badge: s.badge, image: s.image, productId: s.productId || "",
+  ctaLabel: s.ctaLabel, ctaLink: s.ctaLink, startsAt: localInput(s.startsAt), endsAt: localInput(s.endsAt), isActive: s.isActive });
+
+function SlideForm({ slide, products, onClose, onSaved }) {
+  const [f, setF] = useState(slide ? slideToForm(slide) : BLANK_SLIDE);
+  const [picking, setPicking] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const hint = HINT[f.kind];
+  const linked = products.find((p) => p.id === f.productId);
+
+  const onFile = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (!file) return;
+    setUploading(true); setErr("");
+    try { const m = await uploadPhoto(file); setF((cur) => ({ ...cur, image: m.url })); }
+    catch (e2) { setErr(e2.message); } finally { setUploading(false); }
+  };
+
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true); setErr("");
+    const iso = (v) => (v ? new Date(v).toISOString() : "");
+    const body = { ...f, productId: f.productId || null, startsAt: iso(f.startsAt), endsAt: iso(f.endsAt) };
+    try { await api(slide ? `/hero-slides/${slide.id}` : "/hero-slides", { method: slide ? "PATCH" : "POST", body }); onSaved(); }
+    catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <aside className="adm-detail" role="dialog" aria-label={slide ? "Edit slide" : "Add slide"}>
+      <button className="adm-x" type="button" onClick={onClose} aria-label="Close">×</button>
+      <h2>{slide ? "Edit slide" : "Add slide"}</h2>
+      <form className="pform" onSubmit={submit}>
+        <label>What is this slide for?
+          <select value={f.kind} onChange={set("kind")}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        </label>
+        <label>Headline
+          <input required maxLength={120} value={f.title} onChange={set("title")} placeholder={`e.g. ${hint.title}`} />
+        </label>
+        <div className="pform-two">
+          <label>Badge<input maxLength={40} value={f.badge} onChange={set("badge")} placeholder={`e.g. ${hint.badge || "NEW"}`} /></label>
+          <label>Small heading<input maxLength={60} value={f.eyebrow} onChange={set("eyebrow")} placeholder={`e.g. ${hint.eyebrow}`} /></label>
+        </div>
+        <label>Description<input maxLength={200} value={f.subtitle} onChange={set("subtitle")} placeholder={hint.subtitle ? `e.g. ${hint.subtitle}` : ""} /></label>
+
+        <label>Feature a perfume (optional)
+          <select value={f.productId} onChange={set("productId")}>
+            <option value="">None</option>
+            {products.map((p) => <option key={p.id} value={p.id}>{p.name}{p.isActive ? "" : " (hidden from store)"}</option>)}
+          </select>
+          <small>The slide then shows the perfume’s current price. If you hide that perfume from the store, this slide is hidden too.</small>
+        </label>
+
+        <div className="photo-field">
+          <span>Slide photo</span>
+          <div className="photo-row">
+            <div className="photo-prev">{f.image ? <img src={imgUrl(f.image)} alt="Selected photo" /> : linked?.image ? <img src={imgUrl(linked.image)} alt="Perfume photo" /> : <small>No photo</small>}</div>
+            <div className="photo-actions">
+              <label className="btn btn-outline">{uploading ? "Uploading…" : "Upload photo"}
+                <input type="file" accept={PHOTO_TYPES} hidden disabled={uploading} onChange={onFile} /></label>
+              <button type="button" className="btn btn-outline" onClick={() => setPicking(true)}>Choose from library</button>
+              {f.image && <button type="button" className="btn btn-outline" onClick={() => setF({ ...f, image: "" })}>Remove photo</button>}
+            </div>
+          </div>
+          <small>{f.image ? "" : linked?.image ? "No photo chosen, so the featured perfume’s photo is used. " : ""}A bottle on a plain background looks best. Without any photo, the slide is text only.</small>
+        </div>
+
+        <div className="pform-two">
+          <label>Button text<input maxLength={40} value={f.ctaLabel} onChange={set("ctaLabel")} placeholder={linked ? "Shop now" : "Explore collection"} /></label>
+          <label>Button link<input maxLength={300} value={f.ctaLink} onChange={set("ctaLink")} placeholder="#shop" /></label>
+        </div>
+        <small className="muted">Link to a part of the store with <b>#shop</b>, or to any page with https://…. Leave empty to go to the shop.</small>
+
+        <div className="pform-two">
+          <label>Show from<input type="datetime-local" value={f.startsAt} onChange={set("startsAt")} /></label>
+          <label>Show until<input type="datetime-local" value={f.endsAt} onChange={set("endsAt")} /></label>
+        </div>
+        <small className="muted">Optional. Leave both empty to show the slide until you switch it off. Handy for sale dates: it appears and disappears by itself.</small>
+
+        <label className="check"><input type="checkbox" checked={f.isActive} onChange={(e) => setF({ ...f, isActive: e.target.checked })} /> Show on the homepage</label>
+        {err && <p className="adm-err" role="alert">{err}</p>}
+        <div className="adm-row">
+          <button className="btn btn-dark" disabled={busy}>{busy ? "Saving…" : slide ? "Save changes" : "Add slide"}</button>
+          <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
+        </div>
+      </form>
+      {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(m) => { setF({ ...f, image: m.url }); setPicking(false); }} />}
+    </aside>
+  );
+}
+
+function HeroSlides() {
+  const [slides, setSlides] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [edit, setEdit] = useState(null); // null | { slide } (slide null = adding)
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fail = (e) => setErr(e.message);
+  const load = useCallback(() => api("/hero-slides").then((d) => { setSlides(d.items); setErr(""); }).catch(fail), []);
+  useEffect(() => { load(); api("/products").then((d) => setProducts(d.items)).catch(() => {}); }, [load]);
+
+  const run = async (fn) => { setBusy(true); setErr(""); try { await fn(); await load(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const move = (i, d) => {
+    const ids = slides.map((x) => x.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+    run(() => api("/hero-slides/order", { method: "PUT", body: { ids } }));
+  };
+  const toggle = (s) => run(() => api(`/hero-slides/${s.id}`, { method: "PATCH", body: { isActive: !s.isActive } }));
+  const del = (s) => window.confirm(`Delete the slide “${s.title}”?`) && run(() => api(`/hero-slides/${s.id}`, { method: "DELETE" }));
+  const showing = (slides || []).filter((s) => s.state === "live").length;
+
+  return (
+    <>
+      <header className="adm-head"><h1>Hero banner</h1>
+        <button className="btn btn-dark" onClick={() => setEdit({ slide: null })} disabled={slides && slides.length >= 12}>Add slide</button>
+      </header>
+      <p className="muted">The big banner at the top of your homepage. Add a slide for each discount offer or premium perfume you want to show off; they rotate automatically, in the order below. With no slides showing, the website shows its default banner.</p>
+      {slides && <p className="muted">{showing ? `${showing} slide${showing > 1 ? "s" : ""} showing on the website now.` : "No slides are showing now, so visitors see the default banner."}</p>}
+      {err && <p className="adm-err" role="alert">{err}</p>}
+
+      <ul className="slist">
+        {(slides || []).map((s, i) => (
+          <li className="srow hrow" key={s.id}>
+            {s.image ? <img className="hrow-thumb" src={imgUrl(s.image)} alt="" /> : <span className="hrow-thumb none" aria-hidden="true" />}
+            <span className="srow-name">
+              <b>{s.title}</b>
+              <small>{KIND[s.kind]}{s.badge ? ` · ${s.badge}` : ""}{s.productName ? ` · ${s.productName}` : ""}</small>
+              <small>{s.startsAt || s.endsAt ? `${day(s.startsAt) || "Now"} to ${day(s.endsAt) || "no end"}` : "No dates, shows until switched off"}</small>
+            </span>
+            <span className={`pill pill-${SLIDE_STATE[s.state][0]}`}>{SLIDE_STATE[s.state][1]}</span>
+            <div className="adm-row tight">
+              <button className="btn btn-outline" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move ${s.title} earlier`}>↑</button>
+              <button className="btn btn-outline" disabled={busy || i === slides.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${s.title} later`}>↓</button>
+              <button className="btn btn-outline" onClick={() => setEdit({ slide: s })}>Edit</button>
+              <button className="btn btn-outline" disabled={busy} onClick={() => toggle(s)}>{s.isActive ? "Switch off" : "Switch on"}</button>
+              <button className="btn btn-outline" disabled={busy} onClick={() => del(s)}>Delete</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {slides && !slides.length && <p className="empty">No slides yet. Press Add slide to create your first offer or premium perfume banner.</p>}
+
+      {edit && <SlideForm key={edit.slide?.id || "new"} slide={edit.slide} products={products} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
+    </>
+  );
+}
+
 export default function AdminPanel({ user }) {
   const [tab, setTab] = useState("orders");
   return (
@@ -669,13 +827,14 @@ export default function AdminPanel({ user }) {
         <nav aria-label="Admin sections">
           <button className={tab === "orders" ? "on" : ""} onClick={() => setTab("orders")}>Orders</button>
           <button className={tab === "stock" ? "on" : ""} onClick={() => setTab("stock")}>Products</button>
+          <button className={tab === "hero" ? "on" : ""} onClick={() => setTab("hero")}>Hero banner</button>
           <button className={tab === "sections" ? "on" : ""} onClick={() => setTab("sections")}>Sections</button>
           <button className={tab === "photos" ? "on" : ""} onClick={() => setTab("photos")}>Photos</button>
           <button className={tab === "coupons" ? "on" : ""} onClick={() => setTab("coupons")}>Coupons</button>
         </nav>
         <div className="adm-me">{user.name}<a href="#">Back to store</a></div>
       </aside>
-      <main className="adm-main">{tab === "orders" ? <Orders /> : tab === "stock" ? <Products /> : tab === "sections" ? <Sections /> : tab === "photos" ? <Photos /> : <Coupons />}</main>
+      <main className="adm-main">{tab === "orders" ? <Orders /> : tab === "stock" ? <Products /> : tab === "hero" ? <HeroSlides /> : tab === "sections" ? <Sections /> : tab === "photos" ? <Photos /> : <Coupons />}</main>
     </div>
   );
 }

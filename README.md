@@ -28,10 +28,13 @@ client/src/           storefront UI (components/, data/dummy.js)
 - POST/PUT/DELETE /api/products  admin only (PUT with `variants` replaces the variant list)
 - GET  /api/sections             the homepage: `{ sections: [{ id, slug, name, products: [...] }] }`, in display order.
                                  Only live perfumes; sections with none are left out; perfumes with no section come last under "More Perfumes"
+- GET  /api/hero                the homepage hero carousel: `{ slides: [...] }`, only slides that are switched on and inside their dates, in order.
+                                 Empty list = the site shows its default banner
 - GET  /api/media/:id            a photo uploaded from the admin panel (public, cached for a year)
 
 Admin only, under `/api/admin`: `GET/POST /sections`, `PATCH/DELETE /sections/:id`, `PUT /sections/order` (`{ ids: [...] }`),
 `GET/POST /media` (POST the raw image bytes, `Content-Type: image/jpeg|png|webp|gif`, 6 MB max, `?name=` for the file name), `DELETE /media/:id`.
+Hero slides, admin only: `GET/POST /hero-slides`, `PATCH/DELETE /hero-slides/:id`, `PUT /hero-slides/order` (`{ ids: [...] }`), 12 slides at most.
 Perfumes take a `sectionId` (or `null`) on `POST/PUT /api/admin/products`.
 
 Accounts (all under `/api/auth`, see "Accounts and verification" below):
@@ -50,6 +53,9 @@ Products come back as `{ id, slug, name, brand, description, category, image, no
 - **Products**: add or edit a perfume, its sizes, prices and stock. A perfume with "Show in the store" ticked is on the website straight away.
 - **Sections**: the headings on the homepage ("Best Sellers", "Attars", ...). Create, rename, reorder and delete them, and put perfumes in them
   (move an existing one, or "Add new perfume here"). Deleting a section never deletes its perfumes; they move to "More Perfumes".
+- **Hero banner**: the rotating banner at the top of the homepage. Add a slide for each discount offer or premium perfume (badge such as "20% OFF", headline,
+  description, photo, button text and link), optionally linked to a perfume so it shows the live price. Reorder slides, switch them off, or give a
+  start/end date so a sale banner appears and disappears by itself. With no slides showing, the original banner is shown.
 - **Photos**: upload pictures of the bottles (several at once), then choose one when adding or editing a perfume. Photos are shrunk in the
   browser first and stored in the database (table `media`), so they survive redeploys on any host. Perfumes without a photo show a drawn bottle.
 

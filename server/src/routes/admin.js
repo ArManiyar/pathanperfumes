@@ -2,6 +2,7 @@ import express, { Router } from "express";
 import * as repo from "../repositories/adminRepo.js";
 import * as sections from "../repositories/sectionRepo.js";
 import * as media from "../repositories/mediaRepo.js";
+import * as hero from "../repositories/heroRepo.js";
 import { asyncHandler, protect, adminOnly } from "../middleware/auth.js";
 import { HttpError } from "../utils/errors.js";
 import { parseProduct } from "../utils/validate.js";
@@ -115,6 +116,69 @@ router.patch("/sections/:id", asyncHandler(async (req, res) => {
 }));
 router.delete("/sections/:id", asyncHandler(async (req, res) => {
   if (!(await sections.remove(req.params.id))) throw new HttpError(404, "Section not found");
+  res.json({ deleted: true });
+}));
+
+// ----- hero carousel: the big banner slides at the top of the homepage -----
+const heroText = (v, field, max, { required = false } = {}) => {
+  if (v === undefined) return undefined;
+  if (typeof v !== "string") throw new HttpError(400, `${field} must be text`);
+  const t = v.trim();
+  if (required && !t) throw new HttpError(400, `Enter ${field.toLowerCase()}`);
+  if (t.length > max) throw new HttpError(400, `${field} is too long (${max} characters at most)`);
+  return t;
+};
+const heroDate = (v, field) => {
+  if (v === undefined) return undefined;
+  if (!v) return null;
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) throw new HttpError(400, `${field} is not a valid date`);
+  return d;
+};
+
+/** isEdit: only the fields present are checked and returned. */
+function parseSlide(b = {}, isEdit) {
+  const f = {
+    kind: b.kind, eyebrow: heroText(b.eyebrow, "The small heading", 60), title: heroText(b.title, "The headline", 120, { required: !isEdit || b.title !== undefined }),
+    subtitle: heroText(b.subtitle, "The description", 200), badge: heroText(b.badge, "The badge", 40),
+    image: heroText(b.image, "The photo", 1000), ctaLabel: heroText(b.ctaLabel, "The button text", 40), ctaLink: heroText(b.ctaLink, "The button link", 300),
+    startsAt: heroDate(b.startsAt, "Start date"), endsAt: heroDate(b.endsAt, "End date"),
+  };
+  if (!isEdit && f.title === undefined) throw new HttpError(400, "Enter the headline");
+  if (f.kind !== undefined && !hero.KINDS.includes(f.kind)) throw new HttpError(400, "Choose offer, premium or custom");
+  if (f.ctaLink && !/^(#|\/|https?:\/\/)/i.test(f.ctaLink)) throw new HttpError(400, "The button link must start with #, / or https://");
+  if (f.image && !/^(\/api\/media\/|https?:\/\/)/i.test(f.image)) throw new HttpError(400, "Choose a photo from the library or use an https:// link");
+  if (b.productId !== undefined) {
+    if (b.productId !== null && b.productId !== "" && typeof b.productId !== "string") throw new HttpError(400, "Pick a perfume from the list");
+    f.productId = b.productId || null;
+  }
+  if (b.isActive !== undefined) {
+    if (typeof b.isActive !== "boolean") throw new HttpError(400, "isActive must be true or false");
+    f.isActive = b.isActive;
+  }
+  if (f.startsAt && f.endsAt && f.endsAt <= f.startsAt) throw new HttpError(400, "The end date must be after the start date");
+  if (!isEdit) {
+    f.kind ??= "custom"; f.eyebrow ??= ""; f.subtitle ??= ""; f.badge ??= ""; f.image ??= ""; f.ctaLabel ??= ""; f.ctaLink ??= "";
+    f.productId ??= null; f.startsAt ??= null; f.endsAt ??= null; f.isActive ??= true;
+  }
+  return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined));
+}
+
+router.get("/hero-slides", asyncHandler(async (_req, res) => res.json({ items: await hero.list() })));
+router.post("/hero-slides", asyncHandler(async (req, res) => res.status(201).json(await hero.create(parseSlide(req.body, false)))));
+router.put("/hero-slides/order", asyncHandler(async (req, res) => {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids) || ids.some((i) => typeof i !== "string")) throw new HttpError(400, "Send the slide ids in order");
+  await hero.reorder(ids);
+  res.json({ items: await hero.list() });
+}));
+router.patch("/hero-slides/:id", asyncHandler(async (req, res) => {
+  const s = await hero.update(req.params.id, parseSlide(req.body, true));
+  if (!s) throw new HttpError(404, "Slide not found");
+  res.json(s);
+}));
+router.delete("/hero-slides/:id", asyncHandler(async (req, res) => {
+  if (!(await hero.remove(req.params.id))) throw new HttpError(404, "Slide not found");
   res.json({ deleted: true });
 }));
 

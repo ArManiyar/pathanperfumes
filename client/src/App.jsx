@@ -34,6 +34,7 @@ const DEMO_SECTIONS = [{ id: "demo", slug: "best-sellers", name: "Best Sellers",
 
 export default function App() {
   const [sections, setSections] = useState(DEMO_SECTIONS);
+  const [heroSlides, setHeroSlides] = useState([]);
   const [cart, setCart] = useState(readCart);
   const [cartOpen, setCartOpen] = useState(false);
   useEffect(() => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* storage unavailable */ } }, [cart]);
@@ -57,6 +58,10 @@ export default function App() {
         setSections(d.sections.map((s) => ({ ...s, products: s.products.map((p) => fromApi(p, n++)) })));
       })
       .catch(() => {}); // API offline: keep the demo products
+    fetch(`${API}/api/hero`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => setHeroSlides(Array.isArray(d.slides) ? d.slides : []))
+      .catch(() => {}); // API offline: the default banner stays
   }, [inAdmin]);
 
   // v is the chosen size from the API; null only for the offline demo products (they can be viewed in the cart but not ordered).
@@ -90,7 +95,7 @@ export default function App() {
       <>
         <Header cartCount={cartCount} shippingMin={FREE_SHIPPING_MIN} onCart={() => setCartOpen(true)} />
         <main>
-          <Hero />
+          <Hero slides={heroSlides} />
           <TrustStrip />
           <Shop sections={sections} onAdd={addToCart} />
           <Story />

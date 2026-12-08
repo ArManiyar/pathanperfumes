@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon, Monogram } from "./Icons.jsx";
 import { Bottle, HeroArt, StoryArt } from "./Art.jsx";
 import { TRUST, inr, WHATSAPP_NUMBER } from "../data/dummy.js";
+import { imgUrl } from "../lib/media.js";
 
-export function Hero() {
+/** The original banner. Shown when the admin has not added any hero slides, or while the API cannot be reached. */
+function StaticHero() {
   return (
     <section className="hero">
       <div className="hero-art">
@@ -20,6 +22,82 @@ export function Hero() {
       </div>
     </section>
   );
+}
+
+const SLIDE_MS = 6000;
+
+function HeroSlide({ s, active }) {
+  const link = s.ctaLink || "#shop";
+  const external = /^https?:/i.test(link);
+  const label = s.ctaLabel || (s.product ? "Shop now" : "Explore collection");
+  return (
+    <div className={`hs hs--${s.kind}${s.image ? "" : " hs--noimg"}${active ? " is-active" : ""}`} aria-hidden={!active} role="group" aria-roledescription="slide">
+      <div className="wrap hs-inner">
+        <div className="hs-copy">
+          {s.badge && <span className="hs-badge">{s.badge}</span>}
+          {s.eyebrow && <p className="kicker">{s.eyebrow}</p>}
+          <h2>{s.title}</h2>
+          {s.subtitle && <p className="hero-sub">{s.subtitle}</p>}
+          {s.product && s.product.price != null && <p className="hs-product">{s.product.name} <span>· from {inr(s.product.price)}</span></p>}
+          <a className="btn btn-light" href={link} tabIndex={active ? 0 : -1} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+            {label} <Icon name="arrow" size={14} />
+          </a>
+        </div>
+        {s.image && <div className="hs-media"><img src={imgUrl(s.image)} alt={s.product?.name || s.title} loading={active ? "eager" : "lazy"} /></div>}
+      </div>
+    </div>
+  );
+}
+
+/** Rotating banner managed from the admin panel (offers, premium perfumes, anything else). */
+function HeroCarousel({ slides }) {
+  const [i, setI] = useState(0);
+  const [hold, setHold] = useState(false);
+  const touch = useRef(null);
+  const n = slides.length;
+  const at = Math.min(i, n - 1); // the admin may have removed slides since this one was shown
+  const go = (to) => setI(((to % n) + n) % n);
+
+  useEffect(() => {
+    if (n < 2 || hold || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => setI((c) => (c + 1) % n), SLIDE_MS);
+    return () => clearInterval(t);
+  }, [n, hold, at]);
+
+  const onKey = (e) => {
+    if (e.key === "ArrowRight") go(at + 1);
+    else if (e.key === "ArrowLeft") go(at - 1);
+  };
+  const onTouchEnd = (e) => {
+    const dx = e.changedTouches[0].clientX - touch.current;
+    if (Math.abs(dx) > 50) go(at + (dx < 0 ? 1 : -1));
+    touch.current = null;
+  };
+
+  return (
+    <section className="hero hero--slides" aria-roledescription="carousel" aria-label="Featured offers and perfumes" tabIndex={n > 1 ? 0 : undefined}
+      onKeyDown={onKey} onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)} onFocus={() => setHold(true)} onBlur={() => setHold(false)}
+      onTouchStart={(e) => { touch.current = e.touches[0].clientX; }} onTouchEnd={onTouchEnd}>
+      <div className="hs-track" aria-live={hold ? "polite" : "off"}>
+        {slides.map((s, k) => <HeroSlide key={s.id} s={s} active={k === at} />)}
+      </div>
+      {n > 1 && (
+        <>
+          <button type="button" className="hs-arrow hs-prev" onClick={() => go(at - 1)} aria-label="Previous slide"><Icon name="arrow" size={20} /></button>
+          <button type="button" className="hs-arrow hs-next" onClick={() => go(at + 1)} aria-label="Next slide"><Icon name="arrow" size={20} /></button>
+          <div className="hs-dots">
+            {slides.map((s, k) => (
+              <button key={s.id} type="button" className={k === at ? "on" : ""} onClick={() => go(k)} aria-label={`Show slide ${k + 1} of ${n}`} aria-current={k === at} />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function Hero({ slides = [] }) {
+  return slides.length ? <HeroCarousel slides={slides} /> : <StaticHero />;
 }
 
 export function TrustStrip() {

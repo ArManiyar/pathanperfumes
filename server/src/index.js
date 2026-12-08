@@ -15,6 +15,7 @@ import adminRoutes from "./routes/admin.js";
 import orderRoutes from "./routes/orders.js";
 import sectionRoutes from "./routes/sections.js";
 import mediaRoutes from "./routes/media.js";
+import heroRoutes from "./routes/hero.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -39,6 +40,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/sections", sectionRoutes);
 app.use("/api/media", mediaRoutes);
+app.use("/api/hero", heroRoutes);
 
 // Optionally serve the built React app (single-deployment mode)
 if (process.env.SERVE_CLIENT === "true") {
