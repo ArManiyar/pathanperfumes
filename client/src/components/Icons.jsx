@@ -21,10 +21,3 @@ export const Icon = ({ name, size, ...rest }) => {
     default: return null;
   }
 };
-
-export const Monogram = ({ size = 34 }) => (
-  <svg width={size} height={size * 1.15} viewBox="0 0 40 46" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-    <path d="M9 40V7h9.500a7.500 7.500 0 0 1 0 15H9" />
-    <path d="M17 44V13h8.500a6.500 6.500 0 0 1 0 13H17" opacity=".75" />
-  </svg>
-);

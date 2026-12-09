@@ -11,8 +11,36 @@ export const DUMMY_PRODUCTS = [
     art: { shape: "tall", liquid: "#c98f3d", cap: "#c7a25e", label: ["AL SULTAN", "OUD", "HONOUR"] } },
 ];
 
-export const NAV_LEFT = ["Shop", "Brands", "About"];
-export const NAV_RIGHT = ["Contact"];
+export const NAV = [
+  { label: "Shop", href: "#shop" },
+  { label: "Notes", href: "#notes" },
+  { label: "The House", href: "#about" },
+  { label: "Contact", href: "#contact" },
+];
+
+// "Three moments" section. Edit the wording here; nothing else needs to change.
+export const NOTES = {
+  eyebrow: "The composition",
+  title: ["Three moments.", "One lasting impression."],
+  moments: [
+    { title: "First light", notes: "Bergamot · Black tea", text: "A luminous opening, crisp and quietly addictive." },
+    { title: "The heart", notes: "Smoked rose · Orris", text: "Petals warmed by incense, softening slowly on skin." },
+    { title: "After dark", notes: "Amber · Sandalwood", text: "A sensual, mineral warmth that stays close for hours." },
+  ],
+};
+
+// "The house" section.
+export const HOUSE = {
+  eyebrow: "Made with intention",
+  title: ["Luxury,", "without", "the excess."],
+  text: "Every fragrance in our collection is chosen for the way it wears: from responsibly sourced naturals and exceptional modern molecules, kept in glass and made to remain.",
+  specs: [
+    ["Collection", "Eau de parfum & attar"],
+    ["Wear", "8-10 hours"],
+    ["Selection", "Curated, 100% authentic"],
+  ],
+  caption: "The atelier",
+};
 
 export const TRUST = [
   { icon: "truck", title: "Free shipping", sub: "on orders over ₹999" },

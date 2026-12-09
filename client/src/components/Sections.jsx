@@ -1,24 +1,43 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon, Monogram } from "./Icons.jsx";
-import { Bottle, HeroArt, StoryArt } from "./Art.jsx";
-import { TRUST, inr, WHATSAPP_NUMBER } from "../data/dummy.js";
+import { Icon } from "./Icons.jsx";
+import { Bottle } from "./Art.jsx";
+import { GlassBottle, HouseArt } from "./AureliaArt.jsx";
+import { Logo } from "./Header.jsx";
+import { TRUST, NAV, NOTES, HOUSE, inr, WHATSAPP_NUMBER } from "../data/dummy.js";
 import { imgUrl } from "../lib/media.js";
 
-/** The original banner. Shown when the admin has not added any hero slides, or while the API cannot be reached. */
-function StaticHero() {
+const SHARDS = [
+  { x: "13%", y: "9%", s: 38, r: "16deg", d: "0s" },
+  { x: "56%", y: "2%", s: 26, r: "38deg", d: "-2s" },
+  { x: "82%", y: "20%", s: 34, r: "-12deg", d: "-4s" },
+  { x: "88%", y: "58%", s: 46, r: "14deg", d: "-1s" },
+  { x: "6%", y: "70%", s: 30, r: "-24deg", d: "-3s" },
+  { x: "24%", y: "92%", s: 40, r: "8deg", d: "-5s" },
+  { x: "60%", y: "92%", s: 24, r: "30deg", d: "-6s" },
+];
+
+/** The default banner. Shown when the admin has not added any hero slides, or while the API cannot be reached. */
+function StaticHero({ featured }) {
   return (
-    <section className="hero">
-      <div className="hero-art">
-        <HeroArt className="hero-svg hero-svg--wide" />
-        <HeroArt className="hero-svg hero-svg--narrow" viewBox="560 0 880 600" />
-      </div>
+    <section className="hero hero--static">
       <div className="wrap hero-inner">
         <div className="hero-copy">
-          <p className="kicker">PATHAN PERFUMES</p>
-          <h1>Fragrance <em>that stays with you</em></h1>
-          <p className="hero-sub">Discover a curated collection of the world’s finest perfumes and attars.</p>
-          <a className="btn btn-light" href="#shop">Explore collection <Icon name="arrow" size={14} /></a>
+          <p className="eyebrow rise" style={{ "--i": 0 }}>Fine fragrance &amp; attar · 2026</p>
+          <h1 className="rise" style={{ "--i": 1 }}>Where light <em className="line2">meets <i>mystery.</i></em></h1>
+          <p className="hero-sub rise" style={{ "--i": 2 }}>A quiet tension of black tea, smoked rose and amber—captured in glass, composed to linger.</p>
+          <div className="hero-cta rise" style={{ "--i": 3 }}>
+            <a className="btn btn-dark" href="#shop">Discover the collection <Icon name="arrow" size={15} /></a>
+            {featured != null && <span className="hero-price">From {inr(featured)}</span>}
+          </div>
         </div>
+        <div className="hero-scene rise" style={{ "--i": 2 }} aria-hidden="false">
+          <i className="ring ring--a" /><i className="ring ring--b" /><i className="ring ring--c" />
+          <GlassBottle className="hero-bottle" />
+          <i className="floor" />
+          {SHARDS.map((h, k) => <i key={k} className="shard" style={{ "--x": h.x, "--y": h.y, "--s": `${h.s}px`, "--r": h.r, "--d": h.d }} />)}
+        </div>
+        <p className="hero-foot hero-foot--l"><span>Scroll to unfold</span><i /></p>
+        <p className="hero-foot hero-foot--r">No. 01 / Olfactive studies</p>
       </div>
     </section>
   );
@@ -39,7 +58,7 @@ function HeroSlide({ s, active }) {
           <h2>{s.title}</h2>
           {s.subtitle && <p className="hero-sub">{s.subtitle}</p>}
           {s.product && s.product.price != null && <p className="hs-product">{s.product.name} <span>· from {inr(s.product.price)}</span></p>}
-          <a className="btn btn-light" href={link} tabIndex={active ? 0 : -1} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+          <a className="btn btn-dark" href={link} tabIndex={active ? 0 : -1} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
             {label} <Icon name="arrow" size={14} />
           </a>
         </div>
@@ -96,8 +115,32 @@ function HeroCarousel({ slides }) {
   );
 }
 
-export function Hero({ slides = [] }) {
-  return slides.length ? <HeroCarousel slides={slides} /> : <StaticHero />;
+export function Hero({ slides = [], featured }) {
+  return slides.length ? <HeroCarousel slides={slides} /> : <StaticHero featured={featured} />;
+}
+
+/** "Three moments" - the structure of the fragrance. Wording lives in data/dummy.js. */
+export function Notes() {
+  return (
+    <section className="notes" id="notes" aria-labelledby="notes-title">
+      <div className="wrap">
+        <div className="notes-head">
+          <p className="eyebrow">{NOTES.eyebrow}</p>
+          <h2 id="notes-title">{NOTES.title[0]}<br />{NOTES.title[1]}</h2>
+        </div>
+        <ol className="notes-grid">
+          {NOTES.moments.map((m, i) => (
+            <li key={m.title}>
+              <span className="notes-no">0{i + 1}</span>
+              <h3>{m.title}</h3>
+              <p className="notes-list">{m.notes}</p>
+              <p>{m.text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
 }
 
 export function TrustStrip() {
@@ -166,10 +209,13 @@ export function Shop({ sections, onAdd }) {
   }
   return (
     <div id="shop">
-      {sections.map((s) => (
+      {sections.map((s, k) => (
         <section className="best" id={`shop-${s.slug}`} key={s.id} aria-label={s.name}>
           <div className="wrap">
-            <h2 className="rule-title"><span>{s.name.toUpperCase()}</span></h2>
+            <header className="sec-head">
+              <p className="eyebrow">The collection · {String(k + 1).padStart(2, "0")}</p>
+              <h2>{s.name}</h2>
+            </header>
             <div className="product-grid">
               {s.products.map((p) => <ProductCard key={p.id} p={p} onAdd={onAdd} />)}
             </div>
@@ -180,16 +226,19 @@ export function Shop({ sections, onAdd }) {
   );
 }
 
-export function Story() {
+export function House() {
   return (
-    <section className="story" id="about">
-      <div className="story-copy">
-        <p className="kicker">PATHAN PERFUMES</p>
-        <h2>More than a fragrance.</h2>
-        <p>A curated space for those who appreciate beauty in the details, elegance in simplicity, and luxury in every moment.</p>
-        <a className="btn btn-light" href="#about">About us <Icon name="arrow" size={14} /></a>
+    <section className="house" id="about">
+      <div className="house-art"><HouseArt className="house-svg" /><p className="house-cap">{HOUSE.caption}</p></div>
+      <div className="house-copy">
+        <p className="eyebrow">{HOUSE.eyebrow}</p>
+        <h2>{HOUSE.title.map((t, i) => <span key={i}>{t}</span>)}</h2>
+        <p className="house-text">{HOUSE.text}</p>
+        <dl className="house-specs">
+          {HOUSE.specs.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+        <a className="link-arrow" href="#shop">Explore the collection <Icon name="arrow" size={14} /></a>
       </div>
-      <div className="story-art"><StoryArt className="story-svg" /></div>
     </section>
   );
 }
@@ -207,7 +256,7 @@ export function Newsletter() {
     <section className="news">
       <div className="wrap news-inner">
         <div>
-          <p className="kicker kicker--dark">STAY IN TOUCH</p>
+          <p className="eyebrow">Stay in touch</p>
           <h2>Be the first to know about new arrivals and exclusive offers.</h2>
         </div>
         {done ? (
@@ -226,21 +275,18 @@ export function Newsletter() {
 }
 
 export function Footer() {
-  const links = ["Shop", "Brands", "About", "Contact"];
   return (
-    <footer className="footer">
+    <footer className="footer" id="contact">
       <div className="wrap footer-inner">
-        <a className="logo logo--footer" href="/" aria-label="Pathan Perfumes home">
-          <Monogram size={38} /><span>PATHAN PERFUMES</span>
-        </a>
+        <Logo className="logo--footer" />
         <nav className="footer-nav" aria-label="Footer">
-          {links.map((l) => <a key={l} href={`#${l.toLowerCase()}`}>{l}</a>)}
+          {NAV.map((n) => <a key={n.label} href={n.href}>{n.label}</a>)}
         </nav>
         <div className="social">
-          <a href={`https://www.instagram.com/pathan_perfumes`} target="_blank" aria-label="Instagram"><Icon name="instagram" size={20} /></a>
-          <a href={`https://www.facebook.com/share/1EGk9p39KA/?mibextid=wwXIfr`} target="_blank" aria-label="Facebook"><Icon name="facebook" size={20} /></a>
+          <a href={`https://www.instagram.com/pathan_perfumes`} target="_blank" rel="noopener noreferrer" aria-label="Instagram"><Icon name="instagram" size={19} /></a>
+          <a href={`https://www.facebook.com/share/1EGk9p39KA/?mibextid=wwXIfr`} target="_blank" rel="noopener noreferrer" aria-label="Facebook"><Icon name="facebook" size={19} /></a>
           <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=Hello%20Pathan%20Perfumes`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">
-            <Icon name="whatsapp" size={20} />
+            <Icon name="whatsapp" size={19} />
           </a>
         </div>
       </div>

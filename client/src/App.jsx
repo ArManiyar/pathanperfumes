@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import Header from "./components/Header.jsx";
-import { Hero, TrustStrip, Shop, Story, Newsletter, Footer } from "./components/Sections.jsx";
+import { Hero, Notes, TrustStrip, Shop, House, Newsletter, Footer } from "./components/Sections.jsx";
 import AuthModal from "./auth/AuthModal.jsx";
 import CartDrawer from "./cart/CartDrawer.jsx";
 import { useAuth } from "./auth/AuthContext.jsx";
@@ -9,6 +9,7 @@ import { useAuth } from "./auth/AuthContext.jsx";
 const AdminPanel = lazy(() => import("./admin/AdminPanel.jsx"));
 import { DUMMY_PRODUCTS, FREE_SHIPPING_MIN } from "./data/dummy.js";
 import Maintenance from "./Maintenance";
+import Intro from "./components/Intro.jsx";
 import { imgUrl } from "./lib/media.js";
 
 const API = import.meta.env.VITE_API_URL || "";
@@ -93,12 +94,14 @@ export default function App() {
 
     return (
       <>
+        <Intro />
         <Header cartCount={cartCount} shippingMin={FREE_SHIPPING_MIN} onCart={() => setCartOpen(true)} />
         <main>
-          <Hero slides={heroSlides} />
+          <Hero slides={heroSlides} featured={sections[0]?.products[0]?.price} />
           <TrustStrip />
+          <Notes />
           <Shop sections={sections} onAdd={addToCart} />
-          <Story />
+          <House />
           <Newsletter />
         </main>
         <Footer />
