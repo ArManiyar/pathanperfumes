@@ -5,6 +5,7 @@ import { otp } from "../services/otpService.js";
 import { asyncHandler, protect } from "../middleware/auth.js";
 import { authLimiter, otpLimiter, loginLimiter } from "../middleware/rateLimit.js";
 import { hashPassword, checkPassword } from "../utils/password.js";
+import { passwordKey, readEncryptedPassword } from "../utils/passwordCrypto.js";
 import { parseRegister, parseLogin, parseIdentifier, parseCode } from "../utils/validate.js";
 import { maskDestination } from "../utils/contact.js";
 import { HttpError } from "../utils/errors.js";
@@ -15,8 +16,13 @@ import { HttpError } from "../utils/errors.js";
  *   verify    -> right code marks the contact verified and signs the person in
  *   login     -> password check; unverified accounts get 403 NOT_VERIFIED (the app then offers /resend)
  *   delete    -> /delete/request (password) sends a code, DELETE /me (code) removes the account
+ *
+ * Passwords are sent as `encryptedPassword` (see utils/passwordCrypto.js), never as readable text.
  */
 const router = Router();
+
+router.get("/password-key", (req, res) => res.set("Cache-Control", "no-store").json(passwordKey()));
+
 router.use(authLimiter);
 
 const signToken = (user) => jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "7d" });
@@ -32,7 +38,7 @@ const sent = (info) => ({
 });
 
 // ---------- sign up ----------
-router.post("/register", otpLimiter, asyncHandler(async (req, res) => {
+router.post("/register", otpLimiter, readEncryptedPassword, asyncHandler(async (req, res) => {
   const { name, password, channel, destination } = parseRegister(req.body);
 
   let user = await users.findByContact(channel, destination);
@@ -73,7 +79,7 @@ router.post("/resend", otpLimiter, asyncHandler(async (req, res) => {
 }));
 
 // ---------- sign in ----------
-router.post("/login", loginLimiter, asyncHandler(async (req, res) => {
+router.post("/login", loginLimiter, readEncryptedPassword, asyncHandler(async (req, res) => {
   const { channel, value, password } = parseLogin(req.body);
   const user = await users.findByContact(channel, value);
   if (!(await checkPassword(password, user?.password_hash)) || !user) {
@@ -99,9 +105,9 @@ async function assertNotLastAdmin(user) {
   }
 }
 
-router.post("/delete/request", protect, otpLimiter, asyncHandler(async (req, res) => {
+router.post("/delete/request", protect, otpLimiter, readEncryptedPassword, asyncHandler(async (req, res) => {
   const full = await users.findByIdWithHash(req.user.id);
-  if (typeof req.body?.password !== "string" || !(await checkPassword(req.body.password, full.password_hash))) {
+  if (!(await checkPassword(req.body.password, full.password_hash))) {
     throw new HttpError(401, "Wrong password");
   }
   await assertNotLastAdmin(full);

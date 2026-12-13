@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { encryptPassword } from "./encryptPassword.js";
 
 const API = import.meta.env.VITE_API_URL || "";
 const KEY = "pp_token";
@@ -22,6 +23,12 @@ async function request(path, { method = "GET", body, token } = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong"), { code: data.code, status: res.status });
   return data;
+}
+
+/** POST a body whose `password` is replaced by `encryptedPassword`. */
+async function postWithPassword(path, { password, ...body }, token) {
+  const encryptedPassword = await encryptPassword(password, await request("/password-key"));
+  return request(path, { method: "POST", body: { ...body, encryptedPassword }, token });
 }
 
 const AuthContext = createContext(null);
@@ -51,11 +58,11 @@ export function AuthProvider({ children }) {
       open: (p) => setPanel(p || (user ? "account" : "signin")),
       close: () => setPanel(null),
       signOut,
-      signIn: (identifier, password) => request("/login", { method: "POST", body: { identifier, password } }).then(accept),
-      signUp: (form) => request("/register", { method: "POST", body: form }),
+      signIn: (identifier, password) => postWithPassword("/login", { identifier, password }).then(accept),
+      signUp: (form) => postWithPassword("/register", form),
       verify: (identifier, code) => request("/verify", { method: "POST", body: { identifier, code } }).then(accept),
       resend: (identifier) => request("/resend", { method: "POST", body: { identifier } }),
-      requestDelete: (password) => request("/delete/request", { method: "POST", body: { password }, token }),
+      requestDelete: (password) => postWithPassword("/delete/request", { password }, token),
       confirmDelete: (code) => request("/me", { method: "DELETE", body: { code }, token }).then(signOut),
     };
   }, [user, panel, token]);

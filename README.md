@@ -38,6 +38,7 @@ Hero slides, admin only: `GET/POST /hero-slides`, `PATCH/DELETE /hero-slides/:id
 Perfumes take a `sectionId` (or `null`) on `POST/PUT /api/admin/products`.
 
 Accounts (all under `/api/auth`, see "Accounts and verification" below):
+- GET    /password-key           public key for encrypting passwords (fetch before each request that sends one)
 - POST   /register               create an unverified account and send a code (email or SMS)
 - POST   /verify                 check the code, mark the contact verified, return a JWT
 - POST   /resend                 send a new code (60 s apart, 5 per hour)
@@ -149,6 +150,10 @@ Existing accounts (such as the seeded admin) are treated as verified by migratio
 - This app reads and writes the database only through the Express server. Use a dedicated MySQL user with
   rights on this one database only (not root), and never expose port 3306 to the whole internet.
 - Passwords are bcrypt-hashed (8 to 72 characters); new accounts are always `customer`; admins are created by the seed script.
+- The browser encrypts passwords (RSA-OAEP) before sending them, as `encryptedPassword`; `/register`, `/login` and `/delete/request`
+  refuse plain-text ones. This keeps passwords out of request bodies and logs but does not replace HTTPS, which is still required
+  (browsers only allow the encryption on `https://` or `localhost`). Deploy the client and server together.
+  The key is created at each server start; if you run several API processes, set the same `PASSWORD_PRIVATE_KEY` (RSA 2048 PEM, `\n` for line breaks) on all.
 - Login gives the same error for an unknown account and a wrong password, and verification endpoints don't reveal who has an account.
 - The JWT is kept in the browser's localStorage, which is fine for this site but means any XSS bug could read it. Keep the site free of untrusted HTML.
 - Keep `DATABASE_URL` and `JWT_SECRET` on the server only. Do not put them in `client/.env`.
