@@ -787,8 +787,8 @@ function HeroSlides() {
       <header className="adm-head"><h1>Hero banner</h1>
         <button className="btn btn-dark" onClick={() => setEdit({ slide: null })} disabled={slides && slides.length >= 12}>Add slide</button>
       </header>
-      <p className="muted">The big banner at the top of your homepage. Add a slide for each discount offer or premium perfume you want to show off; they rotate automatically, in the order below. With no slides showing, the website shows its default banner.</p>
-      {slides && <p className="muted">{showing ? `${showing} slide${showing > 1 ? "s" : ""} showing on the website now.` : "No slides are showing now, so visitors see the default banner."}</p>}
+      <p className="muted">The big banner at the top of your homepage. Add a slide for each discount offer or premium perfume you want to show off; they rotate automatically, in the order below. With no slides showing, the website shows the first five perfumes in your shop.</p>
+      {slides && <p className="muted">{showing ? `${showing} slide${showing > 1 ? "s" : ""} showing on the website now.` : "No slides are showing now, so visitors see the first five perfumes in your shop."}</p>}
       {err && <p className="adm-err" role="alert">{err}</p>}
 
       <ul className="slist">
@@ -818,6 +818,76 @@ function HeroSlides() {
   );
 }
 
+const joined = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+async function downloadSubscribers() {
+  let res;
+  try { res = await fetch(`${API}/api/admin/subscribers.csv`, { headers: { Authorization: `Bearer ${readToken()}` } }); }
+  catch { throw new Error("Cannot reach the server. Check your connection and try again."); }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The download failed. Please try again.");
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `pathan-perfumes-subscribers-${new Date().toLocaleDateString("en-CA")}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Subscribers() {
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState("");
+
+  const load = useCallback(() => {
+    const p = new URLSearchParams({ page, ...(q && { q }) });
+    return api(`/subscribers?${p}`).then((d) => {
+      if (page > d.pages) return setPage(d.pages); // the last address on this page was just removed
+      setData(d); setErr("");
+    }).catch((e) => setErr(e.message));
+  }, [q, page]);
+  useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load]);
+
+  const run = async (name, fn) => { setBusy(name); setErr(""); try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(""); } };
+  const remove = (s) => window.confirm(`Remove ${s.email} from the newsletter list?`) &&
+    run(s.id, async () => { await api(`/subscribers/${s.id}`, { method: "DELETE" }); await load(); });
+  const none = !data || (!data.total && !q);
+
+  return (
+    <>
+      <header className="adm-head"><h1>Subscribers</h1>
+        <button className="btn btn-dark" disabled={none || Boolean(busy)} onClick={() => run("csv", downloadSubscribers)}>{busy === "csv" ? "Preparing…" : "Download all (CSV)"}</button>
+      </header>
+      <p className="muted">People who joined your newsletter from the homepage. The website does not send newsletters itself: download the list and use it in your email tool. If someone asks to stop hearing from you, remove them here and in that tool.</p>
+      <div className="sub-search"><input type="search" aria-label="Search subscribers" placeholder="Search by email" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+      {err && <p className="adm-err" role="alert">{err}</p>}
+      {!data && !err && <p className="empty">Loading subscribers…</p>}
+      {data && data.items.length > 0 && (
+        <table className="sub-table">
+          <thead><tr><th>Email</th><th>Joined</th><th><span className="sr">Actions</span></th></tr></thead>
+          <tbody>
+            {data.items.map((s) => (
+              <tr key={s.id} className="plain">
+                <td>{s.email}</td><td>{joined(s.createdAt)}</td>
+                <td><button className="btn btn-outline" disabled={Boolean(busy)} onClick={() => remove(s)} aria-label={`Remove ${s.email}`}>Remove</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {data && !data.items.length && <p className="empty">{q ? "No email matches. Clear the search to see everyone." : "No subscribers yet. Addresses appear here when people fill in “Stay in touch” on the homepage."}</p>}
+      {data && data.total > 0 && (
+        <div className="pager">
+          <button className="btn btn-outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span>Page {data.page} of {data.pages} · {data.total} {data.total === 1 ? "subscriber" : "subscribers"}</span>
+          <button className="btn btn-outline" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>Next</button>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function AdminPanel({ user }) {
   const [tab, setTab] = useState("orders");
   return (
@@ -831,10 +901,11 @@ export default function AdminPanel({ user }) {
           <button className={tab === "sections" ? "on" : ""} onClick={() => setTab("sections")}>Sections</button>
           <button className={tab === "photos" ? "on" : ""} onClick={() => setTab("photos")}>Photos</button>
           <button className={tab === "coupons" ? "on" : ""} onClick={() => setTab("coupons")}>Coupons</button>
+          <button className={tab === "subscribers" ? "on" : ""} onClick={() => setTab("subscribers")}>Subscribers</button>
         </nav>
         <div className="adm-me">{user.name}<a href="#">Back to store</a></div>
       </aside>
-      <main className="adm-main">{tab === "orders" ? <Orders /> : tab === "stock" ? <Products /> : tab === "hero" ? <HeroSlides /> : tab === "sections" ? <Sections /> : tab === "photos" ? <Photos /> : <Coupons />}</main>
+      <main className="adm-main">{tab === "orders" ? <Orders /> : tab === "stock" ? <Products /> : tab === "hero" ? <HeroSlides /> : tab === "sections" ? <Sections /> : tab === "photos" ? <Photos /> : tab === "coupons" ? <Coupons /> : <Subscribers />}</main>
     </div>
   );
 }

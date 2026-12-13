@@ -1,18 +1,12 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icons.jsx";
+import { Logo } from "./Logo.jsx";
 import { NAV } from "../data/dummy.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 
-export function Logo({ className = "" }) {
-  return (
-    <a className={`logo ${className}`} href="#" aria-label="Pathan Perfumes home">
-      PATHAN PERFUMES
-    </a>
-  );
-}
-
-export default function Header({ cartCount, shippingMin, onCart }) {
+export default function Header({ cartCount, onCart }) {
   const [open, setOpen] = useState(false);
+  const [past, setPast] = useState(false); // scrolled off the lit room: the bar turns white
   const { user, open: openAuth } = useAuth();
   const accountLabel = user ? user.name.split(" ")[0] : "Account";
 
@@ -23,12 +17,15 @@ export default function Header({ cartCount, shippingMin, onCart }) {
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
   }, [open]);
 
-  return (
-    <header className="site-header">
-      <div className="topbar">
-        <p className="topbar-msg">Complimentary shipping on orders over ₹{shippingMin}</p>
-      </div>
+  useEffect(() => {
+    const onScroll = () => setPast(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
+  return (
+    <header className={`site-header${past ? " is-past" : ""}`}>
       <div className="navbar">
         <div className="wrap navbar-inner">
           <button className="icon-btn menu-btn" type="button" aria-label="Open menu" aria-expanded={open}
@@ -42,10 +39,10 @@ export default function Header({ cartCount, shippingMin, onCart }) {
 
           <div className="tools">
             <button type="button" className="tool" aria-label="Account" onClick={() => openAuth()}>
-              <Icon name="user" size={17} /><span>{accountLabel}</span>
+              <Icon name="user" size={20} /><span>{accountLabel}</span>
             </button>
             <button type="button" className="tool cart-btn" onClick={onCart} aria-label={`Bag, ${cartCount} items`}>
-              <Icon name="bag" size={17} /><span>Bag ({cartCount})</span>
+              <Icon name="bag" size={20} /><span>Bag</span>{cartCount > 0 && <b key={cartCount}>{cartCount}</b>}
             </button>
           </div>
         </div>

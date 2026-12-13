@@ -13,6 +13,8 @@ export const Icon = ({ name, size, ...rest }) => {
     case "user": return <svg {...p}><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.500 4-6 8-6s7 1.500 8 6"/></svg>;
     case "menu": return <svg {...p}><path d="M4 8h16M4 16h16"/></svg>;
     case "close": return <svg {...p}><path d="M6 6l12 12M18 6L6 18"/></svg>;
+    case "minus": return <svg {...p}><path d="M6 12h12"/></svg>;
+    case "plus": return <svg {...p}><path d="M6 12h12M12 6v12"/></svg>;
     case "chevron": return <svg {...p}><path d="M6 9l6 6 6-6"/></svg>;
     case "arrow": return <svg {...p}><path d="M5 12h14M13 6l6 6-6 6"/></svg>;
     case "instagram": return <svg {...p}><rect x="4" y="4" width="16" height="16" rx="4.500"/><circle cx="12" cy="12" r="3.600"/><circle cx="16.800" cy="7.200" r=".6" fill="currentColor"/></svg>;

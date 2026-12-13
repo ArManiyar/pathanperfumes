@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../components/Icons.jsx";
-import { Bottle } from "../components/Art.jsx";
+import { artUrl } from "../components/ProductArt.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { inr, FREE_SHIPPING_MIN } from "../data/dummy.js";
 import "./cart.css";
@@ -93,7 +93,7 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
 
   const total = quote ? quote.total : subtotal;
   const toFree = quote && quote.shipping > 0 ? FREE_SHIPPING_MIN - (quote.subtotal - quote.discount) : 0;
-  const title = { cart: "Your cart", checkout: "Checkout", done: "Order placed" }[view];
+  const title = { cart: "Your bag", checkout: "Checkout", done: "Order placed" }[view];
 
   const Totals = () => (
     <dl className="cart-totals">
@@ -110,13 +110,12 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
       <aside className="cart-panel">
         <header className="cart-head">
           <h2>{title}</h2>
-          <button className="icon-btn" type="button" aria-label="Close cart" onClick={onClose}><Icon name="close" size={22} /></button>
+          <button className="icon-btn" type="button" aria-label="Close bag" onClick={onClose}><Icon name="close" size={22} /></button>
         </header>
 
         {view === "done" && placed && (
           <div className="cart-body cart-done">
-            <p className="cart-kicker">Thank you</p>
-            <h3>Your order is placed</h3>
+            <h3>Thank you</h3>
             <p>Order number <b>{placed.orderNo}</b></p>
             <p>Please keep <b>{inr(placed.total)}</b> ready in cash. You pay when the parcel reaches you. We will confirm your order by phone or WhatsApp shortly.</p>
             <button type="button" className="btn btn-dark" onClick={onClose}>Continue shopping</button>
@@ -125,7 +124,7 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
 
         {view !== "done" && cart.length === 0 && (
           <div className="cart-body cart-empty">
-            <p>Your cart is empty.</p>
+            <p>Your bag is empty.</p>
             <a className="btn btn-dark" href="#shop" onClick={onClose}>Explore collection</a>
           </div>
         )}
@@ -136,15 +135,15 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
               <ul className="cart-items">
                 {cart.map((i) => (
                   <li key={i.key}>
-                    <div className="cart-thumb">{i.image ? <img src={i.image} alt="" /> : <Bottle {...i.art} />}</div>
+                    <div className="cart-thumb"><img src={i.image || artUrl(i.art)} alt="" width="72" height="90" /></div>
                     <div className="cart-info">
                       <b>{i.name}</b>
-                      <small>{i.brand}{i.sizeMl ? ` · ${i.sizeMl} ml` : ""}</small>
+                      <small>{i.brand}{i.sizeMl ? `, ${i.sizeMl} ml` : ""}</small>
                       <span>{inr(i.price)}</span>
                       <div className="cart-qty">
-                        <button type="button" aria-label={`Fewer ${i.name}`} onClick={() => setQty(i.key, i.qty - 1)}>−</button>
+                        <button type="button" aria-label={`Fewer ${i.name}`} onClick={() => setQty(i.key, i.qty - 1)}><Icon name="minus" size={18} /></button>
                         <output aria-live="polite">{i.qty}</output>
-                        <button type="button" aria-label={`More ${i.name}`} onClick={() => setQty(i.key, i.qty + 1)} disabled={i.qty >= Math.min(i.stock ?? 10, 10)}>+</button>
+                        <button type="button" aria-label={`More ${i.name}`} onClick={() => setQty(i.key, i.qty + 1)} disabled={i.qty >= Math.min(i.stock ?? 10, 10)}><Icon name="plus" size={18} /></button>
                         <button type="button" className="cart-remove" onClick={() => setQty(i.key, 0)}>Remove</button>
                       </div>
                     </div>
@@ -179,10 +178,10 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
         {view === "checkout" && cart.length > 0 && (
           <form className="cart-checkout" onSubmit={place}>
             <div className="cart-body">
-              <button type="button" className="cart-back" onClick={() => setView("cart")}>← Back to cart</button>
+              <button type="button" className="cart-back" onClick={() => setView("cart")}>Back to bag</button>
               {!user ? (
                 <div className="cart-signin">
-                  <p>Sign in to place your order. Your cart will be waiting.</p>
+                  <p>Sign in to place your order. Your bag will be waiting.</p>
                   <button type="button" className="btn btn-dark" onClick={() => openAuth("signin")}>Sign in or create account</button>
                 </div>
               ) : (
@@ -205,7 +204,7 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
             {user && (
               <footer className="cart-foot">
                 <Totals />
-                <button className="btn btn-dark" disabled={busy || !quote}>{busy ? "Placing order…" : `Place order · ${inr(total)}`}</button>
+                <button className="btn btn-dark" disabled={busy || !quote}>{busy ? "Placing order…" : `Place order for ${inr(total)}`}</button>
               </footer>
             )}
           </form>

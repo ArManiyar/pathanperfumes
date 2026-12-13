@@ -143,7 +143,6 @@ export default function AuthModal() {
 
         {view === "signin" && (
           <form onSubmit={onSignIn}>
-            <p className="auth-kicker">Welcome back</p>
             <h2>Sign in</h2>
             <Field label="Email or mobile number" name="identifier" autoComplete="username" required autoFocus />
             <Field label="Password" name="password" type="password" autoComplete="current-password" required />
@@ -155,7 +154,6 @@ export default function AuthModal() {
 
         {view === "signup" && (
           <form onSubmit={onSignUp}>
-            <p className="auth-kicker">Join Pathan Perfumes</p>
             <h2>Create account</h2>
             <Field label="Your name" name="name" autoComplete="name" required autoFocus />
             <div className="auth-field">
@@ -177,7 +175,6 @@ export default function AuthModal() {
 
         {view === "verify" && (
           <form onSubmit={onVerify}>
-            <p className="auth-kicker">One last step</p>
             <h2>Verify your account</h2>
             {codeField()}
             {messages()}
@@ -188,9 +185,9 @@ export default function AuthModal() {
 
         {view === "account" && user && (
           <div>
-            <p className="auth-kicker">Signed in</p>
-            <h2>{user.name}</h2>
+            <h2><small>Signed in as</small>{user.name}</h2>
             <p className="auth-meta">{user.email || user.phone}</p>
+            {user.role === "admin" && <a className="btn btn-dark auth-submit" href="#admin" onClick={close}>Admin panel</a>}
             <button className="btn btn-outline auth-submit" type="button" onClick={() => { auth.signOut(); close(); }}>Sign out</button>
             <p className="auth-switch"><button type="button" className="auth-link auth-danger" onClick={() => go("delete-password")}>Delete my account</button></p>
           </div>
@@ -198,7 +195,6 @@ export default function AuthModal() {
 
         {view === "delete-password" && (
           <form onSubmit={onDeleteRequest}>
-            <p className="auth-kicker">This cannot be undone</p>
             <h2>Delete account</h2>
             <p className="auth-meta">Your account and sign-in details will be permanently removed. Confirm your password and we will send you a code.</p>
             <Field label="Password" name="password" type="password" autoComplete="current-password" required autoFocus />
@@ -210,8 +206,7 @@ export default function AuthModal() {
 
         {view === "delete-code" && (
           <form onSubmit={onDeleteConfirm}>
-            <p className="auth-kicker">Confirm deletion</p>
-            <h2>Enter the code</h2>
+            <h2><small>To confirm,</small>enter the code</h2>
             {codeField()}
             {messages()}
             {submit("Delete my account forever", true)}
@@ -221,7 +216,6 @@ export default function AuthModal() {
 
         {view === "deleted" && (
           <div>
-            <p className="auth-kicker">Done</p>
             <h2>Account deleted</h2>
             <p className="auth-meta">Your account has been removed. You are welcome back any time.</p>
             <button className="btn btn-dark auth-submit" type="button" onClick={close}>Close</button>

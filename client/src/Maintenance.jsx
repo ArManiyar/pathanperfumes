@@ -1,49 +1,19 @@
-
 import "./Maintenance.css";
+import { Logo } from "./components/Logo.jsx";
 
 export default function Maintenance() {
   return (
     <main className="maintenance">
-      <div className="maintenance-grain" />
-      <div className="maintenance-glow" />
-
-      <div className="maintenance-content">
-
-        <div className="maintenance-logo">
-          <span className="logo-symbol">P</span>
-          <span className="logo-name">PATHAN</span>
-          <span className="logo-subtitle">PERFUMES</span>
+      <picture className="room-bg">
+        <source media="(max-width: 760px)" srcSet="/art/room-tall.webp" />
+        <img src="/art/room.webp" alt="" />
+      </picture>
+      <div className="wrap maintenance-inner">
+        <Logo />
+        <div>
+          <h1><small>Something</small>beyond ordinary is on its way</h1>
+          <p>We are working on the store and will be back soon.</p>
         </div>
-
-        <div className="maintenance-divider">
-          <span />
-          ✦
-          <span />
-        </div>
-
-        <p className="eyebrow">A NEW SIGNATURE IS TAKING SHAPE</p>
-
-        <h1>
-          Beyond <br />
-          <em>Ordinary.</em>
-        </h1>
-
-        <p className="maintenance-description">
-          Something extraordinary is being crafted.
-          A world of timeless fragrances, distinctive
-          character and unforgettable impressions.
-        </p>
-
-        <div className="launch-status">
-          <span className="status-dot" />
-          SOMETHING SPECIAL IS ON ITS WAY
-        </div>
-
-        <div className="maintenance-footer">
-          <span>CRAFTED WITH CHARACTER</span>
-          <span>PATHAN PERFUMES © 2026</span>
-        </div>
-
       </div>
     </main>
   );

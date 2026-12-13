@@ -29,12 +29,14 @@ client/src/           storefront UI (components/, data/dummy.js)
 - GET  /api/sections             the homepage: `{ sections: [{ id, slug, name, products: [...] }] }`, in display order.
                                  Only live perfumes; sections with none are left out; perfumes with no section come last under "More Perfumes"
 - GET  /api/hero                the homepage hero carousel: `{ slides: [...] }`, only slides that are switched on and inside their dates, in order.
-                                 Empty list = the site shows its default banner
+                                 Empty list = the site shows the first five perfumes in the shop
+- POST /api/subscribe           newsletter sign-up (`{ email }`), saved in the `newsletter_subscribers` table
 - GET  /api/media/:id            a photo uploaded from the admin panel (public, cached for a year)
 
 Admin only, under `/api/admin`: `GET/POST /sections`, `PATCH/DELETE /sections/:id`, `PUT /sections/order` (`{ ids: [...] }`),
 `GET/POST /media` (POST the raw image bytes, `Content-Type: image/jpeg|png|webp|gif`, 6 MB max, `?name=` for the file name), `DELETE /media/:id`.
 Hero slides, admin only: `GET/POST /hero-slides`, `PATCH/DELETE /hero-slides/:id`, `PUT /hero-slides/order` (`{ ids: [...] }`), 12 slides at most.
+Newsletter, admin only: `GET /subscribers` (`?q=`, `?page=`, `?limit=`), `GET /subscribers.csv` (the whole list), `DELETE /subscribers/:id`.
 Perfumes take a `sectionId` (or `null`) on `POST/PUT /api/admin/products`.
 
 Accounts (all under `/api/auth`, see "Accounts and verification" below):
@@ -51,14 +53,19 @@ Products come back as `{ id, slug, name, brand, description, category, image, no
 
 ## Managing the store from the admin panel (`/#admin`)
 
+Sign in with an admin account, open **Account**, then press **Admin panel** (next to Sign out). Only admins see this button. Anyone else who
+opens `/#admin` is sent back to the store, and the API refuses their requests. While the maintenance page is on, open `/#admin` to sign in.
+
 - **Products**: add or edit a perfume, its sizes, prices and stock. A perfume with "Show in the store" ticked is on the website straight away.
 - **Sections**: the headings on the homepage ("Best Sellers", "Attars", ...). Create, rename, reorder and delete them, and put perfumes in them
   (move an existing one, or "Add new perfume here"). Deleting a section never deletes its perfumes; they move to "More Perfumes".
 - **Hero banner**: the rotating banner at the top of the homepage. Add a slide for each discount offer or premium perfume (badge such as "20% OFF", headline,
   description, photo, button text and link), optionally linked to a perfume so it shows the live price. Reorder slides, switch them off, or give a
-  start/end date so a sale banner appears and disappears by itself. With no slides showing, the original banner is shown.
+  start/end date so a sale banner appears and disappears by itself. With no slides showing, the first five perfumes in the shop are shown.
 - **Photos**: upload pictures of the bottles (several at once), then choose one when adding or editing a perfume. Photos are shrunk in the
-  browser first and stored in the database (table `media`), so they survive redeploys on any host. Perfumes without a photo show a drawn bottle.
+  browser first and stored in the database (table `media`), so they survive redeploys on any host. Perfumes without a photo show a stand-in bottle marked "Illustration".
+- **Subscribers**: everyone who joined the newsletter from the homepage. Search, remove someone who opts out, or download the whole list as a CSV
+  for your email tool. The website does not send newsletters itself.
 
 ## 1. Database
 

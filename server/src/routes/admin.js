@@ -3,6 +3,7 @@ import * as repo from "../repositories/adminRepo.js";
 import * as sections from "../repositories/sectionRepo.js";
 import * as media from "../repositories/mediaRepo.js";
 import * as hero from "../repositories/heroRepo.js";
+import * as subscribers from "../repositories/subscriberRepo.js";
 import { asyncHandler, protect, adminOnly } from "../middleware/auth.js";
 import { HttpError } from "../utils/errors.js";
 import { parseProduct } from "../utils/validate.js";
@@ -242,6 +243,28 @@ router.patch("/coupons/:id", asyncHandler(async (req, res) => {
 
 router.delete("/coupons/:id", asyncHandler(async (req, res) => {
   if (!(await repo.deleteCoupon(req.params.id))) throw new HttpError(404, "Coupon not found");
+  res.json({ deleted: true });
+}));
+
+// ----- newsletter subscribers -----
+router.get("/subscribers", asyncHandler(async (req, res) => {
+  const page = Math.max(parseInt(req.query.page) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 25, 1), 100);
+  res.json(await subscribers.list({ q: text(req.query.q, 100), page, limit }));
+}));
+
+// Anyone can type into the sign-up form, so a value a spreadsheet would run as a formula gets a leading apostrophe.
+const csvCell = (v) => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+const indiaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }); // 2026-12-13
+
+router.get("/subscribers.csv", asyncHandler(async (_req, res) => {
+  const rows = (await subscribers.all()).map((s) => [csvCell(s.email), indiaDate.format(s.createdAt)].join(","));
+  res.set({ "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store" });
+  res.send(["Email,Joined", ...rows].join("\r\n") + "\r\n");
+}));
+
+router.delete("/subscribers/:id", asyncHandler(async (req, res) => {
+  if (!(await subscribers.remove(req.params.id))) throw new HttpError(404, "Subscriber not found");
   res.json({ deleted: true });
 }));
 

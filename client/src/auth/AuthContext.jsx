@@ -37,15 +37,17 @@ export const useAuth = () => useContext(AuthContext);
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(readToken);
   const [user, setUser] = useState(null);
+  const [checked, setChecked] = useState(() => !readToken()); // false while a saved session is still being confirmed
   const [panel, setPanel] = useState(null); // null (closed) | "signin" | "signup" | "account"
 
   // Restore the session on page load; drop a token the server no longer accepts.
   useEffect(() => {
-    if (!token) { setUser(null); return; }
+    if (!token) { setUser(null); setChecked(true); return; }
     let live = true;
     request("/me", { token })
       .then((d) => live && setUser(d.user))
-      .catch((e) => { if (live && e.status === 401) { writeToken(null); setToken(null); } });
+      .catch((e) => { if (live && e.status === 401) { writeToken(null); setToken(null); } })
+      .finally(() => live && setChecked(true));
     return () => { live = false; };
   }, [token]);
 
@@ -54,6 +56,7 @@ export function AuthProvider({ children }) {
     const signOut = () => { writeToken(null); setToken(null); setUser(null); };
     return {
       user,
+      checked,
       panel,
       open: (p) => setPanel(p || (user ? "account" : "signin")),
       close: () => setPanel(null),
@@ -65,7 +68,7 @@ export function AuthProvider({ children }) {
       requestDelete: (password) => postWithPassword("/delete/request", { password }, token),
       confirmDelete: (code) => request("/me", { method: "DELETE", body: { code }, token }).then(signOut),
     };
-  }, [user, panel, token]);
+  }, [user, checked, panel, token]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
