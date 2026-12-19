@@ -12,13 +12,13 @@ server/src/
   db/migrations/      numbered .sql files (the schema lives here)
   db/migrate.js       applies pending migrations (npm run migrate)
   repositories/       all SQL (userRepo, productRepo, otpRepo)
-  services/           otpService (code rules), notify (email via SMTP, SMS via Twilio/MSG91)
+  services/           otpService (code rules), sessionService (sign-in session rules), notify (email via SMTP, SMS via Twilio/MSG91)
   routes/             HTTP endpoints (health, auth, products)
   middleware/         JWT auth + admin check
   utils/              validation, error handling, password hashing
   scripts/seed.js     admin user + sample perfumes (safe to re-run)
 client/src/           storefront UI (components/, data/dummy.js)
-  auth/               AuthContext (session + API calls), AuthModal (sign in / sign up / verify / delete)
+  auth/               AuthContext (sign-in state + account calls), session.js (tokens, authFetch), AuthModal (sign in / sign up / verify / delete)
 ```
 
 ## API
@@ -42,10 +42,12 @@ Perfumes take a `sectionId` (or `null`) on `POST/PUT /api/admin/products`.
 Accounts (all under `/api/auth`, see "Accounts and verification" below):
 - GET    /password-key           public key for encrypting passwords (fetch before each request that sends one)
 - POST   /register               create an unverified account and send a code (email or SMS)
-- POST   /verify                 check the code, mark the contact verified, return a JWT
+- POST   /verify                 check the code, mark the contact verified, sign in (same answer as /login)
 - POST   /resend                 send a new code (60 s apart, 5 per hour)
-- POST   /login                  email or mobile + password, returns a JWT
-- GET    /me                     current user (Bearer token)
+- POST   /login                  email or mobile + password: access token in the body, refresh token in a cookie
+- POST   /refresh                refresh cookie -> new access token and new refresh cookie
+- POST   /logout                 end this browser's session and clear the cookie
+- GET    /me                     current user (Bearer access token)
 - POST   /delete/request         signed in: password -> sends a confirmation code
 - DELETE /me                     signed in: code -> permanently deletes the account
 
@@ -136,6 +138,17 @@ If someone abandons sign-up, the same email/number can sign up again later (nobo
 
 **Sign in.** Email *or* mobile number plus password. A mobile number works with or without `+91`.
 
+**Staying signed in.** Rules are in `server/src/services/sessionService.js`.
+- The *access token* is a JWT that lasts 15 minutes. The browser keeps it in memory only and renews it automatically.
+- The *refresh token* is in an httpOnly cookie and is replaced each time it is used. It lasts 30 days from the last use,
+  so people who visit at least once a month stay signed in. If an already replaced token is used again (after a
+  60-second allowance for several tabs), it was probably copied, and that session is ended.
+- Each signed-in browser is a row in the `sessions` table. Signing out deletes the row, which also stops its access token at once.
+  To sign someone out everywhere: `DELETE FROM sessions WHERE user_id = '...'`.
+- In client code, use `authFetch` (`client/src/auth/session.js`) for every request that needs a signed-in user.
+- The cookie only works if the site and API share a domain (`pathanperfumes.com` and `api.pathanperfumes.com`) and use HTTPS.
+  An API left on a host's own address (`something.onrender.com`) cannot keep people signed in: give it a subdomain.
+
 **Delete account.** Signed-in customer enters their password, receives a code on their verified email (or
 mobile), enters it, and the account is permanently deleted. The only admin account cannot be deleted.
 
@@ -162,7 +175,7 @@ Existing accounts (such as the seeded admin) are treated as verified by migratio
   (browsers only allow the encryption on `https://` or `localhost`). Deploy the client and server together.
   The key is created at each server start; if you run several API processes, set the same `PASSWORD_PRIVATE_KEY` (RSA 2048 PEM, `\n` for line breaks) on all.
 - Login gives the same error for an unknown account and a wrong password, and verification endpoints don't reveal who has an account.
-- The JWT is kept in the browser's localStorage, which is fine for this site but means any XSS bug could read it. Keep the site free of untrusted HTML.
+- No token is stored where page scripts can read it later (see "Staying signed in"). An XSS bug could still act as the user while the page is open, so keep the site free of untrusted HTML.
 - Keep `DATABASE_URL` and `JWT_SECRET` on the server only. Do not put them in `client/.env`.
 - All SQL uses `?` placeholders (values are never concatenated into queries).
 

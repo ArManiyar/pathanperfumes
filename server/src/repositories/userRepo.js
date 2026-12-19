@@ -10,6 +10,14 @@ export const isVerified = (user, channel) =>
 export const findById = async (id) =>
   (await query(`SELECT ${PUBLIC} FROM users WHERE id = ?`, [id]))[0] || null;
 
+/** The user, but only while the session they signed in with still exists (signing out deletes it). */
+export const findBySession = async (id, sessionId) =>
+  (await query(
+    `SELECT ${PUBLIC} FROM users WHERE id = ? AND EXISTS (
+       SELECT 1 FROM sessions s WHERE s.id = ? AND s.user_id = users.id AND s.expires_at > CURRENT_TIMESTAMP(3))`,
+    [id, sessionId]
+  ))[0] || null;
+
 /** Includes password_hash: only for password checks. Never send it to clients. */
 export const findByIdWithHash = async (id) =>
   (await query(`SELECT ${PUBLIC}, password_hash FROM users WHERE id = ?`, [id]))[0] || null;

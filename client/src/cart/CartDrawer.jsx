@@ -2,20 +2,17 @@ import { useEffect, useState } from "react";
 import { Icon } from "../components/Icons.jsx";
 import { artUrl } from "../components/ProductArt.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
+import { authFetch } from "../auth/session.js";
 import { inr, FREE_SHIPPING_MIN } from "../data/dummy.js";
 import "./cart.css";
 
 const API = import.meta.env.VITE_API_URL || "";
-const readToken = () => { try { return localStorage.getItem("pp_token"); } catch { return null; } };
 
 async function call(path, body, signedIn) {
   let res;
   try {
-    res = await fetch(`${API}/api/orders${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...(signedIn && { Authorization: `Bearer ${readToken()}` }) },
-      body: JSON.stringify(body),
-    });
+    const options = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    res = signedIn ? await authFetch(`/api/orders${path}`, options) : await fetch(`${API}/api/orders${path}`, options);
   } catch { throw new Error("Cannot reach the server. Check your connection and try again."); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong"), { code: data.code, status: res.status });

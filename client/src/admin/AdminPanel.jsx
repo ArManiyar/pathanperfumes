@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import "./admin.css";
 import { imgUrl } from "../lib/media.js";
+import { authFetch } from "../auth/session.js";
 
-const API = import.meta.env.VITE_API_URL || "";
-const readToken = () => { try { return localStorage.getItem("pp_token"); } catch { return null; } }; // same key as AuthContext
 
 async function api(path, { method = "GET", body } = {}) {
   let res;
   try {
-    res = await fetch(`${API}/api/admin${path}`, {
+    res = await authFetch(`/api/admin${path}`, {
       method,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${readToken()}` },
+      headers: { "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch { throw new Error("Cannot reach the server. Check your connection and try again."); }
@@ -43,8 +42,8 @@ async function uploadPhoto(file) {
   const body = await shrink(file);
   let res;
   try {
-    res = await fetch(`${API}/api/admin/media?name=${encodeURIComponent(file.name)}`, {
-      method: "POST", headers: { "Content-Type": body.type || file.type, Authorization: `Bearer ${readToken()}` }, body,
+    res = await authFetch(`/api/admin/media?name=${encodeURIComponent(file.name)}`, {
+      method: "POST", headers: { "Content-Type": body.type || file.type }, body,
     });
   } catch { throw new Error("Cannot reach the server. Check your connection and try again."); }
   const data = await res.json().catch(() => ({}));
@@ -822,7 +821,7 @@ const joined = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", 
 
 async function downloadSubscribers() {
   let res;
-  try { res = await fetch(`${API}/api/admin/subscribers.csv`, { headers: { Authorization: `Bearer ${readToken()}` } }); }
+  try { res = await authFetch("/api/admin/subscribers.csv"); }
   catch { throw new Error("Cannot reach the server. Check your connection and try again."); }
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The download failed. Please try again.");
   const url = URL.createObjectURL(await res.blob());

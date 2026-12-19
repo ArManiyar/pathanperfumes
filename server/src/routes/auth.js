@@ -1,13 +1,14 @@
 import { Router } from "express";
-import jwt from "jsonwebtoken";
 import * as users from "../repositories/userRepo.js";
 import { otp } from "../services/otpService.js";
+import { sessions } from "../services/sessionService.js";
 import { asyncHandler, protect } from "../middleware/auth.js";
-import { authLimiter, otpLimiter, loginLimiter } from "../middleware/rateLimit.js";
+import { authLimiter, otpLimiter, loginLimiter, sessionLimiter } from "../middleware/rateLimit.js";
 import { hashPassword, checkPassword } from "../utils/password.js";
 import { passwordKey, readEncryptedPassword } from "../utils/passwordCrypto.js";
 import { parseRegister, parseLogin, parseIdentifier, parseCode } from "../utils/validate.js";
 import { maskDestination } from "../utils/contact.js";
+import { setRefreshCookie, clearRefreshCookie, readRefreshCookie } from "../utils/refreshCookie.js";
 import { HttpError } from "../utils/errors.js";
 
 /**
@@ -15,6 +16,8 @@ import { HttpError } from "../utils/errors.js";
  *   register  -> account is created UNVERIFIED and a code is sent (email or SMS)
  *   verify    -> right code marks the contact verified and signs the person in
  *   login     -> password check; unverified accounts get 403 NOT_VERIFIED (the app then offers /resend)
+ *   refresh   -> the refresh cookie is swapped for a new one plus a new 15-minute access token
+ *   logout    -> ends the session on the server and clears the cookie
  *   delete    -> /delete/request (password) sends a code, DELETE /me (code) removes the account
  *
  * Passwords are sent as `encryptedPassword` (see utils/passwordCrypto.js), never as readable text.
@@ -23,19 +26,40 @@ const router = Router();
 
 router.get("/password-key", (req, res) => res.set("Cache-Control", "no-store").json(passwordKey()));
 
-router.use(authLimiter);
-
-const signToken = (user) => jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "7d" });
 const publicUser = (u) => ({
   id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role,
   emailVerified: Boolean(u.email_verified_at), phoneVerified: Boolean(u.phone_verified_at),
 });
+/** The refresh token goes in an httpOnly cookie, the access token in the body. */
+function sendSession(req, res, session, user) {
+  setRefreshCookie(req, res, session.refreshToken, session.refreshTtlMs);
+  res.set("Cache-Control", "no-store").json({ token: session.accessToken, expiresIn: session.expiresIn, user: publicUser(user) });
+}
 const sent = (info) => ({
   verificationRequired: true,
   channel: info.channel,
   destination: maskDestination(info.channel, info.destination),
   resendAfterSeconds: info.resendAfterSeconds,
 });
+
+// ---------- keep the session going, or end it ----------
+router.post("/refresh", sessionLimiter, asyncHandler(async (req, res) => {
+  const session = await sessions.refresh(readRefreshCookie(req));
+  const user = session && (await users.findById(session.userId));
+  if (!user) {
+    clearRefreshCookie(req, res);
+    throw new HttpError(401, "Your session has ended. Please sign in again", "SESSION_ENDED");
+  }
+  sendSession(req, res, session, user);
+}));
+
+router.post("/logout", sessionLimiter, asyncHandler(async (req, res) => {
+  await sessions.end(readRefreshCookie(req));
+  clearRefreshCookie(req, res);
+  res.status(204).end();
+}));
+
+router.use(authLimiter); // everything below
 
 // ---------- sign up ----------
 router.post("/register", otpLimiter, readEncryptedPassword, asyncHandler(async (req, res) => {
@@ -65,7 +89,7 @@ router.post("/verify", otpLimiter, asyncHandler(async (req, res) => {
   const { channel } = await otp.verify({ userId: user.id, purpose: "register", code });
   await users.markVerified(user.id, channel);
   const fresh = await users.findById(user.id);
-  res.json({ token: signToken(fresh), user: publicUser(fresh) });
+  sendSession(req, res, await sessions.start(fresh.id), fresh);
 }));
 
 // ---------- send a new code ----------
@@ -88,7 +112,7 @@ router.post("/login", loginLimiter, readEncryptedPassword, asyncHandler(async (r
   if (!users.isVerified(user, channel)) {
     throw new HttpError(403, "Please verify your account first", "NOT_VERIFIED");
   }
-  res.json({ token: signToken(user), user: publicUser(user) });
+  sendSession(req, res, await sessions.start(user.id), user);
 }));
 
 router.get("/me", protect, (req, res) => res.json({ user: publicUser(req.user) }));
@@ -120,7 +144,8 @@ router.delete("/me", protect, otpLimiter, asyncHandler(async (req, res) => {
   const code = parseCode(req.body?.code);
   await assertNotLastAdmin(req.user);
   await otp.verify({ userId: req.user.id, purpose: "delete", code });
-  await users.remove(req.user.id);
+  await users.remove(req.user.id); // their sessions go with the account
+  clearRefreshCookie(req, res);
   res.json({ deleted: true });
 }));
 
