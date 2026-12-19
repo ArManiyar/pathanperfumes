@@ -4,7 +4,8 @@ import { Logo } from "./Logo.jsx";
 import { ProductArt } from "./ProductArt.jsx";
 import { Showcase, showcaseItems } from "./Showcase.jsx";
 import { useBuy } from "./useBuy.js";
-import { TRUST, NAV, NOTES, HOUSE, inr, WHATSAPP_NUMBER } from "../data/dummy.js";
+import { useTilt } from "./motion.js";
+import { TRUST, navFor, NOTES, HOUSE, inr, WHATSAPP_NUMBER } from "../data/dummy.js";
 
 const API = import.meta.env.VITE_API_URL || "";
 const ASK_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Hello Pathan Perfumes, please help me choose a scent. I like ")}`;
@@ -47,11 +48,12 @@ export function TrustStrip() {
   );
 }
 
-export function ProductCard({ p, onAdd, tone }) {
+export function ProductCard({ p, onAdd, tone, i = 0 }) {
   const b = useBuy(p, onAdd);
+  const tilt = useTilt();
   return (
-    <article className="product" id={p.slug}>
-      <div className={`product-img product-img--${tone}`}><ProductArt p={p} tone={tone} /></div>
+    <article className="product" id={p.slug} {...tilt.handlers}>
+      <div ref={tilt.ref} className={`product-img product-img--${tone}`} data-reveal style={{ "--i": i % 4 }}><ProductArt p={p} tone={tone} /></div>
       <div className="product-info">
         <h3>{p.name}</h3>
         <p className="product-brand">{p.brand}</p>
@@ -81,9 +83,9 @@ export function Shop({ sections, onAdd }) {
       {sections.map((s) => (
         <section className="shelf" id={`shop-${s.slug}`} key={s.id} aria-labelledby={`h-${s.slug}`}>
           <div className="wrap">
-            <h2 id={`h-${s.slug}`}>{s.name}</h2>
+            <h2 id={`h-${s.slug}`} data-reveal>{s.name}</h2>
             <div className={`product-grid${s.products.length < 3 ? ` is-few few-${s.products.length}` : ""}`}>
-              {s.products.map((p, i) => <ProductCard key={p.id} p={p} onAdd={onAdd} tone={s.products.length > 1 && [0, 3].includes(i % 4) ? "light" : "dark"} />)}
+              {s.products.map((p, i) => <ProductCard key={p.id} p={p} i={i} onAdd={onAdd} tone={s.products.length > 1 && [0, 3].includes(i % 4) ? "light" : "dark"} />)}
             </div>
           </div>
         </section>
@@ -97,11 +99,11 @@ export function Notes() {
   return (
     <section className="notes" id="notes" aria-labelledby="notes-title">
       <div className="wrap notes-inner">
-        <div className="card notes-head">
+        <div className="card notes-head" data-reveal>
           <h2 id="notes-title"><small>{NOTES.title[0]}</small>{NOTES.title[1]}</h2>
           <a className="btn btn-outline" href="#shop">Find yours</a>
         </div>
-        <ol className="card card--silk notes-list">
+        <ol className="card card--silk notes-list" data-reveal style={{ "--i": 2 }}>
           {NOTES.moments.map((m) => (
             <li key={m.title}><h3>{m.title}</h3><p><b>{m.notes.replace(" · ", ", ")}.</b> {m.text}</p></li>
           ))}
@@ -115,8 +117,8 @@ export function House() {
   return (
     <section className="house" id="about">
       <div className="wrap house-inner">
-        <div className="house-art"><img src="/art/house.webp" alt="" width="1067" height="800" loading="lazy" decoding="async" /></div>
-        <div className="card house-copy">
+        <div className="house-art" data-reveal><img src="/art/house.webp" alt="" width="1067" height="800" loading="lazy" decoding="async" /></div>
+        <div className="card house-copy" data-reveal style={{ "--i": 2 }}>
           <h2><small>{HOUSE.title[0]}</small>{HOUSE.title.slice(1).join(" ")}</h2>
           <p>{HOUSE.text}</p>
           <dl className="house-specs">
@@ -153,7 +155,7 @@ export function Newsletter() {
   return (
     <section className="news">
       <div className="wrap news-inner">
-        <div className="news-copy">
+        <div className="news-copy" data-reveal>
           <h2><small>Be the first to know about</small>New arrivals and offers</h2>
         </div>
         {done ? (
@@ -173,7 +175,8 @@ export function Newsletter() {
   );
 }
 
-export function Footer() {
+export function Footer({ shown }) {
+  const NAV = navFor(shown);
   return (
     <footer className="footer" id="contact">
       <div className="wrap footer-inner">

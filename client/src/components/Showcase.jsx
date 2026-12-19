@@ -4,9 +4,11 @@ import { artUrl } from "./ProductArt.jsx";
 import { useBuy } from "./useBuy.js";
 import { inr } from "../data/dummy.js";
 import { imgUrl } from "../lib/media.js";
+import { motionLevel } from "../lib/storeSettings.js";
 
 const SLIDE_MS = 7000;
-const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+/** Offer slides stop turning by themselves when the visitor's device asks for less motion, or the owner switched motion off. */
+const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || motionLevel() === "off";
 
 /** What the showcase turns through: the owner's hero slides when there are any, otherwise the first perfumes in the shop. */
 export function showcaseItems(slides, sections) {

@@ -10,6 +10,9 @@ const AdminPanel = lazy(() => import("./admin/AdminPanel.jsx"));
 import { DUMMY_PRODUCTS } from "./data/dummy.js";
 import Maintenance from "./Maintenance";
 import { imgUrl } from "./lib/media.js";
+import { OfferPopupGate } from "./components/OfferPopup.jsx";
+import { useReveal } from "./components/motion.js";
+import { DEFAULT_SETTINGS, applySettings, cachedSettings, rememberSettings } from "./lib/storeSettings.js";
 
 const API = import.meta.env.VITE_API_URL || "";
 const CART_KEY = "pp_cart";
@@ -37,8 +40,9 @@ export default function App() {
   const [ready, setReady] = useState(false); // until the shop has answered, the stand-in names and prices stay hidden
   const [cart, setCart] = useState(readCart);
   const [cartOpen, setCartOpen] = useState(false);
+  const [design, setDesign] = useState(cachedSettings); // motion, hover, which sections show, and the offer popup
   useEffect(() => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* storage unavailable */ } }, [cart]);
-  const { user, checked, open: openAuth } = useAuth();
+  const { user, checked, open: openAuth, panel } = useAuth();
   const [route, setRoute] = useState(window.location.hash);
   useEffect(() => {
     const onHash = () => setRoute(window.location.hash);
@@ -71,8 +75,18 @@ export default function App() {
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d) => setHeroSlides(Array.isArray(d.slides) ? d.slides : []))
       .catch(() => {}); // API offline: no slides, so the perfumes are shown
+    get("/api/settings")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => { const s = { ...DEFAULT_SETTINGS, ...d, sections: { ...DEFAULT_SETTINGS.sections, ...d.sections } }; setDesign(s); rememberSettings(s); })
+      .catch(() => {}); // API offline: keep the last settings this browser saw
     Promise.all([shop, hero]).then(() => setReady(true));
   }, [inAdmin]);
+
+  // The admin panel keeps its own calm look, so the store's motion and hover settings apply only on the store.
+  useEffect(() => { applySettings(inAdmin ? null : design); }, [inAdmin, design]);
+  // Look again for pieces to reveal whenever different perfumes or sections are on the page.
+  const shelfKey = sections.map((s) => `${s.id}:${s.products.map((p) => p.id).join(",")}`).join("|");
+  useReveal(inAdmin || !ready ? "" : `${shelfKey}#${design.motion}#${Object.values(design.sections).join()}`);
 
   // v is the chosen size from the API; null only for the offline demo products (they can be viewed in the cart but not ordered).
   const addToCart = (p, v) => {
@@ -97,18 +111,19 @@ export default function App() {
 
     return (
       <>
-        <Header cartCount={cartCount} onCart={() => setCartOpen(true)} />
+        <Header cartCount={cartCount} onCart={() => setCartOpen(true)} shown={design.sections} />
         <main aria-busy={!ready}>
           <Hero slides={heroSlides} sections={sections} onAdd={addToCart} />
-          <TrustStrip />
+          {design.sections.trust && <TrustStrip />}
           <Shop sections={sections} onAdd={addToCart} />
-          <Notes />
-          <House />
-          <Newsletter />
+          {design.sections.notes && <Notes />}
+          {design.sections.house && <House />}
+          {design.sections.newsletter && <Newsletter />}
         </main>
-        <Footer />
+        <Footer shown={design.sections} />
         <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} cart={cart} setCart={setCart} />
         <AuthModal />
+        <OfferPopupGate popup={design.popup} ready={ready} blocked={cartOpen || Boolean(panel)} />
       </>
     );
 }

@@ -17,6 +17,7 @@ import sectionRoutes from "./routes/sections.js";
 import mediaRoutes from "./routes/media.js";
 import heroRoutes from "./routes/hero.js";
 import subscribeRoutes from "./routes/subscribe.js";
+import settingsRoutes from "./routes/settings.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -44,6 +45,7 @@ app.use("/api/sections", sectionRoutes);
 app.use("/api/media", mediaRoutes);
 app.use("/api/hero", heroRoutes);
 app.use("/api/subscribe", subscribeRoutes);
+app.use("/api/settings", settingsRoutes);
 
 // Optionally serve the built React app (single-deployment mode)
 if (process.env.SERVE_CLIENT === "true") {

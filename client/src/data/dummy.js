@@ -13,10 +13,12 @@ export const DUMMY_PRODUCTS = [
 
 export const NAV = [
   { label: "Shop", href: "#shop" },
-  { label: "Notes", href: "#notes" },
-  { label: "The House", href: "#about" },
+  { label: "Notes", href: "#notes", section: "notes" },
+  { label: "The House", href: "#about", section: "house" },
   { label: "Contact", href: "#contact" },
 ];
+/** The menu without links to sections the owner has switched off in Store design. */
+export const navFor = (shown = {}) => NAV.filter((n) => !n.section || shown[n.section] !== false);
 
 // "Three moments" section. Edit the wording here; nothing else needs to change.
 export const NOTES = {

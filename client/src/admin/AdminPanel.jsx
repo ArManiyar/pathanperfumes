@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import "./admin.css";
 import { imgUrl } from "../lib/media.js";
 import { authFetch } from "../auth/session.js";
+import { OfferPopup } from "../components/OfferPopup.jsx";
 
 
 async function api(path, { method = "GET", body } = {}) {
@@ -887,6 +888,134 @@ function Subscribers() {
   );
 }
 
+// ---------- store design: how the storefront moves, which sections show, and the offer popup ----------
+const MOTION = [
+  ["full", "Full", "Pictures rise into place as visitors scroll, product photos lean toward the mouse, the offer photo closes in like the hero picture."],
+  ["gentle", "Gentle", "Things fade in where they are. Nothing slides or tilts. A good choice if the store feels busy."],
+  ["off", "Off", "The store stays still. Hover colours still change so buttons feel alive."],
+];
+const SECTION_LABEL = [
+  ["trust", "Our promises", "The row under the banner: authentic, returns, delivery and so on."],
+  ["notes", "Three moments", "How a fragrance opens, settles and stays. Hiding it also removes “Notes” from the menu."],
+  ["house", "The house", "The photo and the story about Pathan Perfumes. Hiding it also removes “The House” from the menu."],
+  ["newsletter", "Newsletter", "The email sign-up for new arrivals and offers."],
+];
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function StoreDesign() {
+  const [saved, setSaved] = useState(null);
+  const [f, setF] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [picking, setPicking] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [preview, setPreview] = useState(false);
+
+  const take = (d) => { const s = { motion: d.motion, hover: d.hover, sections: d.sections, popup: d.popup }; setSaved(s); setF(s); };
+  useEffect(() => { api("/settings").then(take).catch((e) => setErr(e.message)); }, []);
+  if (!f) return <><header className="adm-head"><h1>Store design</h1></header>{err ? <p className="adm-err" role="alert">{err}</p> : <p className="empty">Loading…</p>}</>;
+
+  const dirty = !same(f, saved);
+  const pop = (k) => (e) => setF({ ...f, popup: { ...f.popup, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value } });
+  const onFile = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (!file) return;
+    setUploading(true); setErr("");
+    try { const m = await uploadPhoto(file); setF((cur) => ({ ...cur, popup: { ...cur.popup, image: m.url } })); }
+    catch (e2) { setErr(e2.message); } finally { setUploading(false); }
+  };
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setErr(""); setNote("");
+    try { take(await api("/settings", { method: "PUT", body: { ...f, popup: { ...f.popup, delay: Number(f.popup.delay) || 0 } } })); setNote("Saved. Visitors see the changes the next time they open or refresh the store."); }
+    catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <>
+      <header className="adm-head"><h1>Store design</h1></header>
+      <p className="muted">Choose how your store moves and what it shows. Colours, fonts and layout stay as designed.</p>
+      <form className="pform design" onSubmit={save}>
+        <fieldset className="design-group">
+          <legend>Motion</legend>
+          <div className="design-opts">
+            {MOTION.map(([k, label, hint]) => (
+              <label key={k} className={`design-opt${f.motion === k ? " on" : ""}`}>
+                <input type="radio" name="motion" value={k} checked={f.motion === k} onChange={() => setF({ ...f, motion: k })} />
+                <b>{label}</b><small>{hint}</small>
+              </label>
+            ))}
+          </div>
+          <small>Visitors who have asked their phone or computer for less motion always get the gentle version.</small>
+        </fieldset>
+
+        <fieldset className="design-group">
+          <legend>Hover effects</legend>
+          <label className="check"><input type="checkbox" checked={f.hover} onChange={(e) => setF({ ...f, hover: e.target.checked })} /> Animate on mouse hover</label>
+          <small>Product pictures lift and lean toward the mouse, and copper and white buttons catch the light. Only on computers with a mouse; phones are not affected.</small>
+        </fieldset>
+
+        <fieldset className="design-group">
+          <legend>Homepage sections</legend>
+          {SECTION_LABEL.map(([k, label, hint]) => (
+            <label key={k} className="check check--hint">
+              <input type="checkbox" checked={f.sections[k]} onChange={(e) => setF({ ...f, sections: { ...f.sections, [k]: e.target.checked } })} />
+              <span>{label}<small>{hint}</small></span>
+            </label>
+          ))}
+          <small>The banner, the shop and the footer always show.</small>
+        </fieldset>
+
+        <fieldset className="design-group">
+          <legend>Offer popup</legend>
+          <label className="check"><input type="checkbox" checked={f.popup.enabled} onChange={pop("enabled")} /> Show a popup to visitors</label>
+          <small>It opens once per visitor, after the delay below, and never while their bag or the sign-in window is open. When you change the words or photo, everyone sees it once more.</small>
+          <div className="pform-two">
+            <label>Small line<input maxLength={60} value={f.popup.lead} onChange={pop("lead")} placeholder="e.g. This week only" /></label>
+            <label>Headline<input maxLength={80} value={f.popup.title} onChange={pop("title")} placeholder="e.g. 20% off every attar" required={f.popup.enabled} /></label>
+          </div>
+          <small className="muted">The small line starts the sentence and the headline finishes it, like “This week only / 20% off every attar”.</small>
+          <label>Message<textarea rows={3} maxLength={240} value={f.popup.text} onChange={pop("text")} placeholder="e.g. Every attar and oud, in every size. Ends Sunday night." /></label>
+          <div className="pform-two">
+            <label>Coupon code (optional)<input maxLength={30} value={f.popup.code} onChange={pop("code")} placeholder="e.g. ATTAR20" /></label>
+            <label>Delay (seconds)<input type="number" min={0} max={120} step={1} value={f.popup.delay} onChange={pop("delay")} /></label>
+          </div>
+          <small className="muted">The code must also exist under Coupons. Visitors can copy it with one tap.</small>
+          <div className="photo-field">
+            <span>Popup photo (optional)</span>
+            <div className="photo-row">
+              <div className="photo-prev">{f.popup.image ? <img src={imgUrl(f.popup.image)} alt="Selected photo" /> : <small>No photo</small>}</div>
+              <div className="photo-actions">
+                <label className="btn btn-outline">{uploading ? "Uploading…" : "Upload photo"}
+                  <input type="file" accept={PHOTO_TYPES} hidden disabled={uploading} onChange={onFile} /></label>
+                <button type="button" className="btn btn-outline" onClick={() => setPicking(true)}>Choose from library</button>
+                {f.popup.image && <button type="button" className="btn btn-outline" onClick={() => setF({ ...f, popup: { ...f.popup, image: "" } })}>Remove photo</button>}
+              </div>
+            </div>
+            <small>A bottle on a plain background looks best. Without a photo, the popup is a smaller card with words only.</small>
+          </div>
+          <div className="pform-two">
+            <label>Button text<input maxLength={40} value={f.popup.ctaLabel} onChange={pop("ctaLabel")} placeholder="Shop now" /></label>
+            <label>Button link<input maxLength={300} value={f.popup.ctaLink} onChange={pop("ctaLink")} placeholder="#shop" /></label>
+          </div>
+          <small className="muted">Link to a part of the store with <b>#shop</b>, or to any page with https://…. Leave empty to go to the shop.</small>
+          <div className="adm-row"><button type="button" className="btn btn-outline" disabled={!f.popup.title} onClick={() => setPreview(true)}>Preview popup</button>
+            {!f.popup.title && <small>Write a headline to preview.</small>}</div>
+        </fieldset>
+
+        {err && <p className="adm-err" role="alert">{err}</p>}
+        <div className="adm-row design-save">
+          <button className="btn btn-dark" disabled={busy || !dirty}>{busy ? "Saving…" : "Save changes"}</button>
+          {dirty && <button type="button" className="btn btn-outline" onClick={() => { setF(saved); setNote(""); }}>Undo changes</button>}
+          <span className="muted" role="status">{dirty ? "You have unsaved changes." : note}</span>
+        </div>
+      </form>
+      {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(m) => { setF({ ...f, popup: { ...f.popup, image: m.url } }); setPicking(false); }} />}
+      <OfferPopup popup={preview ? f.popup : null} open={preview} onClose={() => setPreview(false)} />
+    </>
+  );
+}
+
 export default function AdminPanel({ user }) {
   const [tab, setTab] = useState("orders");
   return (
@@ -897,6 +1026,7 @@ export default function AdminPanel({ user }) {
           <button className={tab === "orders" ? "on" : ""} onClick={() => setTab("orders")}>Orders</button>
           <button className={tab === "stock" ? "on" : ""} onClick={() => setTab("stock")}>Products</button>
           <button className={tab === "hero" ? "on" : ""} onClick={() => setTab("hero")}>Hero banner</button>
+          <button className={tab === "design" ? "on" : ""} onClick={() => setTab("design")}>Store design</button>
           <button className={tab === "sections" ? "on" : ""} onClick={() => setTab("sections")}>Sections</button>
           <button className={tab === "photos" ? "on" : ""} onClick={() => setTab("photos")}>Photos</button>
           <button className={tab === "coupons" ? "on" : ""} onClick={() => setTab("coupons")}>Coupons</button>
@@ -904,7 +1034,7 @@ export default function AdminPanel({ user }) {
         </nav>
         <div className="adm-me">{user.name}<a href="#">Back to store</a></div>
       </aside>
-      <main className="adm-main">{tab === "orders" ? <Orders /> : tab === "stock" ? <Products /> : tab === "hero" ? <HeroSlides /> : tab === "sections" ? <Sections /> : tab === "photos" ? <Photos /> : tab === "coupons" ? <Coupons /> : <Subscribers />}</main>
+      <main className="adm-main">{tab === "orders" ? <Orders /> : tab === "stock" ? <Products /> : tab === "hero" ? <HeroSlides /> : tab === "design" ? <StoreDesign /> : tab === "sections" ? <Sections /> : tab === "photos" ? <Photos /> : tab === "coupons" ? <Coupons /> : <Subscribers />}</main>
     </div>
   );
 }

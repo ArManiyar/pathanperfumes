@@ -239,6 +239,10 @@ Behind the menu, bag and account dialog, the page is covered with see-through da
 - **Split picture:** the halves slide in opposite directions for 0.72 seconds with `cubic-bezier(.32, .72, 0, 1)` (`--slide`). With reduced motion switched on, the new picture fades in over the old one in 0.3 seconds and nothing slides. The old picture stays solid underneath, so there is no blank moment.
 - **Arrival:** on first load the room's light comes up over 1.3 seconds while the showcase rises 44px into place. These are never faded in, so they can be read and used straight away.
 - **Drift:** on wide screens, the overlapping Notes and House pieces drift slightly apart as the page scrolls. This is left out on phones, with reduced motion, and in browsers that do not support it.
+- **Owner control:** the admin "Store design" tab sets `<html data-motion="full|gentle|off" data-hover="on|off">`. Gentle keeps fades and light but nothing travels; Off stills the store, leaving only colour changes. A visitor's reduce-motion setting always lowers Full to Gentle. The admin panel never carries these attributes.
+- **Reveal:** pieces marked `data-reveal` (shelf headings, product pictures, Notes and House cards, newsletter heading) rise 40px (pictures 28px, 90ms stagger up to four) and fade in once as they scroll into view. The House picture opens from its centre with a clip-path. Anything on screen at load is shown at once. Prices and Add to bag are never marked.
+- **Hover (mouse only):** a product picture lifts 8px and leans up to 7 degrees toward the pointer; the card around it stays still. Copper and white buttons catch one sweep of light. Collection pills fill with copper from below.
+- **Offer popup:** a copper card rises 32px over a fading scrim (0.6s `--ease`); its photo halves close in from opposite directions (0.64s `--slide`, 0.12s delay), echoing the split picture. It leaves in 0.2s. On phones it is a bottom sheet. Reduced motion and Gentle: one fade, no travel.
 - **Everything else:** colour changes take 0.2 to 0.3 seconds. Panels slide in about a third of a second with `cubic-bezier(.16, 1, .3, 1)` (`--ease`).
 
 ### Named Rules

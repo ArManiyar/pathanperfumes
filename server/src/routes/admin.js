@@ -4,6 +4,7 @@ import * as sections from "../repositories/sectionRepo.js";
 import * as media from "../repositories/mediaRepo.js";
 import * as hero from "../repositories/heroRepo.js";
 import * as subscribers from "../repositories/subscriberRepo.js";
+import * as settings from "../repositories/settingsRepo.js";
 import { asyncHandler, protect, adminOnly } from "../middleware/auth.js";
 import { HttpError } from "../utils/errors.js";
 import { parseProduct } from "../utils/validate.js";
@@ -182,6 +183,10 @@ router.delete("/hero-slides/:id", asyncHandler(async (req, res) => {
   if (!(await hero.remove(req.params.id))) throw new HttpError(404, "Slide not found");
   res.json({ deleted: true });
 }));
+
+// ----- store design: motion, hover, homepage sections and the offer popup -----
+router.get("/settings", asyncHandler(async (_req, res) => res.json(await settings.get())));
+router.put("/settings", asyncHandler(async (req, res) => res.json(await settings.update(req.body || {}))));
 
 // ----- photos: upload once, then pick them for any perfume -----
 const MAX_PHOTO = 6 * 1024 * 1024;

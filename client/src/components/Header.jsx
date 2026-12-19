@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icons.jsx";
 import { Logo } from "./Logo.jsx";
-import { NAV } from "../data/dummy.js";
+import { navFor } from "../data/dummy.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 
-export default function Header({ cartCount, onCart }) {
+export default function Header({ cartCount, onCart, shown }) {
+  const NAV = navFor(shown);
   const [open, setOpen] = useState(false);
   const [past, setPast] = useState(false); // scrolled off the lit room: the bar turns white
   const { user, open: openAuth } = useAuth();
