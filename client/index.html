@@ -9,7 +9,7 @@
     <link rel="preload" href="/fonts/libre-caslon-display-400-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <!-- Brand splash: painted before any script loads, removed by main.jsx once the store is ready. -->
+    <!-- Brand splash: painted before any script loads, the photo intro runs from src/intro.js, then main.jsx removes it once the store is ready. -->
     <style>
       html.is-splash { overflow: hidden; }
       html.is-splash #root * { animation-play-state: paused !important; } /* the hero's own entrance waits for the reveal */
@@ -20,29 +20,50 @@
       .splash-in { display: grid; justify-items: center; gap: 22px; transition: transform .7s cubic-bezier(.16, 1, .3, 1); }
       .splash.is-out .splash-in { transform: scale(1.04); }
       .splash svg { width: 64px; height: auto; overflow: visible; }
-      .splash-draw { fill: transparent; stroke: currentColor; stroke-width: .8; stroke-dasharray: 1; stroke-dashoffset: 1;
-        animation: splash-draw 1.1s cubic-bezier(.65, 0, .35, 1) forwards, splash-fill .5s ease-out .9s forwards; }
+      .splash-draw { fill: transparent; stroke: currentColor; stroke-width: .8; stroke-dasharray: 1; stroke-dashoffset: 1; }
       .splash-name { font: 400 clamp(26px, 4vw, 34px)/1 "Libre Caslon Display", Georgia, serif; letter-spacing: .02em; white-space: nowrap;
-        opacity: 0; transform: translateY(8px); animation: splash-rise .8s cubic-bezier(.16, 1, .3, 1) .75s forwards; }
-      .splash-line { width: 72px; height: 1px; background: rgba(255, 255, 255, .55); transform: scaleX(0);
-        animation: splash-line .9s cubic-bezier(.16, 1, .3, 1) 1s forwards; }
+        opacity: 0; transform: translateY(8px); }
+      .splash-line { width: 72px; height: 1px; background: rgba(255, 255, 255, .55); transform: scaleX(0); }
+      /* The mark waits for the photo intro (src/intro.js) to hand over. */
+      .is-brand .splash-draw { animation: splash-draw 1.1s cubic-bezier(.65, 0, .35, 1) forwards, splash-fill .5s ease-out .9s forwards; }
+      .is-brand .splash-name { animation: splash-rise .8s cubic-bezier(.16, 1, .3, 1) .75s forwards; }
+      .is-brand .splash-line { animation: splash-line .9s cubic-bezier(.16, 1, .3, 1) 1s forwards; }
+      /* After the photo intro the mark draws faster, so it is solid while the folding pile is still in view. */
+      .is-from-intro .splash-draw { animation: splash-draw .55s cubic-bezier(.65, 0, .35, 1) forwards, splash-fill .35s ease-out .28s forwards; }
+      .is-from-intro .splash-name { animation-delay: .35s; }
+      .is-from-intro .splash-line { animation-delay: .5s; }
+      /* Photo intro: cards dealt onto a pile in the middle, the newest on top. */
+      .splash-stack { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+      .splash-card { grid-area: 1 / 1; width: clamp(168px, 19vw, 256px); aspect-ratio: 3 / 4; border-radius: 16px; opacity: 0;
+        background: #fff; box-shadow: 0 2px 6px rgba(31, 19, 13, .18), 0 30px 60px -18px rgba(31, 19, 13, .55); }
+      .splash-card.is-render { object-fit: cover; }
+      .splash-card.is-photo { object-fit: contain; padding: 10px; }
+      .splash-skip { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
+        min-height: 44px; padding: 0 18px; border: 0; border-radius: 99px; background: transparent; color: rgba(255, 255, 255, .78);
+        font: 500 14px/1 "Hanken Grotesk", system-ui, sans-serif; letter-spacing: .01em; cursor: pointer;
+        opacity: 0; transition: opacity .3s, background-color .15s, color .15s; }
+      .is-dealing .splash-skip { opacity: 1; transition-delay: .6s, 0s, 0s; }
+      .splash-skip:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+      .splash-skip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; color: #fff; }
       @keyframes splash-draw { to { stroke-dashoffset: 0; } }
       @keyframes splash-fill { to { fill: currentColor; stroke-width: 0; } }
       @keyframes splash-rise { to { opacity: 1; transform: none; } }
       @keyframes splash-line { to { transform: none; } }
       @media (prefers-reduced-motion: reduce) {
-        .splash-draw, .splash-name, .splash-line { animation: none; fill: currentColor; stroke-width: 0; opacity: 1; transform: none; }
+        .splash .splash-draw, .splash .splash-name, .splash .splash-line { animation: none; fill: currentColor; stroke-width: 0; opacity: 1; transform: none; }
         .splash-in, .splash.is-out .splash-in { transform: none; }
       }
     </style>
   </head>
   <body>
     <div class="splash" id="splash" role="status" aria-label="Loading Pathan Perfumes">
+      <div class="splash-stack" aria-hidden="true"></div>
       <div class="splash-in" aria-hidden="true">
         <svg viewBox="12 6 42 54"><path class="splash-draw" pathLength="1" fill-rule="evenodd" d="M14 58V8h20a18 18 0 0 1 0 36H22v14ZM34 14c4 6 8 9 8 14a8 8 0 0 1-16 0c0-5 4-8 8-14Z" /></svg>
         <span class="splash-name">Pathan Perfumes</span>
         <span class="splash-line"></span>
       </div>
+      <button class="splash-skip" type="button">Skip intro</button>
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
