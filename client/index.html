@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="is-splash">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -9,8 +9,41 @@
     <link rel="preload" href="/fonts/libre-caslon-display-400-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Brand splash: painted before any script loads, removed by main.jsx once the store is ready. -->
+    <style>
+      html.is-splash { overflow: hidden; }
+      html.is-splash #root * { animation-play-state: paused !important; } /* the hero's own entrance waits for the reveal */
+      .splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #7c4b35; color: #fff;
+        background-image: radial-gradient(ellipse 60% 50% at 50% 42%, rgba(243, 217, 198, .22), transparent 70%);
+        transition: opacity .7s cubic-bezier(.16, 1, .3, 1), visibility 0s .7s; }
+      .splash.is-out { opacity: 0; visibility: hidden; }
+      .splash-in { display: grid; justify-items: center; gap: 22px; transition: transform .7s cubic-bezier(.16, 1, .3, 1); }
+      .splash.is-out .splash-in { transform: scale(1.04); }
+      .splash svg { width: 64px; height: auto; overflow: visible; }
+      .splash-draw { fill: transparent; stroke: currentColor; stroke-width: .8; stroke-dasharray: 1; stroke-dashoffset: 1;
+        animation: splash-draw 1.1s cubic-bezier(.65, 0, .35, 1) forwards, splash-fill .5s ease-out .9s forwards; }
+      .splash-name { font: 400 clamp(26px, 4vw, 34px)/1 "Libre Caslon Display", Georgia, serif; letter-spacing: .02em; white-space: nowrap;
+        opacity: 0; transform: translateY(8px); animation: splash-rise .8s cubic-bezier(.16, 1, .3, 1) .75s forwards; }
+      .splash-line { width: 72px; height: 1px; background: rgba(255, 255, 255, .55); transform: scaleX(0);
+        animation: splash-line .9s cubic-bezier(.16, 1, .3, 1) 1s forwards; }
+      @keyframes splash-draw { to { stroke-dashoffset: 0; } }
+      @keyframes splash-fill { to { fill: currentColor; stroke-width: 0; } }
+      @keyframes splash-rise { to { opacity: 1; transform: none; } }
+      @keyframes splash-line { to { transform: none; } }
+      @media (prefers-reduced-motion: reduce) {
+        .splash-draw, .splash-name, .splash-line { animation: none; fill: currentColor; stroke-width: 0; opacity: 1; transform: none; }
+        .splash-in, .splash.is-out .splash-in { transform: none; }
+      }
+    </style>
   </head>
   <body>
+    <div class="splash" id="splash" role="status" aria-label="Loading Pathan Perfumes">
+      <div class="splash-in" aria-hidden="true">
+        <svg viewBox="12 6 42 54"><path class="splash-draw" pathLength="1" fill-rule="evenodd" d="M14 58V8h20a18 18 0 0 1 0 36H22v14ZM34 14c4 6 8 9 8 14a8 8 0 0 1-16 0c0-5 4-8 8-14Z" /></svg>
+        <span class="splash-name">Pathan Perfumes</span>
+        <span class="splash-line"></span>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
