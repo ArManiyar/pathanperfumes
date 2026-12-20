@@ -411,7 +411,7 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 .myo-badge--cancelled, .myo-badge--returned { background: #f6e0de; color: #6b1a1a; }
 .myo-note { margin-top: 12px; font-size: 15px; }
 .myo-ship { margin-top: 12px; font-size: 15px; padding: 10px 14px; border-radius: 14px; background: var(--cream); overflow-wrap: anywhere; }
-.track { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 18px; }
+.track { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 18px; }
 .track li { position: relative; display: grid; justify-items: center; gap: 2px; text-align: center; font-size: 13px; color: var(--muted); }
 .track li::before { content: ""; position: absolute; top: 6px; right: 50%; width: 100%; height: 2px; background: var(--line); z-index: 0; }
 .track li:first-child::before { display: none; }
@@ -420,6 +420,11 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 .track li.is-done .track-dot { border-color: var(--copper); background: var(--copper); }
 .track li[aria-current="step"] .track-dot { box-shadow: 0 0 0 4px var(--glow); }
 .track li.is-done b { color: var(--ink); } .track b { font-weight: 500; line-height: 1.25; }
+.track li.is-stop::before { background: var(--error); }
+.track li.is-stop .track-dot { border-color: var(--error); background: var(--error); }
+.track li.is-stop[aria-current="step"] .track-dot { box-shadow: 0 0 0 4px #f6e0de; }
+.track li.is-stop b { color: var(--error); }
+.myo-stop { margin-top: 14px; font-size: 15px; padding: 10px 14px; border-radius: 14px; background: #f6e0de; color: #6b1a1a; overflow-wrap: anywhere; }
 .myo-more { margin-top: 14px; font-size: 15px; }
 .myo-more summary { cursor: pointer; color: var(--copper); width: max-content; min-height: 32px; }
 .myo-more ul { list-style: none; display: grid; gap: 4px; margin: 8px 0; }

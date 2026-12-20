@@ -16,17 +16,24 @@ const dayTime = (d) => new Date(d).toLocaleString("en-IN", { day: "numeric", mon
 /** The newest event that moved the order to `status`. */
 const lastEvent = (o, status) => [...o.events].reverse().find((e) => e.status === status);
 
-/** Placed → Accepted → Packed → Shipped → Delivered, with the date each step was reached. Only for orders still on that road. */
+/**
+ * Placed → Accepted → Packed → Shipped → Delivered, with the date each step was reached.
+ * A cancelled or returned order keeps the steps it got through and ends on a red Cancelled or Returned step.
+ */
 function Track({ o }) {
-  const reached = STEPS.indexOf(o.status);
+  const closed = o.status === "cancelled" || o.status === "returned";
+  // How far along the road it got: its status now, or for a closed order the furthest step in its history (placing it counts).
+  const reached = closed ? Math.max(0, ...o.events.map((e) => STEPS.indexOf(e.status))) : STEPS.indexOf(o.status);
+  const steps = closed ? [...STEPS.slice(0, reached + 1), o.status] : STEPS;
+  const last = closed ? steps.length - 1 : reached;
   const at = (s) => (s === "pending" ? o.createdAt : lastEvent(o, s)?.at);
   return (
     <ol className="track" aria-label="Order progress">
-      {STEPS.map((s, i) => {
-        const done = i <= reached;
+      {steps.map((s, i) => {
+        const done = i <= last;
         const when = done && at(s);
         return (
-          <li key={s} className={done ? "is-done" : ""} aria-current={i === reached ? "step" : undefined}>
+          <li key={s} className={`${done ? "is-done" : ""}${closed && i === last ? " is-stop" : ""}`} aria-current={i === last ? "step" : undefined}>
             <span className="track-dot" aria-hidden="true" />
             <b>{LABEL[s]}</b>
             {when && <small>{day(when)}</small>}
@@ -59,10 +66,11 @@ function Order({ o }) {
 
       {o.status === "awaiting"
         ? <p className="myo-note">We are waiting for your online payment. Unpaid orders are released after a short while.</p>
-        : !closed && <Track o={o} />}
-      {closed && <p className="myo-note">{o.status === "cancelled" ? "This order was cancelled." : "This order was returned."}{reason ? ` Reason: ${reason}` : ""}
-        {o.payment.status === "refunded" && " Your refund has been issued."}</p>}
-      {o.trackingNo && !closed && (
+        : <Track o={o} />}
+      {closed && (reason || o.payment.status === "refunded") && (
+        <p className="myo-stop">{reason && <>Reason: {reason}</>}{reason && o.payment.status === "refunded" && " "}{o.payment.status === "refunded" && "Your refund has been issued."}</p>
+      )}
+      {o.trackingNo && (
         <p className="myo-ship">Courier <b>{o.courier}</b>, tracking number <b>{o.trackingNo}</b></p>
       )}
 
