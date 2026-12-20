@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../components/Icons.jsx";
 import { useAuth } from "./AuthContext.jsx";
+import MyOrders from "./MyOrders.jsx";
 
 const isEmail = (s) => s.includes("@");
 
@@ -29,7 +30,7 @@ export default function AuthModal() {
   const auth = useAuth();
   const { panel, close, user } = auth;
 
-  const [view, setView] = useState("signin"); // signin | signup | verify | account | delete-password | delete-code | deleted
+  const [view, setView] = useState("signin"); // signin | signup | verify | account | orders | delete-password | delete-code | deleted
   const [pending, setPending] = useState(null); // { identifier, destination } while waiting for a code
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -138,7 +139,7 @@ export default function AuthModal() {
   return (
     <div className="auth" role="dialog" aria-modal="true" aria-label="Your account">
       <div className="auth-scrim" onClick={close} />
-      <div className="auth-card">
+      <div className={`auth-card${view === "orders" ? " auth-card--wide" : ""}`}>
         <button className="icon-btn auth-close" type="button" aria-label="Close" onClick={close}><Icon name="close" size={22} /></button>
 
         {view === "signin" && (
@@ -187,11 +188,14 @@ export default function AuthModal() {
           <div>
             <h2><small>Signed in as</small>{user.name}</h2>
             <p className="auth-meta">{user.email || user.phone}</p>
-            {user.role === "admin" && <a className="btn btn-dark auth-submit" href="#admin" onClick={close}>Admin panel</a>}
+            <button className="btn btn-dark auth-submit" type="button" onClick={() => go("orders")}>My orders</button>
+            {user.role === "admin" && <a className="btn btn-outline auth-submit" href="#admin" onClick={close}>Admin panel</a>}
             <button className="btn btn-outline auth-submit" type="button" onClick={() => { auth.signOut(); close(); }}>Sign out</button>
             <p className="auth-switch"><button type="button" className="auth-link auth-danger" onClick={() => go("delete-password")}>Delete my account</button></p>
           </div>
         )}
+
+        {view === "orders" && user && <MyOrders onBack={() => go("account")} />}
 
         {view === "delete-password" && (
           <form onSubmit={onDeleteRequest}>

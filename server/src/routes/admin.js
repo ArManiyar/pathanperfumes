@@ -8,6 +8,7 @@ import * as settings from "../repositories/settingsRepo.js";
 import { asyncHandler, protect, adminOnly } from "../middleware/auth.js";
 import { HttpError } from "../utils/errors.js";
 import { parseProduct } from "../utils/validate.js";
+import { sendStatusEmail } from "../services/orderMail.js";
 
 const router = Router();
 router.use(protect, adminOnly); // every route below is admin-only
@@ -33,9 +34,13 @@ router.get("/orders/:id", asyncHandler(async (req, res) => {
 router.patch("/orders/:id/status", asyncHandler(async (req, res) => {
   const { to } = req.body || {};
   if (!repo.STATUSES.includes(to)) throw new HttpError(400, "Unknown status");
-  res.json(await repo.changeStatus(req.params.id, req.user.id, {
-    to, note: text(req.body.note, 500), courier: text(req.body.courier, 80), trackingNo: text(req.body.trackingNo, 80),
-  }));
+  const note = text(req.body.note, 500);
+  const order = await repo.changeStatus(req.params.id, req.user.id, {
+    to, note, courier: text(req.body.courier, 80), trackingNo: text(req.body.trackingNo, 80),
+  });
+  res.json(order);
+  // Let the customer know by email; the change is already saved, so a mail problem is only logged.
+  sendStatusEmail(order, note).catch((err) => console.error(`Status email for ${order.orderNo} failed:`, err.message));
 }));
 
 router.patch("/orders/:id/payment", asyncHandler(async (req, res) => {

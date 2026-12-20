@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Header from "./components/Header.jsx";
 import { Hero, Notes, TrustStrip, Shop, House, Newsletter, Footer } from "./components/Sections.jsx";
 import AuthModal from "./auth/AuthModal.jsx";
 import CartDrawer from "./cart/CartDrawer.jsx";
+import { BagContext, bagCap, bagKey } from "./cart/BagContext.js";
 import { useAuth } from "./auth/AuthContext.jsx";
 
 // Admin code is only downloaded when someone opens /#admin
@@ -50,6 +51,13 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   const maintenance = import.meta.env.VITE_MAINTENANCE_MODE === "true";
+  // /#orders (the link in order emails) opens My orders once the saved session is confirmed, or sign-in without one.
+  useEffect(() => {
+    if (route !== "#orders" || !checked) return;
+    openAuth("orders");
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    setRoute("");
+  }, [route, checked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load the sections and their perfumes. Runs again when the admin panel is closed, so edits show up straight away.
   const inAdmin = route === "#admin";
@@ -90,14 +98,17 @@ export default function App() {
 
   // v is the chosen size from the API; null only for the offline demo products (they can be viewed in the cart but not ordered).
   const addToCart = (p, v) => {
-    const key = v ? v.id : `demo:${p.id}`;
-    const cap = Math.min(v ? v.stock : 10, 10);
+    const key = bagKey(p, v);
+    const cap = bagCap(v);
     setCart((c) => c.some((i) => i.key === key)
       ? c.map((i) => (i.key === key ? { ...i, qty: Math.min(i.qty + 1, cap) } : i))
       : [...c, { key, variantId: v?.id || null, productId: p.id, name: p.name, brand: p.brand, sizeMl: v?.sizeMl || null,
                  price: v ? v.price : p.price, stock: v ? v.stock : null, qty: 1, art: p.art, image: p.image }]);
   };
   const cartCount = cart.reduce((n, i) => n + i.qty, 0);
+  const setQty = useCallback((key, qty) =>
+    setCart((c) => (qty < 1 ? c.filter((i) => i.key !== key) : c.map((i) => (i.key === key ? { ...i, qty: Math.min(qty, i.stock ?? 10, 10) } : i)))), []);
+  const bag = useMemo(() => ({ qtyOf: (key) => cart.find((i) => i.key === key)?.qty || 0, setQty }), [cart, setQty]);
 
   if (inAdmin) {
     if (isAdmin) return <Suspense fallback={null}><AdminPanel user={user} /></Suspense>;
@@ -110,7 +121,7 @@ export default function App() {
   }
 
     return (
-      <>
+      <BagContext.Provider value={bag}>
         <Header cartCount={cartCount} onCart={() => setCartOpen(true)} shown={design.sections} />
         <main aria-busy={!ready}>
           <Hero slides={heroSlides} sections={sections} onAdd={addToCart} />
@@ -124,6 +135,6 @@ export default function App() {
         <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} cart={cart} setCart={setCart} />
         <AuthModal />
         <OfferPopupGate popup={design.popup} ready={ready} blocked={cartOpen || Boolean(panel)} />
-      </>
+      </BagContext.Provider>
     );
 }

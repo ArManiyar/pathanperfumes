@@ -57,6 +57,17 @@ h1 small, h2 small { display: block; font-size: .42em; line-height: 1.2; letter-
 .btn-dark { background: var(--copper); color: #fff; } .btn-dark:hover:not(:disabled) { background: var(--wine-900); }
 .btn-light { background: #fff; color: var(--wine-900); } .btn-light:hover:not(:disabled) { background: var(--glow); }
 .btn-outline { border-color: rgba(124, 75, 53, .5); color: var(--wine-900); } .btn-outline:hover:not(:disabled) { background: var(--copper); border-color: var(--copper); color: #fff; }
+/* "Add to bag" turns into − count + once that size is in the bag; same pill, same size, so nothing around it moves. */
+.qty-step { justify-content: space-between; gap: 4px; padding: 0 4px; min-width: 156px; animation: fade-in .2s ease-out both; }
+.qty-step:active { box-shadow: none; }
+.qty-step button { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 50%; color: inherit; transition: background-color .2s; }
+.qty-step button:hover:not(:disabled) { background: rgba(255, 255, 255, .18); }
+.btn-light.qty-step button:hover:not(:disabled) { background: var(--glow); }
+.qty-step button:disabled { opacity: .4; cursor: not-allowed; }
+.qty-step output { flex: 1; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qty-step output span { font-weight: 400; opacity: .85; }
+.btn-dark.qty-step:hover { background: var(--copper); } .btn-light.qty-step:hover { background: #fff; }
+.qty-step::after { display: none !important; } /* no hover shimmer across the stepper */
 .btn-glass { border-color: rgba(255, 255, 255, .75); color: #fff; } .btn-glass:hover { background: #fff; color: var(--wine-900); }
 .icon-btn { width: 44px; height: 44px; display: inline-grid; place-items: center; }
 
@@ -173,7 +184,7 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 .show-card .sizes button { border-color: rgba(255, 255, 255, .5); } .show-card .sizes [aria-pressed="true"] { background: rgba(255, 255, 255, .2); border-color: #fff; }
 .product-buy { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 16px; }
 .product-price { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; } .product-price span { font-size: 15px; font-weight: 400; color: var(--muted); }
-.product-buy .btn { min-height: 44px; padding: 0 20px; }
+.product-buy .btn { min-height: 44px; padding: 0 20px; } .product-buy .qty-step { padding: 0 3px; }
 
 /* A collection with only one or two perfumes: a larger picture with the details on an overlapping card. */
 .is-few { grid-template-columns: minmax(0, 1fr); } .few-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 4vw, 60px); }
@@ -256,7 +267,7 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
   .trust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 16px; } .trust-grid li { align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.4; } .trust-grid b { display: block; }
   .product-grid { grid-template-columns: 1fr 1fr; gap: 34px 14px; } .product-img { border-radius: 20px; margin-bottom: 12px; }
   .product h3 { font-size: 23px; } .product-notes { font-size: 14px; } .product-brand { font-size: 14px; }
-  .product-buy { display: grid; justify-content: stretch; gap: 10px; } .product-buy .btn { width: 100%; padding: 0 10px; }
+  .product-buy { display: grid; justify-content: stretch; gap: 10px; } .product-buy .btn { width: 100%; padding: 0 10px; } .product-buy .qty-step { padding: 0 3px; min-width: 0; }
   .notes-inner, .house-inner { display: flow-root; }
   .notes-head { margin-right: 8%; padding: 28px 26px 84px; } .notes-list { position: relative; margin: -52px 0 -64px 6%; padding: 28px 24px; } .notes-list h3 { font-size: 28px; }
   .house-inner { padding-top: 124px; } .house-art { margin-left: 12%; aspect-ratio: 1; } .house-art img { object-position: 88% 50%; } .house-copy { position: relative; margin: -44px 6% 0 0; }
@@ -313,7 +324,7 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 :root[data-motion="gentle"] .offer.is-closing .offer-card { animation-name: fade-out; }
 /* Off: the store is still. Colour still answers a hover or a press, at once. */
 :root[data-motion="off"] { scroll-behavior: auto; }
-:root[data-motion="off"] :is(.show-card, .split, .cart-btn b, .notes-list, .house-copy, .notes-head, .house-art, .auth-card, .split-img, .offer, .offer-card, .offer-half img) { animation: none; }
+:root[data-motion="off"] :is(.show-card, .split, .cart-btn b, .qty-step, .notes-list, .house-copy, .notes-head, .house-art, .auth-card, .split-img, .offer, .offer-card, .offer-half img) { animation: none; }
 :root[data-motion="off"] :is(.drawer-panel, .product-img, .product-img img, .nav a, .shelf-nav a) { transition: none; }
 :root[data-motion="off"] .room-bg::after { animation: none; }
 
@@ -385,3 +396,35 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 .auth-switch { margin-top: 18px; font-size: 15px; color: var(--muted); text-align: center; }
 .auth-link { min-height: 32px; color: var(--copper); text-decoration: underline; text-underline-offset: 4px; } .auth-link:disabled { color: var(--muted); text-decoration: none; cursor: default; } .auth-danger { color: var(--error); }
 @media (prefers-reduced-motion: reduce) { .auth-card { animation: none; } }
+/* My orders: one card per order, a five-step track, details folded away. */
+.auth-card--wide { width: min(640px, 100%); }
+.myorders h2 { margin-bottom: 22px; }
+.myo-list { list-style: none; display: grid; gap: 16px; } .myo-list[aria-busy="true"] { opacity: .7; transition: opacity .2s; }
+.myo { padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.myo-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.myo-head h3 { font: 400 26px/1.15 var(--serif); } .myo-head h3 span { font: 400 15px/1 var(--sans); color: var(--muted); }
+.myo-sub { margin-top: 4px; font-size: 15px; }
+.myo-head small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; }
+.myo-badge { flex: none; padding: 5px 12px; border-radius: 99px; font-size: 13px; font-weight: 600; background: var(--cream); color: var(--wine-900); }
+.myo-badge--confirmed, .myo-badge--packed, .myo-badge--shipped { background: var(--glow); }
+.myo-badge--delivered { background: #dcebd9; color: #234a29; }
+.myo-badge--cancelled, .myo-badge--returned { background: #f6e0de; color: #6b1a1a; }
+.myo-note { margin-top: 12px; font-size: 15px; }
+.myo-ship { margin-top: 12px; font-size: 15px; padding: 10px 14px; border-radius: 14px; background: var(--cream); overflow-wrap: anywhere; }
+.track { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 18px; }
+.track li { position: relative; display: grid; justify-items: center; gap: 2px; text-align: center; font-size: 13px; color: var(--muted); }
+.track li::before { content: ""; position: absolute; top: 6px; right: 50%; width: 100%; height: 2px; background: var(--line); z-index: 0; }
+.track li:first-child::before { display: none; }
+.track li.is-done::before { background: var(--copper); }
+.track-dot { position: relative; z-index: 1; width: 14px; height: 14px; margin-bottom: 6px; border-radius: 50%; border: 2px solid var(--sand); background: #fff; }
+.track li.is-done .track-dot { border-color: var(--copper); background: var(--copper); }
+.track li[aria-current="step"] .track-dot { box-shadow: 0 0 0 4px var(--glow); }
+.track li.is-done b { color: var(--ink); } .track b { font-weight: 500; line-height: 1.25; }
+.myo-more { margin-top: 14px; font-size: 15px; }
+.myo-more summary { cursor: pointer; color: var(--copper); width: max-content; min-height: 32px; }
+.myo-more ul { list-style: none; display: grid; gap: 4px; margin: 8px 0; }
+.myo-more li { display: flex; justify-content: space-between; gap: 12px; }
+.myo-more p { color: var(--muted); margin-top: 4px; }
+.myo-total { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+@media (max-width: 420px) { .track b { font-size: 12px; } .myo { padding: 16px 14px 14px; } }
+

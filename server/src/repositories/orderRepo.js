@@ -132,3 +132,40 @@ export const releaseOrder = (id, note) =>
 /** Online orders still awaiting payment after `minutes`. */
 export const staleAwaiting = (minutes) =>
   query("SELECT id, order_no, razorpay_order_id FROM orders WHERE status = 'awaiting' AND created_at < UTC_TIMESTAMP(3) - INTERVAL ? MINUTE LIMIT 50", [minutes]);
+
+/**
+ * A customer's own orders, newest first, with their lines and the steps each one has passed through.
+ * Only what the customer should see: no admin names, and notes only where they explain a cancellation or return.
+ */
+export async function listForUser(userId, limit = 50) {
+  const orders = await query(
+    `SELECT id, order_no, status, payment_method, payment_status, subtotal, shipping_fee, coupon_code, discount, total,
+            ship_line1, ship_city, ship_state, ship_pincode, courier, tracking_no, created_at, updated_at
+       FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`,
+    [userId, limit]
+  );
+  if (!orders.length) return [];
+  const ids = orders.map((o) => o.id);
+  const [items, events] = await Promise.all([
+    query(
+      `SELECT i.order_id, i.product_name, p.brand, i.size_ml, i.unit_price, i.qty
+         FROM order_items i LEFT JOIN product_variants v ON v.id = i.variant_id LEFT JOIN products p ON p.id = v.product_id
+        WHERE i.order_id IN (?) ORDER BY i.id`, [ids]
+    ),
+    query(
+      `SELECT order_id, to_status, note, created_at FROM order_events
+        WHERE order_id IN (?) AND (from_status IS NULL OR from_status <> to_status) ORDER BY created_at, id`, [ids]
+    ),
+  ]);
+  return orders.map((o) => ({
+    orderNo: o.order_no, status: o.status, createdAt: o.created_at, updatedAt: o.updated_at,
+    payment: { method: o.payment_method, status: o.payment_status },
+    subtotal: Number(o.subtotal), shippingFee: Number(o.shipping_fee), couponCode: o.coupon_code ?? null, discount: Number(o.discount ?? 0), total: Number(o.total),
+    address: { line1: o.ship_line1, city: o.ship_city, state: o.ship_state, pincode: o.ship_pincode },
+    courier: o.courier ?? null, trackingNo: o.tracking_no ?? null,
+    items: items.filter((i) => i.order_id === o.id).map((i) => ({ name: i.product_name, brand: i.brand || null, sizeMl: i.size_ml, unitPrice: Number(i.unit_price), qty: i.qty })),
+    events: events.filter((e) => e.order_id === o.id).map((e) => ({
+      status: e.to_status, at: e.created_at, ...(["cancelled", "returned"].includes(e.to_status) && e.note && { note: e.note }),
+    })),
+  }));
+}

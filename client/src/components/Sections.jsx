@@ -61,7 +61,7 @@ export function ProductCard({ p, onAdd, tone, i = 0 }) {
         {b.sizes}
         <div className="product-buy">
           <p className="product-price">{inr(b.price)}{b.single && <span> {b.single} ml</span>}</p>
-          <button type="button" className="btn btn-dark" onClick={b.add} disabled={b.soldOut} aria-label={`${b.label}: ${p.name}`}>{b.label}</button>
+          {b.control("btn-dark")}
         </div>
       </div>
     </article>

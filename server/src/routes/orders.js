@@ -8,6 +8,12 @@ import * as payments from "../services/paymentService.js";
 import { isEnabled as onlineEnabled } from "../services/razorpay.js";
 
 const router = Router();
+
+// The signed-in customer's orders and where each one has got to ("My orders"). Read-only, so it sits before the order limiter.
+router.get("/mine", protect, asyncHandler(async (req, res) => {
+  res.set("Cache-Control", "no-store").json({ items: await orders.listForUser(req.user.id) });
+}));
+
 router.use(orderLimiter);
 
 function parseItems(list) {

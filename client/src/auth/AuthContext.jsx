@@ -32,7 +32,7 @@ export const useAuth = () => useContext(AuthContext);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [checked, setChecked] = useState(false); // false while a saved session is still being confirmed
-  const [panel, setPanel] = useState(null); // null (closed) | "signin" | "signup" | "account"
+  const [panel, setPanel] = useState(null); // null (closed) | "signin" | "signup" | "account" | "orders"
 
   useEffect(() => {
     let live = true;
@@ -49,7 +49,7 @@ export function AuthProvider({ children }) {
     user,
     checked,
     panel,
-    open: (p) => setPanel(p || (user ? "account" : "signin")),
+    open: (p) => setPanel((p === "account" || p === "orders") && !user ? "signin" : p || (user ? "account" : "signin")),
     close: () => setPanel(null),
     signOut,
     signIn: (identifier, password) => signInWith(() => postWithPassword("/login", { identifier, password })),

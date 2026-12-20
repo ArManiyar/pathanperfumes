@@ -65,7 +65,7 @@ function ProductCopy({ p, onAdd }) {
       {b.sizes}
       <div className="show-buy">
         <p className="show-price">{inr(b.price)}{b.single && <span> {b.single} ml</span>}</p>
-        <button type="button" className="btn btn-light" onClick={b.add} disabled={b.soldOut}>{b.label}</button>
+        {b.control("btn-light")}
       </div>
     </>
   );

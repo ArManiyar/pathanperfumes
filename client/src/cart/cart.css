@@ -37,6 +37,8 @@
 .cart-done h3 { font-size: 42px; }
 .cart-checkout label { display: grid; gap: 6px; margin-bottom: 14px; font-weight: 500; }
 .cart-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cart-pin { margin: -8px 0 14px; font-size: 14px; color: var(--muted); } .cart-pin:empty { display: none; }
+.cart-pin--found { color: #234a29; } .cart-pin--error { color: #6b1a1a; }
 .cart-back { min-height: 40px; color: var(--copper); text-decoration: underline; text-underline-offset: 4px; }
 .cart-pay { padding: 16px 18px; border: 1px solid var(--copper); border-radius: 16px; display: grid; gap: 2px; } .cart-pay b { font-weight: 600; } .cart-pay small { font-size: 14px; color: var(--muted); }
 .cart-pay-opts { display: grid; gap: 10px; }

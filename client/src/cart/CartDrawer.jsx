@@ -61,6 +61,30 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
   }, [sig, applied]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (!open) { setView((v) => (v === "done" ? "cart" : v)); setErr(""); } }, [open]);
+  // A full pincode fills in the city and state (both stay editable).
+  const [pin, setPin] = useState({ state: "idle", text: "" }); // idle | looking | found | error
+  useEffect(() => {
+    const code = form.pincode.trim();
+    if (!/^[1-9]\d{5}$/.test(code)) { setPin({ state: "idle", text: "" }); return; }
+    let live = true;
+    setPin({ state: "looking", text: "Finding your city…" });
+    const fallback = "Could not look up this pincode. Please enter your city and state";
+    fetch(`${API}/api/pincode/${code}`)
+      .catch(() => { throw new Error(fallback); })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || fallback);
+        return data;
+      })
+      .then((d) => {
+        if (!live) return;
+        setForm((f) => ({ ...f, city: d.city, state: d.state }));
+        setPin({ state: "found", text: `${d.city}, ${d.state}` });
+      })
+      .catch((e) => { if (live) setPin({ state: "error", text: e.message }); });
+    return () => { live = false; };
+  }, [form.pincode]);
+
   useEffect(() => { if (user) setForm((f) => ({ ...f, name: f.name || user.name || "", phone: f.phone || user.phone || "" })); }, [user]);
   useEffect(() => {
     if (!open) return;
@@ -161,7 +185,9 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
             {placed.paid
               ? <p>We have received your payment of <b>{inr(placed.total)}</b>. We will confirm your order by phone or WhatsApp shortly.</p>
               : <p>Please keep <b>{inr(placed.total)}</b> ready in cash. You pay when the parcel reaches you. We will confirm your order by phone or WhatsApp shortly.</p>}
-            <button type="button" className="btn btn-dark" onClick={onClose}>Continue shopping</button>
+            <p>You can follow it any time in <b>My orders</b>{user?.email ? ", and we will email you as it is accepted, packed and shipped" : ""}.</p>
+            <button type="button" className="btn btn-dark" onClick={() => { onClose(); openAuth("orders"); }}>Track my order</button>
+            <button type="button" className="btn btn-outline" onClick={onClose}>Continue shopping</button>
           </div>
         )}
 
@@ -233,11 +259,15 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
                   <label>Full name<input required autoComplete="name" {...field("name")} /></label>
                   <label>Mobile number<input required type="tel" autoComplete="tel" inputMode="tel" placeholder="9876543210" {...field("phone")} /></label>
                   <label>Address<input required autoComplete="street-address" placeholder="House no., street, area" {...field("line1")} /></label>
+                  <label>Pincode
+                    <input required inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" autoComplete="postal-code" aria-describedby="cart-pin-note"
+                      value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, "") })} />
+                  </label>
+                  <p id="cart-pin-note" className={`cart-pin cart-pin--${pin.state}`} aria-live="polite">{pin.text}</p>
                   <div className="cart-two">
                     <label>City<input required autoComplete="address-level2" {...field("city")} /></label>
                     <label>State<input required autoComplete="address-level1" {...field("state")} /></label>
                   </div>
-                  <label>Pincode<input required inputMode="numeric" maxLength={6} autoComplete="postal-code" {...field("pincode")} /></label>
                   <h3>Payment</h3>
                   {quote?.paymentMethods?.includes("online") ? (
                     <div className="cart-pay-opts" role="radiogroup" aria-label="Payment method">

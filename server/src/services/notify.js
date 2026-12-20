@@ -21,12 +21,13 @@ function devLog(channel, destination, message) {
 
 // ---------- Email (SMTP, e.g. your Hostinger mailbox) ----------
 let transporter;
-async function sendEmail({ destination, code, purpose, ttlMinutes }) {
+
+/** Send one email. Without SMTP_HOST it is printed in the terminal in development, and refused in production. */
+export async function sendMail({ to, subject, text: body, html }) {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM } = process.env;
-  const message = text({ code, purpose, ttlMinutes });
   if (!SMTP_HOST) {
     if (isProd()) throw notConfigured("Email sending");
-    return devLog("email", destination, message);
+    return devLog("email", to, `${subject}\n  ${body.replace(/\n/g, "\n  ")}`);
   }
   if (!transporter) {
     const { default: nodemailer } = await import("nodemailer");
@@ -39,9 +40,13 @@ async function sendEmail({ destination, code, purpose, ttlMinutes }) {
       connectionTimeout: 10_000,
     });
   }
+  await transporter.sendMail({ from: MAIL_FROM || SMTP_USER, to, subject, text: body, html });
+}
+
+async function sendEmail({ destination, code, purpose, ttlMinutes }) {
+  const message = text({ code, purpose, ttlMinutes });
   const subject = purpose === "delete" ? "Confirm deleting your Pathan Perfumes account" : "Your Pathan Perfumes verification code";
-  await transporter.sendMail({
-    from: MAIL_FROM || SMTP_USER,
+  await sendMail({
     to: destination,
     subject,
     text: message,
