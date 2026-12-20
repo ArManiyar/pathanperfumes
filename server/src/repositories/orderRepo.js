@@ -43,9 +43,15 @@ export async function quote(items, couponCode) {
   return { subtotal, discount, couponCode: code, shipping, total };
 }
 
-/** Cash on delivery only for now. Everything below happens in one transaction: if anything fails, nothing is saved. */
-export const placeOrder = ({ user, items, address, couponCode }) =>
+/**
+ * Place an order. Everything happens in one transaction: if anything fails, nothing is saved.
+ * Cash on delivery goes straight to 'pending'. Online orders wait in 'awaiting' (stock and coupon held) until
+ * markPaid() confirms the payment, or releaseOrder() gives everything back.
+ */
+export const placeOrder = ({ user, items, address, couponCode, paymentMethod = "cod" }) =>
   withTransaction(async (db) => {
+    const online = paymentMethod === "online";
+    const status = online ? "awaiting" : "pending";
     const p = await priceCart(db, items, couponCode, true);
     const id = randomUUID();
     let orderNo;
@@ -55,9 +61,9 @@ export const placeOrder = ({ user, items, address, couponCode }) =>
         await query(
           `INSERT INTO orders (id, order_no, user_id, customer_name, customer_phone, customer_email, ship_line1, ship_city, ship_state, ship_pincode,
              status, payment_method, payment_status, subtotal, shipping_fee, coupon_code, discount, total)
-           VALUES (?,?,?,?,?,?,?,?,?,?, 'pending', 'cod', 'unpaid', ?,?,?,?,?)`,
+           VALUES (?,?,?,?,?,?,?,?,?,?, ?, ?, 'unpaid', ?,?,?,?,?)`,
           [id, orderNo, user.id, address.name, address.phone, user.email || null, address.line1, address.city, address.state, address.pincode,
-           p.subtotal, p.shipping, p.couponCode, p.discount, p.total], db
+           status, online ? "online" : "cod", p.subtotal, p.shipping, p.couponCode, p.discount, p.total], db
         );
         break;
       } catch (e) {
@@ -71,6 +77,58 @@ export const placeOrder = ({ user, items, address, couponCode }) =>
       await query("UPDATE product_variants SET stock = stock - ? WHERE id = ?", [qty, v.id], db);
     }
     await query("INSERT INTO order_events (id, order_id, from_status, to_status, note) VALUES (?,?,?,?,?)",
-      [randomUUID(), id, null, "pending", "Order placed by customer (cash on delivery)"], db);
-    return { orderNo, status: "pending", paymentMethod: "cod", subtotal: p.subtotal, discount: p.discount, shipping: p.shipping, total: p.total };
+      [randomUUID(), id, null, status, online ? "Order created by customer, waiting for online payment" : "Order placed by customer (cash on delivery)"], db);
+    return { id, orderNo, status, paymentMethod: online ? "online" : "cod", subtotal: p.subtotal, discount: p.discount, shipping: p.shipping, total: p.total };
   });
+
+// ---------- online payment ----------
+const logEvent = (db, orderId, from, to, note) =>
+  query("INSERT INTO order_events (id, order_id, from_status, to_status, note) VALUES (?,?,?,?,?)", [randomUUID(), orderId, from, to, note], db);
+
+export const attachRazorpayOrder = (id, razorpayOrderId) =>
+  query("UPDATE orders SET razorpay_order_id = ? WHERE id = ? AND status = 'awaiting'", [razorpayOrderId, id]);
+
+/** A customer's own order, by order number. */
+export async function findForUser(userId, orderNo) {
+  const [o] = await query(
+    "SELECT id, order_no, status, payment_method, payment_status, total, razorpay_order_id, created_at FROM orders WHERE order_no = ? AND user_id = ?",
+    [orderNo, userId]
+  );
+  return o || null;
+}
+
+/**
+ * Record a confirmed payment. Safe to call more than once (browser and webhook may both report it).
+ * If the order had already been released (customer paid after the hold ran out), the money is recorded
+ * and the history tells the admin to refund it.
+ */
+export const markPaid = ({ razorpayOrderId, razorpayPaymentId, via }) =>
+  withTransaction(async (db) => {
+    const [o] = await query("SELECT id, order_no, status, payment_status, razorpay_payment_id FROM orders WHERE razorpay_order_id = ? FOR UPDATE", [razorpayOrderId], db);
+    if (!o) return null;
+    if (o.payment_status !== "unpaid") return { orderNo: o.order_no, status: o.status, paymentStatus: o.payment_status, already: true };
+    const late = o.status !== "awaiting";
+    const to = late ? o.status : "pending";
+    await query("UPDATE orders SET status = ?, payment_status = 'paid', razorpay_payment_id = ?, paid_at = UTC_TIMESTAMP(3) WHERE id = ?",
+      [to, razorpayPaymentId, o.id], db);
+    await logEvent(db, o.id, o.status, to, late
+      ? `Payment ${razorpayPaymentId} received after the order was ${o.status}. Refund it from the Razorpay dashboard, then record the refund here`
+      : `Paid online, Razorpay payment ${razorpayPaymentId} (${via})`);
+    return { orderNo: o.order_no, status: to, paymentStatus: "paid", late };
+  });
+
+/** Cancel an unpaid online order and give back its stock and coupon use. Does nothing unless it is still awaiting payment. */
+export const releaseOrder = (id, note) =>
+  withTransaction(async (db) => {
+    const [o] = await query("SELECT id, status, coupon_code FROM orders WHERE id = ? FOR UPDATE", [id], db);
+    if (!o || o.status !== "awaiting") return false;
+    await query("UPDATE orders SET status = 'cancelled' WHERE id = ?", [id], db);
+    await query("UPDATE product_variants v JOIN order_items i ON i.variant_id = v.id SET v.stock = v.stock + i.qty WHERE i.order_id = ?", [id], db);
+    if (o.coupon_code) await query("UPDATE coupons SET used_count = GREATEST(used_count - 1, 0) WHERE code = ?", [o.coupon_code], db);
+    await logEvent(db, id, "awaiting", "cancelled", note);
+    return true;
+  });
+
+/** Online orders still awaiting payment after `minutes`. */
+export const staleAwaiting = (minutes) =>
+  query("SELECT id, order_no, razorpay_order_id FROM orders WHERE status = 'awaiting' AND created_at < UTC_TIMESTAMP(3) - INTERVAL ? MINUTE LIMIT 50", [minutes]);

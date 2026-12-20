@@ -39,6 +39,15 @@ Hero slides, admin only: `GET/POST /hero-slides`, `PATCH/DELETE /hero-slides/:id
 Newsletter, admin only: `GET /subscribers` (`?q=`, `?page=`, `?limit=`), `GET /subscribers.csv` (the whole list), `DELETE /subscribers/:id`.
 Perfumes take a `sectionId` (or `null`) on `POST/PUT /api/admin/products`.
 
+Orders and payments (under `/api/orders`, see "Online payments (Razorpay)" below):
+- POST   /quote                  price a cart (`{ items, couponCode }`); also returns `paymentMethods` (`["cod"]` or `["cod","online"]`)
+- POST   /                       signed in: place an order (`{ items, address, couponCode, paymentMethod: "cod" | "online" }`).
+                                 Online orders come back with `razorpay: { keyId, orderId, amount, currency, expiresInMinutes }`
+- POST   /:orderNo/verify        signed in: Razorpay Checkout's result (`{ razorpayOrderId, razorpayPaymentId, razorpaySignature }`) -> marks it paid
+- POST   /:orderNo/pay           signed in: reopen payment for an order still awaiting it
+- POST   /:orderNo/abandon       signed in: give up on paying and release the stock now
+- POST   /api/payments/razorpay/webhook   Razorpay webhook (signed with `RAZORPAY_WEBHOOK_SECRET`)
+
 Accounts (all under `/api/auth`, see "Accounts and verification" below):
 - GET    /password-key           public key for encrypting passwords (fetch before each request that sends one)
 - POST   /register               create an unverified account and send a code (email or SMS)
@@ -166,6 +175,34 @@ a keyed hash is stored. Per-IP limits sit on top (`middleware/rateLimit.js`).
 
 Existing accounts (such as the seeded admin) are treated as verified by migration `002`.
 
+## Online payments (Razorpay)
+Checkout offers **Pay online** (UPI, cards, netbanking, wallets) next to cash on delivery once these are set in `server/.env`:
+
+```
+RAZORPAY_KEY_ID=rzp_test_xxxxxxxx         # Dashboard > Account & Settings > API Keys (test keys first, live keys when you go live)
+RAZORPAY_KEY_SECRET=xxxxxxxxxxxxxxxx      # server only, never in client/.env
+RAZORPAY_WEBHOOK_SECRET=any-long-random   # the secret you type when creating the webhook
+# RAZORPAY_HOLD_MINUTES=30                # how long an unpaid online order holds its stock (10 minimum)
+```
+
+With the keys missing, the site keeps working with cash on delivery only.
+
+**How it works.** The customer places the order with "Pay online". The server prices the cart, takes the stock and creates
+the order with status `awaiting` (shown as "Awaiting payment" in the admin panel), then creates a Razorpay order for the exact total.
+Razorpay Checkout opens in the browser. When it reports success, the server checks Razorpay's signature (HMAC with the key secret)
+before marking the order `paid`, and the order moves to `pending` ("New") like any other. The browser's word is never trusted on its own.
+
+- **Webhook (recommended).** In Dashboard > Webhooks, add `https://<your API>/api/payments/razorpay/webhook` with the
+  `payment.captured` and `order.paid` events and your `RAZORPAY_WEBHOOK_SECRET`. This confirms payments even if the customer closes the tab first.
+- **Capture.** Keep automatic capture on (Dashboard > Account & Settings > Payment capture), so authorised payments are captured.
+- **Unpaid orders.** Every 5 minutes the server checks orders still awaiting payment after `RAZORPAY_HOLD_MINUTES`. It asks Razorpay
+  first: paid ones are confirmed, and the rest are cancelled with their stock and coupon use given back.
+- **Late payments.** If money arrives for an order that was already cancelled, the order is marked paid and its history says to refund it.
+  Refund from the Razorpay dashboard, then press "Record refund" in the admin panel. Refunds are not issued automatically.
+- **Single-deployment mode** (`SERVE_CLIENT=true`): the server's Content-Security-Policy already allows `checkout.razorpay.com`. If another
+  host or CDN serves the site, allow `https://checkout.razorpay.com` (scripts) and `https://api.razorpay.com` (frames) there too.
+- **Testing.** With test keys, use Razorpay's test cards or UPI ID `success@razorpay`. No real money moves.
+
 ## Security notes
 - This app reads and writes the database only through the Express server. Use a dedicated MySQL user with
   rights on this one database only (not root), and never expose port 3306 to the whole internet.
@@ -186,5 +223,4 @@ Existing accounts (such as the seeded admin) are treated as verified by migratio
 - Existing data: export from Postgres and import through the seed/admin API, or write a one-off script. Nothing is migrated automatically.
 
 ## Next steps
-Forgot-password (reuses the same code system), cart and orders (copy the price onto each order line at purchase time; when orders exist, change account deletion to anonymise the user instead of removing the row), Razorpay payments with
-server-side verification, an admin screen for products, and image uploads (Cloudinary or S3).
+Forgot-password (reuses the same code system), cart and orders (copy the price onto each order line at purchase time; when orders exist, change account deletion to anonymise the user instead of removing the row), automatic refunds from the admin panel through the Razorpay API, an admin screen for products, and image uploads (Cloudinary or S3).

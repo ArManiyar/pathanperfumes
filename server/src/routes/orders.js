@@ -4,6 +4,8 @@ import { orderLimiter } from "../middleware/rateLimit.js";
 import { HttpError } from "../utils/errors.js";
 import { normalizePhone } from "../utils/contact.js";
 import * as orders from "../repositories/orderRepo.js";
+import * as payments from "../services/paymentService.js";
+import { isEnabled as onlineEnabled } from "../services/razorpay.js";
 
 const router = Router();
 router.use(orderLimiter);
@@ -40,17 +42,44 @@ function parseAddress(a = {}) {
 
 const couponOf = (v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 20) : undefined);
 
+const paymentMethods = () => (onlineEnabled() ? ["cod", "online"] : ["cod"]);
+const orderNoOf = (v) => {
+  if (typeof v !== "string" || !/^PP-[A-Z0-9]{4,12}$/.test(v)) throw new HttpError(404, "Order not found");
+  return v;
+};
+
 // Price a cart (and an optional coupon) without saving anything. Works signed out.
 router.post("/quote", asyncHandler(async (req, res) => {
-  res.json(await orders.quote(parseItems(req.body?.items), couponOf(req.body?.couponCode)));
+  res.json({ ...(await orders.quote(parseItems(req.body?.items), couponOf(req.body?.couponCode))), paymentMethods: paymentMethods() });
 }));
 
-// Place a cash-on-delivery order. Customers must be signed in.
+// Place an order: cash on delivery, or online through Razorpay. Customers must be signed in.
 router.post("/", protect, asyncHandler(async (req, res) => {
-  const order = await orders.placeOrder({
-    user: req.user, items: parseItems(req.body?.items), address: parseAddress(req.body?.address), couponCode: couponOf(req.body?.couponCode),
+  const paymentMethod = req.body?.paymentMethod ?? "cod";
+  if (!paymentMethods().includes(paymentMethod)) {
+    throw new HttpError(400, paymentMethod === "online" ? "Online payment is not available right now. Please choose cash on delivery" : "Choose a payment method");
+  }
+  const { id, ...order } = await orders.placeOrder({
+    user: req.user, items: parseItems(req.body?.items), address: parseAddress(req.body?.address), couponCode: couponOf(req.body?.couponCode), paymentMethod,
   });
+  if (paymentMethod === "online") order.razorpay = await payments.startPayment({ id, ...order });
   res.status(201).json(order);
+}));
+
+// Razorpay Checkout finished: check the signature and mark the order paid.
+router.post("/:orderNo/verify", protect, asyncHandler(async (req, res) => {
+  const result = await payments.verifyFromCheckout(req.user.id, orderNoOf(req.params.orderNo), req.body || {});
+  res.json(result);
+}));
+
+// Open Razorpay Checkout again for an order still waiting for payment.
+router.post("/:orderNo/pay", protect, asyncHandler(async (req, res) => {
+  res.json(await payments.resumePayment(req.user.id, orderNoOf(req.params.orderNo)));
+}));
+
+// Customer gave up on paying: release the stock now instead of waiting for the timeout.
+router.post("/:orderNo/abandon", protect, asyncHandler(async (req, res) => {
+  res.json(await payments.abandon(req.user.id, orderNoOf(req.params.orderNo)));
 }));
 
 export default router;

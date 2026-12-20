@@ -2,9 +2,10 @@ import { randomUUID } from "crypto";
 import { query, withTransaction } from "../config/db.js";
 import { HttpError } from "../utils/errors.js";
 
-export const STATUSES = ["pending", "confirmed", "packed", "shipped", "delivered", "cancelled", "returned"];
+export const STATUSES = ["awaiting", "pending", "confirmed", "packed", "shipped", "delivered", "cancelled", "returned"];
 // The only moves an admin may make. Cancelled and returned are final.
 export const NEXT = {
+  awaiting: ["cancelled"], // online order not paid yet; it moves to pending by itself once paid
   pending: ["confirmed", "cancelled"],
   confirmed: ["packed", "cancelled"],
   packed: ["shipped", "cancelled"],
@@ -20,7 +21,7 @@ const toOrder = (o) => ({
   id: o.id, orderNo: o.order_no, status: o.status, nextStatuses: NEXT[o.status] || [],
   customer: { name: o.customer_name, phone: o.customer_phone, email: o.customer_email },
   address: { line1: o.ship_line1, city: o.ship_city, state: o.ship_state, pincode: o.ship_pincode },
-  payment: { method: o.payment_method, status: o.payment_status },
+  payment: { method: o.payment_method, status: o.payment_status, razorpayOrderId: o.razorpay_order_id ?? null, razorpayPaymentId: o.razorpay_payment_id ?? null, paidAt: o.paid_at ?? null },
   subtotal: o.subtotal, shippingFee: o.shipping_fee, couponCode: o.coupon_code ?? null, discount: o.discount ?? 0, total: o.total,
   courier: o.courier, trackingNo: o.tracking_no, createdAt: o.created_at, updatedAt: o.updated_at,
   ...(o.summary !== undefined && { summary: o.summary }),
@@ -99,7 +100,7 @@ export const setPayment = (id, adminId, to) =>
     const [o] = await query("SELECT id, status, payment_status FROM orders WHERE id = ? FOR UPDATE", [id], db);
     if (!o) throw new HttpError(404, "Order not found");
     const closed = ["cancelled", "returned"].includes(o.status);
-    const ok = (to === "paid" && o.payment_status === "unpaid" && !closed) || (to === "refunded" && o.payment_status === "paid" && closed);
+    const ok = (to === "paid" && o.payment_status === "unpaid" && !closed && o.status !== "awaiting") || (to === "refunded" && o.payment_status === "paid" && closed);
     if (!ok) throw new HttpError(409, "That payment change is not allowed for this order");
     await query("UPDATE orders SET payment_status = ? WHERE id = ?", [to, id], db);
     await logEvent(db, id, o.status, o.status, `Payment marked ${to}`, adminId);
@@ -110,7 +111,7 @@ export async function stats() {
   const [byStatus, [rev], low] = await Promise.all([
     query("SELECT status, COUNT(*) AS n FROM orders GROUP BY status"),
     query(`SELECT COALESCE(SUM(total), 0) AS revenue, COUNT(*) AS orders FROM orders
-            WHERE created_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY AND status NOT IN ('cancelled', 'returned')`),
+            WHERE created_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY AND status NOT IN ('awaiting', 'cancelled', 'returned')`),
     query("SELECT COUNT(*) AS n FROM product_variants WHERE stock <= ?", [LOW_STOCK]),
   ]);
   return {
@@ -205,7 +206,7 @@ export async function applyCoupon(db, code, subtotal) {
 }
 
 // ---------- products and stock ----------
-const OPEN = "('pending','confirmed','packed','shipped')";
+const OPEN = "('awaiting','pending','confirmed','packed','shipped')";
 
 async function loadProducts(where, params, db) {
   const rows = await query(

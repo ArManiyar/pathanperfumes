@@ -44,6 +44,7 @@
 .pill-pending { background: #f3e3bf; color: #6d4a0e; } .pill-confirmed { background: #dbe6ee; color: #264760; }
 .pill-packed { background: #e6dcee; color: #4d355f; } .pill-shipped { background: #d5e8e4; color: #1a4f4a; }
 .pill-delivered, .pill-paid { background: #dcebd9; color: #2a5430; } .pill-cancelled, .pill-unpaid { background: #e8dfd6; color: #5d4d46; }
+.pill-awaiting { background: #efe7dc; color: #7c4b35; }
 .pill-returned, .pill-refunded { background: #f0d9d9; color: #6e1f2a; }
 
 /* order detail slides in from the right */

@@ -18,7 +18,7 @@ The **store owner** is the secondary user. They run the catalog, homepage, photo
 
 ## Product Purpose
 
-Pathan Perfumes is an online store in India (pathanperfumes.com) selling perfumes, attars and oud: its own line alongside other brands. The site lets a customer browse, choose a size, and order for cash on delivery.
+Pathan Perfumes is an online store in India (pathanperfumes.com) selling perfumes, attars and oud: its own line alongside other brands. The site lets a customer browse, choose a size, and order with cash on delivery or pay online (Razorpay).
 
 ## Positioning
 
@@ -33,7 +33,7 @@ The combination matters: knowledgeable, personal help across both modern perfume
 ## Operating Context
 
 - Prices are in Indian rupees, formatted `en-IN`. Delivery addresses use a state and 6-digit pincode.
-- Orders are cash on delivery, then confirmed by phone or WhatsApp.
+- Orders are cash on delivery or paid online through Razorpay, then confirmed by phone or WhatsApp.
 - Placing an order requires an account, verified by a code sent to email or mobile.
 - Homepage sections and hero banners are edited by the owner, so layouts must cope with any number of sections, perfumes and slides, names of any length, and missing photos.
 - Social channels linked from the site: WhatsApp, Instagram (`pathan_perfumes`) and Facebook.
@@ -49,7 +49,6 @@ The combination matters: knowledgeable, personal help across both modern perfume
 - Admin panel for products, sections, hero slides, photos, orders, coupons and newsletter subscribers.
 
 **Not built yet (do not imply otherwise)**
-- Online payment. Checkout says it is "coming soon".
 - Product detail pages. Product images are not links.
 - Privacy policy and terms pages. Drafts are in `docs/legal/` and need the owner's details and approval; link them from the footer once they exist.
 - Product reviews and forgot-password.

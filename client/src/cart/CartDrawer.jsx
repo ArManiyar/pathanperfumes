@@ -4,6 +4,7 @@ import { artUrl } from "../components/ProductArt.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { authFetch } from "../auth/session.js";
 import { inr, FREE_SHIPPING_MIN } from "../data/dummy.js";
+import { openCheckout } from "./razorpay.js";
 import "./cart.css";
 
 const API = import.meta.env.VITE_API_URL || "";
@@ -33,6 +34,8 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [placed, setPlaced] = useState(null);
+  const [payMethod, setPayMethod] = useState("cod");
+  const [pending, setPending] = useState(null); // online order created but not paid yet
 
   const orderable = cart.length > 0 && cart.every((i) => i.variantId);
   const lines = cart.map((i) => ({ variantId: i.variantId, qty: i.qty }));
@@ -51,6 +54,11 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
       });
     return () => { live = false; };
   }, [open, orderable, sig, applied]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The bag changed (e.g. something added from the shop) after an online order was created: that order no longer matches.
+  useEffect(() => {
+    setPending((p) => { if (p) call(`/${p.orderNo}/abandon`, {}, true).catch(() => {}); return null; });
+  }, [sig, applied]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (!open) { setView((v) => (v === "done" ? "cart" : v)); setErr(""); } }, [open]);
   useEffect(() => { if (user) setForm((f) => ({ ...f, name: f.name || user.name || "", phone: f.phone || user.phone || "" })); }, [user]);
@@ -76,12 +84,48 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
     catch (e2) { setCouponErr(e2.message); }
   };
 
+  const online = payMethod === "online";
+  const finish = (order) => { setPlaced(order); setPending(null); setCart([]); setApplied(""); setView("done"); };
+
+  // Give back the stock an unpaid online order is holding (the server also does this after a timeout).
+  const dropPending = () => {
+    if (pending) call(`/${pending.orderNo}/abandon`, {}, true).catch(() => {});
+    setPending(null);
+  };
+
+  // Open Razorpay for an online order, then have the server check the payment's signature.
+  const pay = async (order, rz) => {
+    setBusy("paying");
+    const result = await openCheckout({
+      ...rz, orderNo: order.orderNo, prefill: { name: form.name, contact: form.phone, ...(user?.email && { email: user.email }) },
+    });
+    if (!result.paid) {
+      setErr(`${result.error ? result.error + " " : ""}Payment not completed. Your order ${order.orderNo} is held for ${rz.expiresInMinutes} minutes, so you can try again.`);
+      return;
+    }
+    setBusy("verifying");
+    const r = result.response;
+    await call(`/${order.orderNo}/verify`, { razorpayOrderId: r.razorpay_order_id, razorpayPaymentId: r.razorpay_payment_id, razorpaySignature: r.razorpay_signature }, true);
+    finish({ ...order, paid: true });
+  };
+
   const place = async (e) => {
     e.preventDefault();
     setBusy(true); setErr("");
     try {
-      const order = await call("", { items: lines, couponCode: applied || undefined, address: form }, true);
-      setPlaced(order); setCart([]); setApplied(""); setView("done");
+      if (pending) { // try paying again for the order already created
+        let rz;
+        try { rz = await call(`/${pending.orderNo}/pay`, {}, true); } catch (e2) {
+          if (e2.code === "ALREADY_PAID") return finish({ ...pending, paid: true });
+          if (e2.code === "NOT_AWAITING") { setPending(null); throw new Error("That payment window has closed. Please place your order again."); }
+          throw e2;
+        }
+        return await pay(pending, rz);
+      }
+      const order = await call("", { items: lines, couponCode: applied || undefined, address: form, paymentMethod: payMethod }, true);
+      if (order.paymentMethod !== "online") return finish(order);
+      setPending(order);
+      await pay(order, order.razorpay);
     } catch (e2) {
       setErr(e2.status === 401 ? "Your session has ended. Please sign in again to place your order." : e2.message);
       if (e2.code === "OUT_OF_STOCK" || e2.code === "ITEM_UNAVAILABLE") setView("cart");
@@ -114,7 +158,9 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
           <div className="cart-body cart-done">
             <h3>Thank you</h3>
             <p>Order number <b>{placed.orderNo}</b></p>
-            <p>Please keep <b>{inr(placed.total)}</b> ready in cash. You pay when the parcel reaches you. We will confirm your order by phone or WhatsApp shortly.</p>
+            {placed.paid
+              ? <p>We have received your payment of <b>{inr(placed.total)}</b>. We will confirm your order by phone or WhatsApp shortly.</p>
+              : <p>Please keep <b>{inr(placed.total)}</b> ready in cash. You pay when the parcel reaches you. We will confirm your order by phone or WhatsApp shortly.</p>}
             <button type="button" className="btn btn-dark" onClick={onClose}>Continue shopping</button>
           </div>
         )}
@@ -175,7 +221,7 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
         {view === "checkout" && cart.length > 0 && (
           <form className="cart-checkout" onSubmit={place}>
             <div className="cart-body">
-              <button type="button" className="cart-back" onClick={() => setView("cart")}>Back to bag</button>
+              <button type="button" className="cart-back" onClick={() => { dropPending(); setErr(""); setView("cart"); }}>Back to bag</button>
               {!user ? (
                 <div className="cart-signin">
                   <p>Sign in to place your order. Your bag will be waiting.</p>
@@ -193,7 +239,19 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
                   </div>
                   <label>Pincode<input required inputMode="numeric" maxLength={6} autoComplete="postal-code" {...field("pincode")} /></label>
                   <h3>Payment</h3>
-                  <div className="cart-pay"><b>Cash on delivery</b><small>Pay in cash when your order arrives. Online payment is coming soon.</small></div>
+                  {quote?.paymentMethods?.includes("online") ? (
+                    <div className="cart-pay-opts" role="radiogroup" aria-label="Payment method">
+                      {[["cod", "Cash on delivery", "Pay in cash when your order arrives."], ["online", "Pay online", "UPI, cards, netbanking or wallets, through Razorpay."]].map(([m, t, d]) => (
+                        <label key={m} className={`cart-pay${payMethod === m ? " on" : ""}`}>
+                          <input type="radio" name="pay" value={m} checked={payMethod === m} disabled={Boolean(busy)}
+                            onChange={() => { if (pending && m !== "online") dropPending(); setErr(""); setPayMethod(m); }} />
+                          <span><b>{t}</b><small>{d}</small></span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="cart-pay"><b>Cash on delivery</b><small>Pay in cash when your order arrives.</small></div>
+                  )}
                   {err && <p className="cart-error" role="alert">{err}</p>}
                 </>
               )}
@@ -201,7 +259,10 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
             {user && (
               <footer className="cart-foot">
                 <Totals />
-                <button className="btn btn-dark" disabled={busy || !quote}>{busy ? "Placing order…" : `Place order for ${inr(total)}`}</button>
+                <button className="btn btn-dark" disabled={Boolean(busy) || !quote}>
+                  {busy === "paying" ? "Waiting for payment…" : busy === "verifying" ? "Confirming payment…" : busy ? (online ? "Starting payment…" : "Placing order…")
+                    : pending ? `Try paying ${inr(pending.total)} again` : online ? `Pay ${inr(total)}` : `Place order for ${inr(total)}`}
+                </button>
               </footer>
             )}
           </form>

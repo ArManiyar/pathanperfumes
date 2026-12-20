@@ -53,12 +53,12 @@ async function uploadPhoto(file) {
   return data;
 }
 
-const LABEL = { pending: "New", confirmed: "Confirmed", packed: "Packed", shipped: "Shipped", delivered: "Delivered",
+const LABEL = { awaiting: "Awaiting payment", pending: "New", confirmed: "Confirmed", packed: "Packed", shipped: "Shipped", delivered: "Delivered",
   cancelled: "Cancelled", returned: "Returned", active: "Active", off: "Off", expired: "Expired", scheduled: "Scheduled", exhausted: "Fully used", unpaid: "Unpaid", paid: "Paid", refunded: "Refunded" };
 const VERB = { confirmed: "Confirm order", packed: "Mark as packed", shipped: "Ship order", delivered: "Mark delivered",
   cancelled: "Cancel order", returned: "Record return" };
 const STEPS = ["pending", "confirmed", "packed", "shipped", "delivered"];
-const TABS = ["", ...STEPS.slice(0, 5), "cancelled", "returned"];
+const TABS = ["", ...STEPS.slice(0, 5), "cancelled", "returned", "awaiting"];
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const when = (d) => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const Pill = ({ s }) => <span className={`pill pill-${s}`}>{LABEL[s] || s}</span>;
@@ -143,12 +143,15 @@ function Detail({ id, onClose, onChanged }) {
 
           <h3>Payment</h3>
           <div className="adm-row">
-            <span>{o.payment.method === "cod" ? "Cash on delivery" : "Paid online"}</span><Pill s={o.payment.status} />
-            {o.payment.status === "unpaid" && !["cancelled", "returned"].includes(o.status) &&
+            <span>{o.payment.method === "cod" ? "Cash on delivery" : "Online (Razorpay)"}</span><Pill s={o.payment.status} />
+            {o.payment.status === "unpaid" && !["awaiting", "cancelled", "returned"].includes(o.status) &&
               <button className="btn btn-outline" disabled={busy} onClick={() => run(`/orders/${id}/payment`, { to: "paid" })}>Mark as paid</button>}
             {o.payment.status === "paid" && ["cancelled", "returned"].includes(o.status) &&
               <button className="btn btn-outline" disabled={busy} onClick={() => run(`/orders/${id}/payment`, { to: "refunded" })}>Record refund</button>}
           </div>
+
+          {o.payment.razorpayPaymentId && <p className="muted">Razorpay payment {o.payment.razorpayPaymentId}{o.payment.paidAt ? `, ${when(o.payment.paidAt)}` : ""}</p>}
+          {o.status === "awaiting" && <p className="muted">The customer has not paid yet. The order is cancelled and its stock released if no payment arrives in time.</p>}
 
           {o.courier && <><h3>Shipment</h3><p>{o.courier}, tracking {o.trackingNo}</p></>}
 
