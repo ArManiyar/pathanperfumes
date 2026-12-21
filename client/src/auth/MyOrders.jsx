@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { authFetch } from "./session.js";
 import { inr } from "../data/dummy.js";
+import { Icon } from "../components/Icons.jsx";
 
 /** What each status is called for the customer. */
 const LABEL = {
@@ -47,46 +48,49 @@ function Track({ o }) {
 function Order({ o }) {
   const closed = o.status === "cancelled" || o.status === "returned";
   const reason = closed && lastEvent(o, o.status)?.note;
+  const refunded = o.payment.status === "refunded";
   const [first] = o.items;
   const more = o.items.length - 1;
   const paid = o.payment.status;
   const payment = o.payment.method === "online"
-    ? (paid === "paid" ? "Paid online" : paid === "refunded" ? "Paid online, refunded" : "Online payment, not completed")
+    ? (paid === "paid" ? "Paid online" : refunded ? "Paid online, refunded" : "Online payment, not completed")
     : (paid === "paid" ? "Cash on delivery, paid" : "Cash on delivery");
+  const tone = closed ? "stop" : o.status === "delivered" ? "done" : o.status === "awaiting" ? "wait" : "live";
   return (
     <li className="myo">
+      <p className="myo-meta">
+        <span>Order {o.orderNo} · {dayTime(o.createdAt)}</span>
+        <span className={`myo-status myo-status--${tone}`}>{LABEL[o.status] || o.status}</span>
+      </p>
       <div className="myo-head">
-        <div>
-          <h3>{first.name}{more > 0 && <span> + {more} more</span>}</h3>
-          <p className="myo-sub">{more > 0 ? o.items.map((i) => `${i.name} ${i.sizeMl} ml × ${i.qty}`).join(", ") : [first.brand, `${first.sizeMl} ml × ${first.qty}`].filter(Boolean).join(", ")}</p>
-          <small>Placed {dayTime(o.createdAt)}</small>
-        </div>
-        <span className={`myo-badge myo-badge--${o.status}`}>{LABEL[o.status] || o.status}</span>
+        <h3>{first.name}{more > 0 && <span> and {more} more</span>}</h3>
+        <b className="myo-price">{inr(o.total)}</b>
       </div>
+      <p className="myo-sub">{more > 0 ? o.items.map((i) => `${i.name} ${i.sizeMl} ml × ${i.qty}`).join(", ") : [first.brand, `${first.sizeMl} ml × ${first.qty}`].filter(Boolean).join(", ")}</p>
 
       {o.status === "awaiting"
-        ? <p className="myo-note">We are waiting for your online payment. Unpaid orders are released after a short while.</p>
+        ? <p className="myo-line">We are waiting for your online payment. Unpaid orders are released after a short while.</p>
         : <Track o={o} />}
-      {closed && (reason || o.payment.status === "refunded") && (
-        <p className="myo-stop">{reason && <>Reason: {reason}</>}{reason && o.payment.status === "refunded" && " "}{o.payment.status === "refunded" && "Your refund has been issued."}</p>
+      {closed && (reason || refunded) && (
+        <p className="myo-line myo-line--stop">{reason && <>Reason: {reason}{/[.!?]$/.test(reason) ? "" : "."}</>}{reason && refunded && " "}{refunded && "Your refund has been issued."}</p>
       )}
       {o.trackingNo && (
-        <p className="myo-ship">Courier <b>{o.courier}</b>, tracking number <b>{o.trackingNo}</b></p>
+        <p className="myo-line">Courier <b>{o.courier}</b>, tracking number <b className="myo-num">{o.trackingNo}</b></p>
       )}
 
       <details className="myo-more">
-        <summary>Details</summary>
+        <summary>Details <Icon name="chevron" size={16} /></summary>
         <ul>
           {o.items.map((i, n) => <li key={n}><span>{i.name}, {i.sizeMl} ml × {i.qty}</span><span>{inr(i.unitPrice * i.qty)}</span></li>)}
           {o.discount > 0 && <li><span>Coupon {o.couponCode}</span><span>−{inr(o.discount)}</span></li>}
           <li><span>Shipping</span><span>{o.shippingFee ? inr(o.shippingFee) : "Free"}</span></li>
+          <li className="myo-sum"><span>Total</span><span>{inr(o.total)}</span></li>
         </ul>
-        <p>Delivering to {o.address.line1}, {o.address.city}, {o.address.state} {o.address.pincode}</p>
-        <p>{payment}</p>
-        <p>Order number {o.orderNo}</p>
+        <dl>
+          <div><dt>Delivering to</dt><dd>{o.address.line1}, {o.address.city}, {o.address.state} {o.address.pincode}</dd></div>
+          <div><dt>Payment</dt><dd>{payment}</dd></div>
+        </dl>
       </details>
-
-      <p className="myo-total"><span>Total</span><b>{inr(o.total)}</b></p>
     </li>
   );
 }

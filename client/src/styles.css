@@ -396,40 +396,114 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 .auth-switch { margin-top: 18px; font-size: 15px; color: var(--muted); text-align: center; }
 .auth-link { min-height: 32px; color: var(--copper); text-decoration: underline; text-underline-offset: 4px; } .auth-link:disabled { color: var(--muted); text-decoration: none; cursor: default; } .auth-danger { color: var(--error); }
 @media (prefers-reduced-motion: reduce) { .auth-card { animation: none; } }
-/* My orders: one card per order, a five-step track, details folded away. */
+/* "Welcome back" after a sign-in: a white card (like "Just ask us", it reads on the copper room and on white pages alike)
+   unfolds from its centre under the header while the drop falls into the copper mark. */
+.greet-toast { position: fixed; z-index: 140; top: calc(76px + 12px + env(safe-area-inset-top)); /* just under the header, clear of the logo and bag */
+  left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px);
+  display: flex; align-items: center; gap: 16px; padding: 10px 8px 10px 18px; border-radius: 99px; background: #fff; color: var(--ink);
+  box-shadow: 0 2px 6px rgba(31, 19, 13, .12), 0 28px 60px -18px rgba(31, 19, 13, .55); animation: greet-open .6s var(--ease) both; }
+.greet-toast.is-leaving { animation: greet-close .26s ease-in forwards; pointer-events: none; }
+.greet-toast p { font: 400 23px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; animation: greet-rise .7s var(--ease) .18s both; }
+.greet-toast small { font-size: inherit; color: var(--muted); } /* one line: "Welcome back," quiet, the name in ink */
+.greet-toast .greet-x { width: 40px; height: 40px; border-radius: 50%; color: var(--muted); transition: background-color .2s, color .2s; }
+.greet-toast .greet-x:hover { background: var(--cream); color: var(--ink); }
+.greet-mark { flex: none; width: 24px; height: auto; overflow: visible; color: var(--copper); }
+.greet-p { fill: currentColor; }
+.greet-drop { fill: #fff; transform-box: fill-box; transform-origin: 50% 0; animation: greet-fall .9s cubic-bezier(.5, 0, .2, 1) .2s both; }
+@keyframes greet-open { from { opacity: 0; clip-path: inset(0 40% round 99px); transform: translateY(-10px); } to { clip-path: inset(0 0 round 99px); } }
+@keyframes greet-close { to { opacity: 0; transform: translateY(-8px) scale(.98); } }
+@keyframes greet-rise { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } }
+@keyframes greet-fall { 0% { opacity: 0; transform: translateY(-140%) scale(.7, 1.15); } 60% { opacity: 1; transform: translateY(6%) scale(1.05, .92); } 100% { transform: none; } }
+@keyframes greet-fade { to { opacity: 0; } }
+
+/* Sign-up welcome: a drop of attar falls on the white card and copper silk spreads out from where it lands,
+   until the whole dialog is a copper card with the mark, the greeting and two ways in. */
+.auth-card--welcome { --land: 50% 96px; padding: 0; overflow: hidden; isolation: isolate; }
+.auth-card--welcome .auth-close { z-index: 3; color: #fff; animation: welcome-x .4s ease-out .7s both; }
+.auth-card--welcome .auth-close:focus-visible { outline-color: #fff; }
+.welcome { position: relative; display: grid; justify-items: center; padding: 64px clamp(24px, 6vw, 48px) 44px; text-align: center; color: #fff; }
+.welcome-silk { position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(rgba(74, 41, 27, .38), rgba(66, 36, 24, .62)), #6e412d url("/art/silk-copper.webp") 50% 40% / cover;
+  clip-path: circle(150% at var(--land)); animation: welcome-spread 1s var(--slide) .62s both; }
+.welcome-fall { position: absolute; top: 74px; left: calc(50% - 9px); width: 18px; fill: var(--copper); transform-origin: 50% 100%; animation: welcome-fall .62s cubic-bezier(.55, 0, .9, .4) both; }
+.welcome-mark { width: 46px; height: auto; fill: #fff; margin-bottom: 30px; animation: welcome-in .8s var(--ease) 1.05s both; }
+.welcome h2 { font-size: clamp(40px, 7vw, 52px); margin-bottom: 18px; text-shadow: 0 2px 18px rgba(31, 19, 13, .35); }
+.welcome h2:focus { outline: none; }
+.welcome h2 small { color: var(--glow); animation: welcome-rise .8s var(--ease) 1.2s both; }
+.welcome h2 span { display: block; animation: welcome-rise .9s var(--ease) 1.32s both; }
+.welcome-text { max-width: 32ch; font-size: 17px; color: rgba(255, 255, 255, .88); animation: welcome-rise .8s var(--ease) 1.5s both; }
+.welcome-actions { display: grid; gap: 10px; width: 100%; margin-top: 32px; animation: welcome-rise .8s var(--ease) 1.64s both; }
+.welcome-actions .btn { width: 100%; }
+@keyframes welcome-fall { 0% { opacity: 0; transform: translateY(-80px) scale(.8, 1.2); } 30% { opacity: 1; } 85% { transform: translateY(0) scale(.92, 1.1); } 100% { opacity: 1; transform: translateY(0) scale(1.25, .7); } }
+@keyframes welcome-spread { from { clip-path: circle(0 at var(--land)); } }
+@keyframes welcome-in { from { opacity: 0; transform: scale(.85); } }
+@keyframes welcome-rise { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } }
+@keyframes welcome-x { from { color: var(--ink); } }
+/* Reduced motion and the "gentle" setting: the silk and words fade in place; nothing falls or spreads. */
+@media (prefers-reduced-motion: reduce) {
+  .welcome-fall { display: none; }
+  .welcome-silk, .welcome-mark, .welcome h2 small, .welcome h2 span, .welcome-text, .welcome-actions { animation: fade-in .45s ease-out both; }
+}
+:root[data-motion="gentle"] .welcome-fall { display: none; }
+:root[data-motion="gentle"] :is(.welcome-silk, .welcome-mark, .welcome h2 small, .welcome h2 span, .welcome-text, .welcome-actions) { animation: fade-in .45s ease-out both; }
+:root[data-motion="off"] .welcome-fall { display: none; }
+:root[data-motion="off"] :is(.welcome-silk, .welcome-mark, .welcome h2 small, .welcome h2 span, .welcome-text, .welcome-actions, .auth-card--welcome .auth-close) { animation: none; }
+@media (max-width: 860px) { .greet-toast { top: calc(64px + 10px + env(safe-area-inset-top)); } }
+/* Reduced motion, and the store's "gentle" setting: the greetings fade in place; nothing falls, draws or travels. */
+@media (prefers-reduced-motion: reduce) {
+  .greet-toast { animation: fade-in .3s ease-out both; } .greet-toast.is-leaving { animation: greet-fade .2s ease-in forwards; }
+  .greet-toast p, .greet-drop { animation: fade-in .4s ease-out both; }
+}
+:root[data-motion="gentle"] .greet-toast { animation: fade-in .3s ease-out both; } :root[data-motion="gentle"] .greet-toast.is-leaving { animation: greet-fade .2s ease-in forwards; }
+:root[data-motion="gentle"] :is(.greet-toast p, .greet-drop) { animation: fade-in .4s ease-out both; }
+:root[data-motion="off"] :is(.greet-toast, .greet-toast p, .greet-drop) { animation: none; }
+:root[data-motion="off"] .greet-toast.is-leaving { animation: greet-fade .01s forwards; }
+/* My orders: each order is a quiet receipt, divided by hairlines rather than boxed (the dialog is already the card). */
 .auth-card--wide { width: min(640px, 100%); }
-.myorders h2 { margin-bottom: 22px; }
-.myo-list { list-style: none; display: grid; gap: 16px; } .myo-list[aria-busy="true"] { opacity: .7; transition: opacity .2s; }
-.myo { padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: var(--r-md); }
-.myo-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
-.myo-head h3 { font: 400 26px/1.15 var(--serif); } .myo-head h3 span { font: 400 15px/1 var(--sans); color: var(--muted); }
-.myo-sub { margin-top: 4px; font-size: 15px; }
-.myo-head small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; }
-.myo-badge { flex: none; padding: 5px 12px; border-radius: 99px; font-size: 13px; font-weight: 600; background: var(--cream); color: var(--wine-900); }
-.myo-badge--confirmed, .myo-badge--packed, .myo-badge--shipped { background: var(--glow); }
-.myo-badge--delivered { background: #dcebd9; color: #234a29; }
-.myo-badge--cancelled, .myo-badge--returned { background: #f6e0de; color: #6b1a1a; }
-.myo-note { margin-top: 12px; font-size: 15px; }
-.myo-ship { margin-top: 12px; font-size: 15px; padding: 10px 14px; border-radius: 14px; background: var(--cream); overflow-wrap: anywhere; }
-.track { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 18px; }
-.track li { position: relative; display: grid; justify-items: center; gap: 2px; text-align: center; font-size: 13px; color: var(--muted); }
-.track li::before { content: ""; position: absolute; top: 6px; right: 50%; width: 100%; height: 2px; background: var(--line); z-index: 0; }
+.myorders h2 { margin-bottom: 8px; }
+.myo-list { list-style: none; } .myo-list[aria-busy="true"] { opacity: .7; transition: opacity .2s; }
+.myo { padding: 28px 0 24px; } .myo + .myo { border-top: 1px solid var(--line); }
+.myo-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.myo-status { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 500; white-space: nowrap; }
+.myo-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--copper); }
+.myo-status--wait::before { background: none; box-shadow: inset 0 0 0 1.5px var(--copper); }
+.myo-status--done::before { background: var(--wine-900); }
+.myo-status--stop { color: var(--error); } .myo-status--stop::before { background: var(--error); }
+.myo-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-top: 10px; }
+.myo-head h3 { font: 400 28px/1.1 var(--serif); min-width: 0; } .myo-head h3 span { font: 400 15px/1 var(--sans); color: var(--muted); white-space: nowrap; }
+.myo-price { flex: none; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.myo-sub { margin-top: 6px; font-size: 15px; color: var(--muted); }
+.myo-line { margin-top: 18px; font-size: 15px; color: var(--muted); overflow-wrap: anywhere; } .myo-line b { font-weight: 500; color: var(--ink); }
+.myo-line--stop { color: var(--error); }
+.myo-num { font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; }
+.track { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 24px -4px 0; }
+.track li { position: relative; display: grid; justify-items: center; align-content: start; gap: 3px; padding-inline: 4px; text-align: center; font-size: 13px; color: var(--muted); }
+.track li::before { content: ""; position: absolute; top: 4px; right: 50%; width: 100%; height: 1px; background: var(--line); }
 .track li:first-child::before { display: none; }
 .track li.is-done::before { background: var(--copper); }
-.track-dot { position: relative; z-index: 1; width: 14px; height: 14px; margin-bottom: 6px; border-radius: 50%; border: 2px solid var(--sand); background: #fff; }
-.track li.is-done .track-dot { border-color: var(--copper); background: var(--copper); }
-.track li[aria-current="step"] .track-dot { box-shadow: 0 0 0 4px var(--glow); }
-.track li.is-done b { color: var(--ink); } .track b { font-weight: 500; line-height: 1.25; }
+.track-dot { position: relative; width: 9px; height: 9px; margin-bottom: 9px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 1px var(--sand); }
+.track li.is-done .track-dot { background: var(--copper); box-shadow: none; }
+.track li[aria-current="step"] .track-dot { box-shadow: 0 0 0 4px #fff, 0 0 0 5px var(--copper); }
+.track b { font-weight: 400; line-height: 1.25; } .track li.is-done b { color: var(--ink); } .track li[aria-current="step"] b { font-weight: 600; }
+.track small { font-size: 12px; font-variant-numeric: tabular-nums; }
 .track li.is-stop::before { background: var(--error); }
-.track li.is-stop .track-dot { border-color: var(--error); background: var(--error); }
-.track li.is-stop[aria-current="step"] .track-dot { box-shadow: 0 0 0 4px #f6e0de; }
+.track li.is-stop .track-dot { background: var(--error); }
+.track li.is-stop[aria-current="step"] .track-dot { box-shadow: 0 0 0 4px #fff, 0 0 0 5px var(--error); }
 .track li.is-stop b { color: var(--error); }
-.myo-stop { margin-top: 14px; font-size: 15px; padding: 10px 14px; border-radius: 14px; background: #f6e0de; color: #6b1a1a; overflow-wrap: anywhere; }
-.myo-more { margin-top: 14px; font-size: 15px; }
-.myo-more summary { cursor: pointer; color: var(--copper); width: max-content; min-height: 32px; }
-.myo-more ul { list-style: none; display: grid; gap: 4px; margin: 8px 0; }
-.myo-more li { display: flex; justify-content: space-between; gap: 12px; }
-.myo-more p { color: var(--muted); margin-top: 4px; }
-.myo-total { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-@media (max-width: 420px) { .track b { font-size: 12px; } .myo { padding: 16px 14px 14px; } }
+.myo-more { margin-top: 18px; font-size: 15px; }
+.myo-more summary { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; list-style: none; color: var(--copper); font-weight: 500; }
+.myo-more summary::-webkit-details-marker { display: none; }
+.myo-more summary svg { transition: transform .3s var(--ease); } .myo-more[open] summary svg { transform: rotate(180deg); }
+.myo-more summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.myo-more ul { list-style: none; display: grid; gap: 8px; margin-top: 10px; padding: 16px 0; border-block: 1px solid var(--line); }
+.myo-more li { display: flex; justify-content: space-between; gap: 16px; } .myo-more li span:last-child { flex: none; font-variant-numeric: tabular-nums; }
+.myo-sum { font-weight: 600; margin-top: 4px; }
+.myo-more dl { display: grid; gap: 10px; margin-top: 16px; }
+.myo-more dl div { display: grid; grid-template-columns: 120px 1fr; gap: 16px; }
+.myo-more dt { color: var(--muted); } .myo-more dd { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .myo-head h3 { font-size: 24px; } .myo-price { font-size: 18px; }
+  .track b { font-size: 11px; } .track small { font-size: 11px; }
+  .myo-more dl div { grid-template-columns: 1fr; gap: 2px; }
+}
 

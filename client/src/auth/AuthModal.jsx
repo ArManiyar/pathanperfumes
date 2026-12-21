@@ -1,7 +1,41 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icons.jsx";
 import { useAuth } from "./AuthContext.jsx";
 import MyOrders from "./MyOrders.jsx";
+import { MARK } from "../components/Logo.jsx";
+import { WHATSAPP_NUMBER } from "../data/dummy.js";
+
+const ASK_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Hello Pathan Perfumes, please help me choose a scent. I like ")}`;
+const firstName = (name) => (name || "").trim().split(/\s+/)[0];
+
+/** The drop of attar from the mark, falling into place: the shared gesture of both greetings. */
+const Drop = ({ className }) => (
+  <svg className={className} viewBox="12 6 42 54" aria-hidden="true" focusable="false">
+    <path className="greet-p" pathLength="1" d="M14 58V8h20a18 18 0 0 1 0 36H22v14Z" />
+    <path className="greet-drop" d="M34 14c4 6 8 9 8 14a8 8 0 0 1-16 0c0-5 4-8 8-14Z" />
+  </svg>
+);
+
+/** "Welcome back," after a sign-in: a copper card that unfolds under the header and leaves by itself (not while hovered or focused). */
+function WelcomeBack({ name, onDone }) {
+  const [leaving, setLeaving] = useState(false);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (held || leaving) return;
+    const t = setTimeout(() => setLeaving(true), 4200);
+    return () => clearTimeout(t);
+  }, [held, leaving]);
+  return (
+    <div className={`greet-toast${leaving ? " is-leaving" : ""}`} role="status"
+      onAnimationEnd={(e) => leaving && e.target === e.currentTarget && onDone()}
+      onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+      <Drop className="greet-mark" />
+      <p><small>Welcome back, </small>{name || "good to see you"}</p>
+      <button type="button" className="icon-btn greet-x" aria-label="Dismiss" onClick={() => setLeaving(true)}><Icon name="close" size={18} /></button>
+    </div>
+  );
+}
 
 const isEmail = (s) => s.includes("@");
 
@@ -37,6 +71,11 @@ export default function AuthModal() {
   const [busy, setBusy] = useState(false);
   const [channel, setChannel] = useState("email");
   const [wait, setWait] = useCountdown();
+  const [greet, setGreet] = useState(null); // the "Welcome back" card: { name } after a sign-in
+
+  // The welcome is announced by moving focus to its heading (not to the button, whose ring would crowd the moment).
+  const welcomeRef = useRef(null);
+  useEffect(() => { if (view === "welcome") welcomeRef.current?.focus({ preventScroll: true }); }, [view]);
 
   // Each time the dialog is opened, start on the right screen.
   useEffect(() => {
@@ -51,7 +90,8 @@ export default function AuthModal() {
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
   }, [panel, close]);
 
-  if (!panel) return null;
+  const toast = greet && <WelcomeBack key={greet.at} name={greet.name} onDone={() => setGreet(null)} />;
+  if (!panel) return toast || null;
 
   const go = (v) => { setView(v); setError(""); setNotice(""); };
   const form = (e) => Object.fromEntries(new FormData(e.currentTarget));
@@ -73,8 +113,9 @@ export default function AuthModal() {
 
   const onSignIn = run(async ({ identifier, password }) => {
     try {
-      await auth.signIn(identifier.trim(), password);
+      const who = await auth.signIn(identifier.trim(), password);
       close();
+      setGreet({ name: firstName(who?.name), at: Date.now() });
     } catch (err) {
       if (err.code !== "NOT_VERIFIED") throw err;
       // Right password, but the account was never verified: send a fresh code and continue there.
@@ -92,7 +133,7 @@ export default function AuthModal() {
 
   const onVerify = run(async ({ code }) => {
     await auth.verify(pending.identifier, code);
-    close();
+    setView("welcome"); // the account now exists: greet them before the dialog closes
   });
 
   const onResend = async () => {
@@ -137,9 +178,10 @@ export default function AuthModal() {
   );
 
   return (
+    <>{toast}
     <div className="auth" role="dialog" aria-modal="true" aria-label="Your account">
       <div className="auth-scrim" onClick={close} />
-      <div className={`auth-card${view === "orders" ? " auth-card--wide" : ""}`}>
+      <div className={`auth-card${view === "orders" ? " auth-card--wide" : ""}${view === "welcome" ? " auth-card--welcome" : ""}`}>
         <button className="icon-btn auth-close" type="button" aria-label="Close" onClick={close}><Icon name="close" size={22} /></button>
 
         {view === "signin" && (
@@ -218,6 +260,21 @@ export default function AuthModal() {
           </form>
         )}
 
+        {view === "welcome" && (
+          <div className="welcome">
+            {/* A drop of attar falls on the white card; copper silk spreads out from where it lands. */}
+            <span className="welcome-silk" aria-hidden="true" />
+            <svg className="welcome-fall" viewBox="24 12 20 26" aria-hidden="true" focusable="false"><path d="M34 14c4 6 8 9 8 14a8 8 0 0 1-16 0c0-5 4-8 8-14Z" /></svg>
+            <svg className="welcome-mark" viewBox="12 6 42 54" aria-hidden="true" focusable="false"><path d={MARK} fillRule="evenodd" /></svg>
+            <h2 tabIndex={-1} ref={welcomeRef}><small>Welcome to the house,</small><span>{firstName(user?.name) || "friend"}</span></h2>
+            <p className="welcome-text">Your account is ready. Whenever you want help choosing a scent, we are one message away.</p>
+            <div className="welcome-actions">
+              <button className="btn btn-light" type="button" onClick={close}>Start exploring</button>
+              <a className="btn btn-glass" href={ASK_URL} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={18} />Ask us on WhatsApp</a>
+            </div>
+          </div>
+        )}
+
         {view === "deleted" && (
           <div>
             <h2>Account deleted</h2>
@@ -227,5 +284,6 @@ export default function AuthModal() {
         )}
       </div>
     </div>
+    </>
   );
 }
