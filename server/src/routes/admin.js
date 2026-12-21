@@ -15,6 +15,19 @@ router.use(protect, adminOnly); // every route below is admin-only
 
 const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
+/** An expected delivery day: "YYYY-MM-DD", from today (India time) up to 60 days ahead. Empty when not given. */
+function deliveryDate(v) {
+  if (v === undefined || v === null || v === "") return "";
+  const m = typeof v === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  const day = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (!day || day.toISOString().slice(0, 10) !== v) throw new HttpError(400, "Enter the expected delivery date");
+  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10); // the shop's day, in India
+  const latest = new Date(Date.parse(today) + 60 * 86400_000).toISOString().slice(0, 10);
+  if (v < today) throw new HttpError(400, "The expected delivery date cannot be in the past");
+  if (v > latest) throw new HttpError(400, "The expected delivery date must be within 60 days");
+  return v;
+}
+
 router.get("/stats", asyncHandler(async (_req, res) => res.json(await repo.stats())));
 
 router.get("/orders", asyncHandler(async (req, res) => {
@@ -37,6 +50,7 @@ router.patch("/orders/:id/status", asyncHandler(async (req, res) => {
   const note = text(req.body.note, 500);
   const order = await repo.changeStatus(req.params.id, req.user.id, {
     to, note, courier: text(req.body.courier, 80), trackingNo: text(req.body.trackingNo, 80),
+    expectedDelivery: to === "shipped" ? deliveryDate(req.body.expectedDelivery) : "",
   });
   res.json(order);
   // Let the customer know by email; the change is already saved, so a mail problem is only logged.

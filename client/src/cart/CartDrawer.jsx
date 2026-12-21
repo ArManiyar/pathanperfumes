@@ -20,6 +20,10 @@ async function call(path, body, signedIn) {
   return data;
 }
 
+// What kind of fragrance a bag line is, from the product's category; older bags saved without one show the brand instead.
+const KIND = { attar: "Attar", men: "Perfume for men", women: "Perfume for women", unisex: "Unisex perfume", "gift-set": "Gift set" };
+const kindOf = (i) => KIND[i.category] || i.brand || "";
+
 const BLANK = { name: "", phone: "", line1: "", city: "", state: "", pincode: "" };
 
 export default function CartDrawer({ open, onClose, cart, setCart }) {
@@ -159,6 +163,7 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
   const total = quote ? quote.total : subtotal;
   const toFree = quote && quote.shipping > 0 ? FREE_SHIPPING_MIN - (quote.subtotal - quote.discount) : 0;
   const title = { cart: "Your bag", checkout: "Checkout", done: "Order placed" }[view];
+  const count = cart.reduce((n, i) => n + i.qty, 0);
 
   const Totals = () => (
     <dl className="cart-totals">
@@ -174,8 +179,8 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
       <div className="cart-scrim" onClick={onClose} />
       <aside className="cart-panel">
         <header className="cart-head">
-          <h2>{title}</h2>
-          <button className="icon-btn" type="button" aria-label="Close bag" onClick={onClose}><Icon name="close" size={22} /></button>
+          <h2>{title}{view === "cart" && count > 0 && <span className="cart-count">({count} {count === 1 ? "item" : "items"})</span>}</h2>
+          <button className="cart-close" type="button" aria-label="Close bag" onClick={onClose}><Icon name="close" size={22} /></button>
         </header>
 
         {view === "done" && placed && (
@@ -202,23 +207,28 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
           <>
             <div className="cart-body">
               <ul className="cart-items">
-                {cart.map((i) => (
-                  <li key={i.key}>
-                    <div className="cart-thumb"><img src={i.image || artUrl(i.art)} alt="" width="72" height="90" /></div>
-                    <div className="cart-info">
-                      <b>{i.name}</b>
-                      <small>{i.brand}{i.sizeMl ? `, ${i.sizeMl} ml` : ""}</small>
-                      <span>{inr(i.price)}</span>
-                      <div className="cart-qty">
-                        <button type="button" aria-label={`Fewer ${i.name}`} onClick={() => setQty(i.key, i.qty - 1)}><Icon name="minus" size={18} /></button>
-                        <output aria-live="polite">{i.qty}</output>
-                        <button type="button" aria-label={`More ${i.name}`} onClick={() => setQty(i.key, i.qty + 1)} disabled={i.qty >= Math.min(i.stock ?? 10, 10)}><Icon name="plus" size={18} /></button>
-                        <button type="button" className="cart-remove" onClick={() => setQty(i.key, 0)}>Remove</button>
+                {cart.map((i) => {
+                  const max = Math.min(i.stock ?? 10, 10);
+                  return (
+                    <li key={i.key}>
+                      <div className="cart-thumb"><img src={i.image || artUrl(i.art)} alt="" width="80" height="80" /></div>
+                      <div className="cart-info">
+                        <b className="cart-name">{i.name}</b>
+                        <b className="cart-line">{inr(i.price * i.qty)}</b>
+                        <small className="cart-kind">{[i.sizeMl && `${i.sizeMl} ml`, kindOf(i)].filter(Boolean).join(" · ")}</small>
+                        {i.qty > 1 && <small className="cart-each">{inr(i.price)} each</small>}
+                        <div className="cart-row cart-row--act">
+                          <div className="cart-qty" role="group" aria-label={`Quantity of ${i.name}`}>
+                            <button type="button" aria-label={i.qty === 1 ? `Remove ${i.name}` : `Fewer ${i.name}`} onClick={() => setQty(i.key, i.qty - 1)}><Icon name="minus" size={18} /></button>
+                            <output aria-live="polite">{i.qty}</output>
+                            <button type="button" aria-label={`More ${i.name}`} onClick={() => setQty(i.key, i.qty + 1)} disabled={i.qty >= max}><Icon name="plus" size={18} /></button>
+                          </div>
+                          <button type="button" className="cart-remove" onClick={() => setQty(i.key, 0)}>Remove</button>
+                        </div>
                       </div>
-                    </div>
-                    <b className="cart-line">{inr(i.price * i.qty)}</b>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
 
               {orderable ? (
@@ -226,9 +236,11 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
                   <p className="cart-coupon-on">Coupon <b>{applied}</b> applied <button type="button" onClick={() => setApplied("")}>Remove</button></p>
                 ) : (
                   <form className="cart-coupon" onSubmit={apply}>
-                    <label className="sr" htmlFor="cp-code">Coupon code</label>
-                    <input id="cp-code" placeholder="Coupon code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={20} />
-                    <button type="submit" className="btn btn-outline">Apply</button>
+                    <label htmlFor="cp-code"><b>Have a coupon?</b><small>Enter the code and it comes off the subtotal.</small></label>
+                    <div className="cart-coupon-row">
+                      <input id="cp-code" placeholder="Coupon code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={20} />
+                      <button type="submit" className="btn btn-outline">Apply</button>
+                    </div>
                   </form>
                 )
               ) : <p className="cart-error">The store is offline right now, so these items cannot be ordered yet. Please try again shortly.</p>}
@@ -237,9 +249,17 @@ export default function CartDrawer({ open, onClose, cart, setCart }) {
               {err && <p className="cart-error" role="alert">{err}</p>}
             </div>
             <footer className="cart-foot">
-              {toFree > 0 && <p className="cart-nudge">Add {inr(toFree)} more for free shipping</p>}
-              <Totals />
+              <dl className="cart-sum">
+                <div><dt>Subtotal</dt><dd>{inr(quote ? quote.subtotal : subtotal)}</dd></div>
+                {quote?.discount > 0 && <div className="cart-sum-off"><dt>Coupon {quote.couponCode}</dt><dd>−{inr(quote.discount)}</dd></div>}
+              </dl>
+              <p className="cart-note">
+                {toFree > 0 && <b>Add {inr(toFree)} more for free delivery. </b>}
+                {quote ? (quote.shipping ? `Delivery of ${inr(quote.shipping)} is added at checkout.` : "Delivery is free.") : "Delivery is worked out at checkout."}
+                {" "}We will call or WhatsApp you to confirm your order.
+              </p>
               <button type="button" className="btn btn-dark" disabled={!orderable || Boolean(quoteErr)} onClick={() => { setErr(""); setView("checkout"); }}>Checkout</button>
+              <button type="button" className="cart-more" onClick={onClose}>Continue shopping</button>
             </footer>
           </>
         )}

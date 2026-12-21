@@ -4,6 +4,11 @@ import { imgUrl } from "../lib/media.js";
 import { authFetch } from "../auth/session.js";
 import { OfferPopup } from "../components/OfferPopup.jsx";
 
+/** Today plus `plus` days, as "YYYY-MM-DD" in India (the shop's day), for the date picker's limits. */
+const indiaDay = (plus) => new Date(Date.now() + 5.5 * 3600_000 + plus * 86400_000).toISOString().slice(0, 10);
+/** "YYYY-MM-DD" as "Thu, 24 Dec": a calendar day, so no time zone moves it. */
+const shortDay = (ymd) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+
 
 async function api(path, { method = "GET", body } = {}) {
   let res;
@@ -90,7 +95,7 @@ function Detail({ id, onClose, onChanged }) {
     catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const send = (body) => run(`/orders/${id}/status`, body);
-  const choose = (to) => (["shipped", "cancelled", "returned"].includes(to) ? setForm({ to, courier: "", trackingNo: "", note: "" }) : send({ to }));
+  const choose = (to) => (["shipped", "cancelled", "returned"].includes(to) ? setForm({ to, courier: "", trackingNo: "", expectedDelivery: "", note: "" }) : send({ to }));
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   return (
@@ -109,6 +114,8 @@ function Detail({ id, onClose, onChanged }) {
               {form.to === "shipped" && (<>
                 <label>Courier<input required value={form.courier} onChange={set("courier")} placeholder="e.g. Delhivery" /></label>
                 <label>Tracking number<input required value={form.trackingNo} onChange={set("trackingNo")} /></label>
+                <label>Expected delivery<input required type="date" value={form.expectedDelivery} onChange={set("expectedDelivery")} min={indiaDay(0)} max={indiaDay(60)} />
+                  <small className="muted">The customer sees this on the site, in My orders and in the shipped email.</small></label>
               </>)}
               {form.to !== "shipped" && <label>Reason<input required value={form.note} onChange={set("note")} placeholder="Shown in the order history" /></label>}
               <div className="adm-row">
@@ -153,7 +160,7 @@ function Detail({ id, onClose, onChanged }) {
           {o.payment.razorpayPaymentId && <p className="muted">Razorpay payment {o.payment.razorpayPaymentId}{o.payment.paidAt ? `, ${when(o.payment.paidAt)}` : ""}</p>}
           {o.status === "awaiting" && <p className="muted">The customer has not paid yet. The order is cancelled and its stock released if no payment arrives in time.</p>}
 
-          {o.courier && <><h3>Shipment</h3><p>{o.courier}, tracking {o.trackingNo}</p></>}
+          {o.courier && <><h3>Shipment</h3><p>{o.courier}, tracking {o.trackingNo}{o.expectedDelivery && <><br />Expected delivery {shortDay(o.expectedDelivery)}</>}</p></>}
 
           <h3>History</h3>
           <ul className="log">

@@ -17,6 +17,8 @@ const MARK = { filename: "pathan-mark.png", path: asset("email-mark.png"), cid: 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const inr = (n) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const indiaDate = (d) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }).format(new Date(d));
+/** A "YYYY-MM-DD" day as "Wednesday, 24 December": a calendar day, so no time zone moves it. */
+const dayName = (ymd) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${ymd}T00:00:00Z`));
 const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "there";
 const phoneText = (digits) => (/^91\d{10}$/.test(digits) ? `+91 ${digits.slice(2, 7)} ${digits.slice(7)}` : `+${digits}`);
 const waUrl = (ctx, message) => `https://wa.me/${ctx.whatsapp}?text=${encodeURIComponent(message)}`;
@@ -187,7 +189,8 @@ export function orderEmail({ order, note, ctx }) {
     ]);
   } else {
     lead = hi + m.lead + (status === "returned" && reason ? ` Reason: ${reason}.` : "");
-    const parcel = [...(order.courier ? [["Courier", order.courier], ["Tracking number", order.trackingNo]] : []), ["Delivering to", a.city]];
+    const expected = status === "shipped" && order.expectedDelivery ? [["Expected delivery", dayName(order.expectedDelivery)]] : [];
+    const parcel = [...expected, ...(order.courier ? [["Courier", order.courier], ["Tracking number", order.trackingNo]] : []), ["Delivering to", a.city]];
     const showParcel = status === "shipped" || status === "packed";
     extraText = showParcel ? parcel.map(([k, v]) => `${k}: ${v}`) : [];
     body = stack([

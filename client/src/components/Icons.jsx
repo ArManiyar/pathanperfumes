@@ -20,6 +20,9 @@ export const Icon = ({ name, size, ...rest }) => {
     case "instagram": return <svg {...p}><rect x="4" y="4" width="16" height="16" rx="4.500"/><circle cx="12" cy="12" r="3.600"/><circle cx="16.800" cy="7.200" r=".6" fill="currentColor"/></svg>;
     case "facebook": return <svg {...p}><path d="M13.5 21v-8.2h2.8l.4-3.2h-3.2V7.5c0-.9.3-1.6 1.6-1.6h1.7V3.1c-.3 0-1.4-.1-2.6-.1-2.6 0-4.4 1.6-4.4 4.5v2.1H7v3.2h2.8V21h3.7Z" fill="currentColor"/></svg>;
     case "whatsapp": return <svg {...p}><path d="M4 20l1.200-4A8 8 0 1 1 8 18.800z"/><path d="M9 9c0 3 3 6 6 6l1-1.500-2-1-1 .8c-1-.4-2-1.400-2.400-2.400l.8-1-1-2z"/></svg>;
+    case "eye": return <svg {...p}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>;
+    case "eye-off": return <svg {...p}><path d="M4 4l16 16"/><path d="M9.9 5.8A9 9 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-2.600 3.400M6.400 7.400A17 17 0 0 0 2.500 12S6 18.500 12 18.500a9 9 0 0 0 4.200-1"/><path d="M9.900 9.900a3 3 0 0 0 4.200 4.200"/></svg>;
+    case "check": return <svg {...p}><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>;
     default: return null;
   }
 };

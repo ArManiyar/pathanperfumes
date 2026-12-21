@@ -11,6 +11,8 @@ const LABEL = {
 /** The road every order travels; cancelled and returned step off it. */
 const STEPS = ["pending", "confirmed", "packed", "shipped", "delivered"];
 
+/** "YYYY-MM-DD" as "Thursday, 24 December": a calendar day, so no time zone moves it. */
+export const longDay = (ymd) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 const day = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const dayTime = (d) => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -76,6 +78,9 @@ function Order({ o }) {
       )}
       {o.trackingNo && (
         <p className="myo-line">Courier <b>{o.courier}</b>, tracking number <b className="myo-num">{o.trackingNo}</b></p>
+      )}
+      {o.status === "shipped" && o.expectedDelivery && (
+        <p className="myo-line">Expected delivery <b>{longDay(o.expectedDelivery)}</b></p>
       )}
 
       <details className="myo-more">

@@ -15,6 +15,8 @@ export const NEXT = {
   returned: [],
 };
 const LOW_STOCK = 5;
+/** A DATE column as "YYYY-MM-DD" (the pool reads dates in UTC, so midnight UTC is the stored day). */
+export const ymd = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d || null);
 const likeEscape = (s) => s.replace(/[\\%_]/g, "\\$&");
 
 const toOrder = (o) => ({
@@ -23,7 +25,7 @@ const toOrder = (o) => ({
   address: { line1: o.ship_line1, city: o.ship_city, state: o.ship_state, pincode: o.ship_pincode },
   payment: { method: o.payment_method, status: o.payment_status, razorpayOrderId: o.razorpay_order_id ?? null, razorpayPaymentId: o.razorpay_payment_id ?? null, paidAt: o.paid_at ?? null },
   subtotal: o.subtotal, shippingFee: o.shipping_fee, couponCode: o.coupon_code ?? null, discount: o.discount ?? 0, total: o.total,
-  courier: o.courier, trackingNo: o.tracking_no, createdAt: o.created_at, updatedAt: o.updated_at,
+  courier: o.courier, trackingNo: o.tracking_no, expectedDelivery: ymd(o.expected_delivery), createdAt: o.created_at, updatedAt: o.updated_at,
   ...(o.summary !== undefined && { summary: o.summary }),
 });
 
@@ -71,16 +73,16 @@ export async function getOrder(id, db) {
 }
 
 /** Move an order one step along NEXT. Cancelling puts the stock back. Everything happens in one transaction. */
-export const changeStatus = (id, adminId, { to, note, courier, trackingNo }) =>
+export const changeStatus = (id, adminId, { to, note, courier, trackingNo, expectedDelivery }) =>
   withTransaction(async (db) => {
     const [o] = await query("SELECT * FROM orders WHERE id = ? FOR UPDATE", [id], db);
     if (!o) throw new HttpError(404, "Order not found");
     if (!NEXT[o.status].includes(to)) throw new HttpError(409, `An order that is ${o.status} cannot become ${to}`);
-    if (to === "shipped" && !(courier && trackingNo)) throw new HttpError(400, "Courier and tracking number are required to ship");
+    if (to === "shipped" && !(courier && trackingNo && expectedDelivery)) throw new HttpError(400, "Courier, tracking number and expected delivery date are required to ship");
     if ((to === "cancelled" || to === "returned") && !note) throw new HttpError(400, "Add a reason");
 
     const sets = ["status = ?"], vals = [to];
-    if (to === "shipped") { sets.push("courier = ?", "tracking_no = ?"); vals.push(courier, trackingNo); }
+    if (to === "shipped") { sets.push("courier = ?", "tracking_no = ?", "expected_delivery = ?"); vals.push(courier, trackingNo, expectedDelivery); }
     // Cash on delivery is collected by the courier, so delivery means the money is in.
     if (to === "delivered" && o.payment_method === "cod" && o.payment_status === "unpaid") sets.push("payment_status = 'paid'");
     await query(`UPDATE orders SET ${sets.join(", ")} WHERE id = ?`, [...vals, id], db);

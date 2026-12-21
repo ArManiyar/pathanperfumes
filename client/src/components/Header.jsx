@@ -3,6 +3,7 @@ import { Icon } from "./Icons.jsx";
 import { Logo } from "./Logo.jsx";
 import { navFor } from "../data/dummy.js";
 import { useAuth } from "../auth/AuthContext.jsx";
+import OrderStrip from "./OrderStrip.jsx";
 
 export default function Header({ cartCount, onCart, shown }) {
   const NAV = navFor(shown);
@@ -48,6 +49,7 @@ export default function Header({ cartCount, onCart, shown }) {
           </div>
         </div>
       </div>
+      <OrderStrip />
 
       <div className={`drawer ${open ? "is-open" : ""}`} aria-hidden={!open}>
         <div className="drawer-scrim" onClick={() => setOpen(false)} />

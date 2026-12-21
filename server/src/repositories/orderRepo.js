@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "crypto";
 import { query, withTransaction } from "../config/db.js";
 import { HttpError } from "../utils/errors.js";
-import { applyCoupon, previewCoupon } from "./adminRepo.js";
+import { applyCoupon, previewCoupon, ymd } from "./adminRepo.js";
 
 const freeShippingMin = () => Number(process.env.FREE_SHIPPING_MIN) || 999;
 const shippingFee = () => (process.env.SHIPPING_FEE !== undefined ? Number(process.env.SHIPPING_FEE) : 99);
@@ -140,7 +140,7 @@ export const staleAwaiting = (minutes) =>
 export async function listForUser(userId, limit = 50) {
   const orders = await query(
     `SELECT id, order_no, status, payment_method, payment_status, subtotal, shipping_fee, coupon_code, discount, total,
-            ship_line1, ship_city, ship_state, ship_pincode, courier, tracking_no, created_at, updated_at
+            ship_line1, ship_city, ship_state, ship_pincode, courier, tracking_no, expected_delivery, created_at, updated_at
        FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`,
     [userId, limit]
   );
@@ -162,7 +162,7 @@ export async function listForUser(userId, limit = 50) {
     payment: { method: o.payment_method, status: o.payment_status },
     subtotal: Number(o.subtotal), shippingFee: Number(o.shipping_fee), couponCode: o.coupon_code ?? null, discount: Number(o.discount ?? 0), total: Number(o.total),
     address: { line1: o.ship_line1, city: o.ship_city, state: o.ship_state, pincode: o.ship_pincode },
-    courier: o.courier ?? null, trackingNo: o.tracking_no ?? null,
+    courier: o.courier ?? null, trackingNo: o.tracking_no ?? null, expectedDelivery: ymd(o.expected_delivery),
     items: items.filter((i) => i.order_id === o.id).map((i) => ({ name: i.product_name, brand: i.brand || null, sizeMl: i.size_ml, unitPrice: Number(i.unit_price), qty: i.qty })),
     events: events.filter((e) => e.order_id === o.id).map((e) => ({
       status: e.to_status, at: e.created_at, ...(["cancelled", "returned"].includes(e.to_status) && e.note && { note: e.note }),

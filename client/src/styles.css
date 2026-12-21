@@ -89,6 +89,19 @@ h1 small, h2 small { display: block; font-size: .42em; line-height: 1.2; letter-
 .is-past .cart-btn b { background: var(--copper); color: #fff; }
 @keyframes bag-in { from { transform: scale(1.7); } }
 .navbar .menu-btn { display: none; }
+/* A travelling order: a cream bar under the header (white or over the lit room), with a link into My orders.
+   The hero moves down by its height so nothing sits under it. */
+.order-strip { background: #f6f1ec; color: var(--ink); border-bottom: 1px solid var(--line); font-size: 15px; animation: strip-in .5s var(--ease) both; }
+.order-strip-inner { display: flex; align-items: center; gap: 12px; min-height: 46px; }
+.order-strip svg { flex: none; color: var(--copper); }
+.order-strip p { flex: 1; min-width: 0; line-height: 1.35; padding-block: 8px; }
+.order-strip-link { flex: none; min-height: 44px; color: var(--copper); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; white-space: nowrap; }
+.order-strip-link:hover { color: var(--wine-900); }
+.order-strip-x { flex: none; width: 36px; height: 36px; margin-right: -8px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.order-strip-x:hover { background: #ebe2da; color: var(--ink); }
+.order-strip :focus-visible { outline-color: var(--copper); }
+@keyframes strip-in { from { opacity: 0; transform: translateY(-6px); } }
+:root:has(.order-strip) .room-grid { padding-top: calc(clamp(120px, 11vw, 168px) + 46px); }
 
 .drawer { position: fixed; inset: 0; z-index: 100; visibility: hidden; transition: visibility 0s linear .35s; }
 .drawer-scrim { position: absolute; inset: 0; background: rgba(31, 19, 13, .55); opacity: 0; transition: opacity .3s; }
@@ -260,6 +273,8 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
   .room-bg { height: 662px; min-height: 0; } .room-bg img { object-position: 50% 30%; }
   .room-bg::before { background: linear-gradient(180deg, rgba(40, 22, 14, .5), rgba(40, 22, 14, 0) 13%); }
   .room-grid { display: block; padding-top: 92px; padding-bottom: 36px; }
+  :root:has(.order-strip) .room-grid { padding-top: calc(92px + 62px); }
+  .order-strip { font-size: 14px; } .order-strip-inner { gap: 10px; } .order-strip > .wrap > svg { display: none; }
   .room h1 { font-size: clamp(46px, 13.4vw, 64px); } .room-copy { margin: 44px 0 0; padding-left: 12px; } .room-copy::before { inset: -128px -110px -60px -170px; } .room-copy > p { max-width: 30ch; margin: 12px 0 18px; font-size: 17px; }
   .show { display: block; margin-top: 26px; }
   .split { margin: 0 0 0 22%; aspect-ratio: 1 / 1.14; } .split .art-note { bottom: auto; top: 14px; } .split-img { object-position: 50% 40%; }
@@ -387,7 +402,16 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 .auth-meta { font-size: 16px; color: var(--muted); margin: -10px 0 22px; }
 .auth-field { display: block; margin-bottom: 18px; }
 .auth-field > span { display: block; font-size: 15px; font-weight: 500; margin-bottom: 6px; }
-.auth-field input { width: 100%; min-height: 50px; padding: 0 18px; border: 1px solid rgba(124, 75, 53, .45); border-radius: 16px; background: #fff; font-size: 16px; }
+.auth-field input { width: 100%; min-height: 50px; padding: 0 18px; border: 1px solid rgba(124, 75, 53, .45); border-radius: 16px; background: #fff; font-size: 16px; transition: border-color .2s, box-shadow .2s; }
+.auth-field input::placeholder { color: #9a8579; }
+.auth-field input:hover { border-color: rgba(124, 75, 53, .7); }
+.auth-field input:focus { outline: none; border-color: var(--copper); box-shadow: 0 0 0 3px rgba(124, 75, 53, .16); }
+.auth-field .auth-label { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 15px; font-weight: 500; margin-bottom: 6px; }
+.auth-field .auth-box { position: relative; display: flex; gap: 8px; margin: 0; }
+.auth-box input:has(+ .auth-eye) { padding-right: 52px; }
+.auth-prefix { flex: none; display: grid; place-items: center; min-width: 58px; padding: 0 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--cream); font-size: 16px; font-variant-numeric: tabular-nums; color: var(--wine-900); }
+.auth-eye { position: absolute; top: 50%; right: 5px; translate: 0 -50%; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; color: var(--muted); transition: color .2s, background-color .2s; }
+.auth-eye:hover { color: var(--copper); background: var(--cream); }
 .auth-field small { display: block; margin-top: 6px; font-size: 14px; color: var(--muted); }
 .auth-toggle { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 99px; background: var(--cream); }
 .auth-toggle button { min-height: 44px; border-radius: 99px; font-size: 15px; } .auth-toggle [aria-pressed="true"] { background: var(--copper); color: #fff; }
@@ -396,67 +420,83 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 .auth-error, .auth-notice { font-size: 15px; margin: 4px 0 14px; } .auth-error { color: var(--error); }
 .auth-switch { margin-top: 18px; font-size: 15px; color: var(--muted); text-align: center; }
 .auth-link { min-height: 32px; color: var(--copper); text-decoration: underline; text-underline-offset: 4px; } .auth-link:disabled { color: var(--muted); text-decoration: none; cursor: default; } .auth-danger { color: var(--error); }
-@media (prefers-reduced-motion: reduce) { .auth-card { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .auth-card, .auth-card--split .auth-brand-body > * { animation: none; } }
+/* Sign in, sign up and every other account screen: a dark brand side (the night of the intro, with the copper mark,
+   the name in Urdu and what an account gives) beside a white form. On a phone the dark side shrinks to a band on top. */
+.auth-card--split { width: min(980px, 100%); min-height: min(600px, calc(100dvh - 32px)); padding: 0; display: grid; grid-template-columns: minmax(290px, 34%) 1fr; overflow: hidden; }
+.auth-card--split.auth-card--wide { width: min(1080px, 100%); }
+.auth-card--split .auth-close { z-index: 2; }
+.auth-brand { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: 34px 36px 30px; overflow: hidden; color: #fff; isolation: isolate;
+  background: radial-gradient(90% 60% at 20% 62%, rgba(201, 123, 69, .16), transparent 70%), #151210; }
+.auth-brand-logo { font-size: 17px; --logo-a: #f2c29a; --logo-b: #9a5428; --logo-dot: #c97b45; }
+.auth-brand-mark { display: block; width: 50px; height: auto; margin-bottom: 26px; --logo-a: #f2c29a; --logo-b: #9a5428; --logo-dot: #c97b45; }
+.auth-brand-head { font: 400 clamp(28px, 2.7vw, 34px)/1.14 var(--serif); text-wrap: balance; }
+.auth-brand-head span { display: block; }
+.auth-brand-urdu { display: block; width: 104px; height: auto; margin-top: 14px; color: #e3a77a; }
+.auth-brand-points { list-style: none; display: grid; gap: 12px; margin-top: 30px; font-size: 14.5px; line-height: 1.4; color: rgba(255, 255, 255, .84); }
+.auth-brand-points li { display: flex; gap: 10px; } .auth-brand-points svg { flex: none; margin-top: 1px; color: #e3a77a; stroke-width: 1.8; }
+.auth-brand-foot { font-size: 13px; color: rgba(255, 255, 255, .6); }
+.auth-main { position: relative; display: grid; align-content: center; padding: 64px clamp(28px, 6vw, 84px) 48px; overflow-y: auto; }
+@media (max-height: 760px) and (min-width: 761px) { .auth-main { padding-block: 48px 32px; } .auth-card--split .auth-field { margin-bottom: 14px; } .auth-card--split h2 + .auth-meta { margin-bottom: 20px; } }
+.auth-main > .auth-form { width: 100%; max-width: 400px; justify-self: center; }
+.auth-card--wide .auth-main { align-content: start; padding-inline: clamp(24px, 4vw, 48px); }
+.auth-card--split h2 { font-size: clamp(34px, 3.4vw, 42px); line-height: 1.08; margin-bottom: 10px; }
+.auth-card--split h2 + .auth-meta { margin: 0 0 26px; font-size: 15.5px; text-wrap: pretty; }
+.auth-card--split h2:not(:has(+ .auth-meta)) { margin-bottom: 24px; }
+.auth-card--split .auth-switch { margin-top: 22px; }
+/* the brand side enters a beat after the card: the mark, then the words */
+.auth-card--split .auth-brand-body > * { animation: auth-brand-in .7s var(--ease) both; }
+.auth-card--split .auth-brand-head { animation-delay: .08s; } .auth-card--split .auth-brand-urdu { animation-delay: .16s; } .auth-card--split .auth-brand-points { animation-delay: .24s; }
+@keyframes auth-brand-in { from { opacity: 0; transform: translateY(10px); } }
+@media (max-width: 760px) {
+  .auth:has(.auth-card--split) { padding: 0; }
+  .auth-card--split { display: block; width: 100%; height: 100dvh; min-height: 0; max-height: none; border-radius: 0; overflow-y: auto; overscroll-behavior: contain; } /* one scrolling column: the dark band, then the form */
+  .auth-card--split .auth-close { color: #fff; z-index: 2; top: 10px; right: 8px; }
+  .auth-card--split .auth-close:focus-visible { outline-color: #fff; }
+  .auth-brand { gap: 22px; padding: calc(22px + env(safe-area-inset-top)) 20px 24px; }
+  .auth-brand-mark, .auth-brand-points, .auth-brand-foot { display: none; }
+  .auth-brand-head { font-size: 27px; }
+  .auth-brand-urdu { width: 88px; margin-top: 10px; }
+  .auth-main { align-content: start; padding: 30px 20px calc(36px + env(safe-area-inset-bottom)); overflow: visible; }
+  .auth-card--wide .auth-main { padding-inline: 16px; }
+}
+:root[data-motion="off"] .auth-card--split .auth-brand-body > * { animation: none; }
+
 /* "Welcome back" after a sign-in: a white card (like "Just ask us", it reads on the copper room and on white pages alike)
    unfolds from its centre under the header while the three dots fall into place below the copper mark. */
 .greet-toast { position: fixed; z-index: 140; top: calc(76px + 12px + env(safe-area-inset-top)); /* just under the header, clear of the logo and bag */
-  left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px);
-  display: flex; align-items: center; gap: 16px; padding: 10px 8px 10px 18px; border-radius: 99px; background: #fff; color: var(--ink);
-  box-shadow: 0 2px 6px rgba(31, 19, 13, .12), 0 28px 60px -18px rgba(31, 19, 13, .55); animation: greet-open .6s var(--ease) both; }
+  left: 50%; translate: -50% 0; width: min(520px, calc(100% - 32px)); overflow: hidden;
+  display: flex; align-items: center; gap: 16px; padding: 16px 10px 18px 20px; border-radius: 20px; background: #151210; color: #fff;
+  box-shadow: 0 2px 6px rgba(21, 18, 16, .25), 0 28px 60px -18px rgba(21, 18, 16, .7); animation: greet-open .6s var(--ease) both; }
 .greet-toast.is-leaving { animation: greet-close .26s ease-in forwards; pointer-events: none; }
-.greet-toast p { font: 400 23px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; animation: greet-rise .7s var(--ease) .18s both; }
-.greet-toast small { font-size: inherit; color: var(--muted); } /* one line: "Welcome back," quiet, the name in ink */
-.greet-toast .greet-x { width: 40px; height: 40px; border-radius: 50%; color: var(--muted); transition: background-color .2s, color .2s; }
-.greet-toast .greet-x:hover { background: var(--cream); color: var(--ink); }
-.greet-mark { flex: none; width: 24px; height: auto; overflow: visible; color: var(--copper); }
+.greet-text { flex: 1; min-width: 0; animation: greet-rise .7s var(--ease) .18s both; }
+.greet-title { font: 400 23px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.greet-sub { margin-top: 3px; font-size: 14.5px; line-height: 1.4; color: rgba(255, 255, 255, .74); text-wrap: pretty; }
+.greet-toast .greet-x { flex: none; align-self: flex-start; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: rgba(255, 255, 255, .7); transition: background-color .2s, color .2s; }
+.greet-toast .greet-x:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.greet-toast .greet-x:focus-visible { outline-color: #fff; }
+.greet-mark { flex: none; width: 30px; height: auto; overflow: visible; --logo-a: #f2c29a; --logo-b: #9a5428; --logo-dot: #c97b45; }
 .greet-drop { transform-box: fill-box; transform-origin: 50% 0; animation: greet-fall .9s cubic-bezier(.5, 0, .2, 1) .2s both; }
-@keyframes greet-open { from { opacity: 0; clip-path: inset(0 40% round 99px); transform: translateY(-10px); } to { clip-path: inset(0 0 round 99px); } }
+/* The time left, as a copper line that drains from right to left; it is a clock, not decoration, so it runs in every motion setting. */
+.greet-time { position: absolute; inset: auto 0 0; height: 3px; background: linear-gradient(90deg, #9a5428, #e3a77a); transform-origin: 0 50%;
+  animation: greet-time var(--greet-ms, 5s) linear .3s forwards !important; }
+.greet-toast.is-held .greet-time { animation-play-state: paused !important; }
+@keyframes greet-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes greet-open { from { opacity: 0; clip-path: inset(0 30% round 20px); transform: translateY(-10px); } to { clip-path: inset(0 0 round 20px); } }
 @keyframes greet-close { to { opacity: 0; transform: translateY(-8px) scale(.98); } }
 @keyframes greet-rise { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } }
 @keyframes greet-fall { 0% { opacity: 0; transform: translateY(-140%) scale(.7, 1.15); } 60% { opacity: 1; transform: translateY(6%) scale(1.05, .92); } 100% { transform: none; } }
 @keyframes greet-fade { to { opacity: 0; } }
 
-/* Sign-up welcome: a drop of attar falls on the white card and copper silk spreads out from where it lands,
-   until the whole dialog is a copper card with the mark, the greeting and two ways in. */
-.auth-card--welcome { --land: 50% 96px; padding: 0; overflow: hidden; isolation: isolate; }
-.auth-card--welcome .auth-close { z-index: 3; color: #fff; animation: welcome-x .4s ease-out .7s both; }
-.auth-card--welcome .auth-close:focus-visible { outline-color: #fff; }
-.welcome { position: relative; display: grid; justify-items: center; padding: 64px clamp(24px, 6vw, 48px) 44px; text-align: center; color: #fff; }
-.welcome-silk { position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(rgba(74, 41, 27, .38), rgba(66, 36, 24, .62)), #6e412d url("/art/silk-copper.webp") 50% 40% / cover;
-  clip-path: circle(150% at var(--land)); animation: welcome-spread 1s var(--slide) .62s both; }
-.welcome-fall { position: absolute; top: 74px; left: calc(50% - 9px); width: 18px; fill: var(--copper); transform-origin: 50% 100%; animation: welcome-fall .62s cubic-bezier(.55, 0, .9, .4) both; }
-.welcome-mark { width: 46px; height: auto; color: #fff; --logo-dot: var(--glow); margin-bottom: 30px; animation: welcome-in .8s var(--ease) 1.05s both; }
-.welcome h2 { font-size: clamp(40px, 7vw, 52px); margin-bottom: 18px; text-shadow: 0 2px 18px rgba(31, 19, 13, .35); }
-.welcome h2:focus { outline: none; }
-.welcome h2 small { color: var(--glow); animation: welcome-rise .8s var(--ease) 1.2s both; }
-.welcome h2 span { display: block; animation: welcome-rise .9s var(--ease) 1.32s both; }
-.welcome-text { max-width: 32ch; font-size: 17px; color: rgba(255, 255, 255, .88); animation: welcome-rise .8s var(--ease) 1.5s both; }
-.welcome-actions { display: grid; gap: 10px; width: 100%; margin-top: 32px; animation: welcome-rise .8s var(--ease) 1.64s both; }
-.welcome-actions .btn { width: 100%; }
-@keyframes welcome-fall { 0% { opacity: 0; transform: translateY(-80px) scale(.8, 1.2); } 30% { opacity: 1; } 85% { transform: translateY(0) scale(.92, 1.1); } 100% { opacity: 1; transform: translateY(0) scale(1.25, .7); } }
-@keyframes welcome-spread { from { clip-path: circle(0 at var(--land)); } }
-@keyframes welcome-in { from { opacity: 0; transform: scale(.85); } }
-@keyframes welcome-rise { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } }
-@keyframes welcome-x { from { color: var(--ink); } }
-/* Reduced motion and the "gentle" setting: the silk and words fade in place; nothing falls or spreads. */
-@media (prefers-reduced-motion: reduce) {
-  .welcome-fall { display: none; }
-  .welcome-silk, .welcome-mark, .welcome h2 small, .welcome h2 span, .welcome-text, .welcome-actions { animation: fade-in .45s ease-out both; }
-}
-:root[data-motion="gentle"] .welcome-fall { display: none; }
-:root[data-motion="gentle"] :is(.welcome-silk, .welcome-mark, .welcome h2 small, .welcome h2 span, .welcome-text, .welcome-actions) { animation: fade-in .45s ease-out both; }
-:root[data-motion="off"] .welcome-fall { display: none; }
-:root[data-motion="off"] :is(.welcome-silk, .welcome-mark, .welcome h2 small, .welcome h2 span, .welcome-text, .welcome-actions, .auth-card--welcome .auth-close) { animation: none; }
 @media (max-width: 860px) { .greet-toast { top: calc(64px + 10px + env(safe-area-inset-top)); } }
 /* Reduced motion, and the store's "gentle" setting: the greetings fade in place; nothing falls, draws or travels. */
 @media (prefers-reduced-motion: reduce) {
   .greet-toast { animation: fade-in .3s ease-out both; } .greet-toast.is-leaving { animation: greet-fade .2s ease-in forwards; }
-  .greet-toast p, .greet-drop { animation: fade-in .4s ease-out both; }
+  .greet-text, .greet-drop { animation: fade-in .4s ease-out both; }
 }
 :root[data-motion="gentle"] .greet-toast { animation: fade-in .3s ease-out both; } :root[data-motion="gentle"] .greet-toast.is-leaving { animation: greet-fade .2s ease-in forwards; }
-:root[data-motion="gentle"] :is(.greet-toast p, .greet-drop) { animation: fade-in .4s ease-out both; }
-:root[data-motion="off"] :is(.greet-toast, .greet-toast p, .greet-drop) { animation: none; }
+:root[data-motion="gentle"] :is(.greet-text, .greet-drop) { animation: fade-in .4s ease-out both; }
+:root[data-motion="off"] :is(.greet-toast, .greet-text, .greet-drop) { animation: none; }
 :root[data-motion="off"] .greet-toast.is-leaving { animation: greet-fade .01s forwards; }
 /* My orders: each order is a quiet receipt, divided by hairlines rather than boxed (the dialog is already the card). */
 .auth-card--wide { width: min(640px, 100%); }
@@ -507,3 +547,6 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
   .myo-more dl div { grid-template-columns: 1fr; gap: 2px; }
 }
 
+:root:has(.order-strip) { scroll-padding-top: 142px; } /* the header and the order bar */
+@media (prefers-reduced-motion: reduce) { .order-strip { animation: none; } }
+:root[data-motion="off"] .order-strip { animation: none; }

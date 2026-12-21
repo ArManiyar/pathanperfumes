@@ -25,7 +25,7 @@ const fromApi = (p, i) => {
   const base = DUMMY_PRODUCTS.find((d) => d.slug === p.slug) || DUMMY_PRODUCTS[i % DUMMY_PRODUCTS.length];
   const prices = (p.variants || []).map((v) => v.price);
   return {
-    id: p.id, slug: p.slug, name: p.name, variants: p.variants || [], brand: p.brand || p.category || base.brand,
+    id: p.id, slug: p.slug, name: p.name, variants: p.variants || [], brand: p.brand || p.category || base.brand, category: p.category || "",
     image: imgUrl(p.image),
     price: prices.length ? Math.min(...prices) : base.price,
     art: base.art, description: p.description || "", notes: [p.notes?.top, p.notes?.heart, p.notes?.base].filter(Boolean).join(", "),
@@ -108,7 +108,7 @@ export default function App() {
     setCart((c) => c.some((i) => i.key === key)
       ? c.map((i) => (i.key === key ? { ...i, qty: Math.min(i.qty + 1, cap) } : i))
       : [...c, { key, variantId: v?.id || null, productId: p.id, name: p.name, brand: p.brand, sizeMl: v?.sizeMl || null,
-                 price: v ? v.price : p.price, stock: v ? v.stock : null, qty: 1, art: p.art, image: p.image }]);
+                 price: v ? v.price : p.price, stock: v ? v.stock : null, qty: 1, art: p.art, image: p.image, category: p.category || "" }]);
   };
   const cartCount = cart.reduce((n, i) => n + i.qty, 0);
   const setQty = useCallback((key, qty) =>
