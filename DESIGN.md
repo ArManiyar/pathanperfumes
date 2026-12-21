@@ -245,6 +245,8 @@ Behind the menu, bag and account dialog, the page is covered with see-through da
 - **Offer popup:** a copper card rises 32px over a fading scrim (0.6s `--ease`); its photo halves close in from opposite directions (0.64s `--slide`, 0.12s delay), echoing the split picture. It leaves in 0.2s. On phones it is a bottom sheet. Reduced motion and Gentle: one fade, no travel.
 - **Everything else:** colour changes take 0.2 to 0.3 seconds. Panels slide in about a third of a second with `cubic-bezier(.16, 1, .3, 1)` (`--ease`).
 
+- **Opening intro:** on near black, پٹھان is written right to left, then the P is drawn by a pen, its dots land and the name opens (4.4 seconds, CSS in `client/index.html`). It can always be skipped. Reduced motion shows the finished logo for a moment.
+
 ### Named Rules
 **The Never Wait Rule.** Price and Add to bag never fade, and never move out of reach, for an animation. When the perfume changes, its name and text may soften briefly, but the price and button appear at full strength at once.
 
@@ -260,7 +262,7 @@ Large, soft corners on anything you look at, and full pills on anything you pres
 - **Side panels:** rounded only on the edge facing the page. On phones the bag fills the screen with square corners.
 - **Pictures:** product pictures are 4:5 upright.
 - **Icons:** thin outline drawings with a 1.3 stroke and rounded ends, from `client/src/components/Icons.jsx`.
-- **Logo:** a P whose hollow is a falling drop of attar, beside the name in the serif. It is always one solid colour: white on copper, cocoa on white.
+- **Logo:** a P written with a reed pen, standing on the three dots of the Urdu letter پ, beside the name in Cormorant Garamond SemiBold (kept as outlines; it is not a third typeface for the page). White with warm glow dots on copper; light to deep copper on white; light copper on near black (#151210) in the opening intro, the app icon and emails.
 
 ## Components
 

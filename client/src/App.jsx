@@ -90,6 +90,11 @@ export default function App() {
     Promise.all([shop, hero]).then(() => setReady(true));
   }, [inAdmin]);
 
+  // Links in emails point at one collection (/#shop-attar). It only exists once the shop has answered, so go to it then.
+  useEffect(() => {
+    if (ready && /^#shop-[\w-]+$/.test(window.location.hash)) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [ready]);
+
   // The admin panel keeps its own calm look, so the store's motion and hover settings apply only on the store.
   useEffect(() => { applySettings(inAdmin ? null : design); }, [inAdmin, design]);
   // Look again for pieces to reveal whenever different perfumes or sections are on the page.

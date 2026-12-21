@@ -74,7 +74,7 @@ router.post("/register", otpLimiter, readEncryptedPassword, asyncHandler(async (
   // role is never taken from the request: new accounts are always customers
   else user = await users.create({ name, channel, destination, passwordHash });
 
-  const info = await otp.issue({ userId: user.id, purpose: "register", channel, destination });
+  const info = await otp.issue({ userId: user.id, name, purpose: "register", channel, destination });
   res.status(202).json(sent(info));
 }));
 
@@ -98,7 +98,7 @@ router.post("/resend", otpLimiter, asyncHandler(async (req, res) => {
   const user = await users.findByContact(id.channel, id.value);
   // Always answer "sent" so the endpoint doesn't reveal who has an account.
   if (!user || users.isVerified(user, id.channel)) return res.status(202).json({ sent: true });
-  const info = await otp.issue({ userId: user.id, purpose: "register", channel: id.channel, destination: id.value });
+  const info = await otp.issue({ userId: user.id, name: user.name, purpose: "register", channel: id.channel, destination: id.value });
   res.status(202).json(sent(info));
 }));
 
@@ -136,7 +136,7 @@ router.post("/delete/request", protect, otpLimiter, readEncryptedPassword, async
   }
   await assertNotLastAdmin(full);
   const { channel, destination } = deletionContact(full);
-  const info = await otp.issue({ userId: full.id, purpose: "delete", channel, destination });
+  const info = await otp.issue({ userId: full.id, name: req.user.name, purpose: "delete", channel, destination });
   res.status(202).json(sent(info));
 }));
 

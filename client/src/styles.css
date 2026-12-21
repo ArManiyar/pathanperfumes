@@ -72,8 +72,9 @@ h1 small, h2 small { display: block; font-size: .42em; line-height: 1.2; letter-
 .icon-btn { width: 44px; height: 44px; display: inline-grid; place-items: center; }
 
 /* ---------- Header ---------- */
-.logo { display: inline-flex; align-items: center; gap: 10px; font: 400 23px/1 var(--serif); white-space: nowrap; }
-.logo svg { width: auto; height: 30px; }
+.logo { display: inline-flex; align-items: center; gap: .42em; font-size: 24px; --logo-dot: var(--glow); } /* white on copper; both parts scale with font-size */
+.logo-mark { flex: none; width: auto; height: 1.5em; } .logo-name { flex: none; width: 6.53em; height: auto; }
+.is-past .navbar .logo, .drawer .logo { --logo-a: #c97b45; --logo-b: #6e3a1c; --logo-dot: #9a5428; } /* on white the letter runs from light to deep copper */
 .site-header { position: fixed; inset: 0 0 auto; z-index: 50; }
 .navbar { color: #fff; border-bottom: 1px solid transparent; transition: background-color .3s, color .3s, border-color .3s; }
 .is-past .navbar { background: rgba(255, 255, 255, .96); color: var(--wine-900); border-color: var(--line); }
@@ -223,7 +224,7 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 .footer { color: #fff; background: linear-gradient(rgba(74, 41, 28, .8), rgba(66, 36, 24, .86)), #4a291c url("/art/silk-copper.webp") 50% 30% / cover; }
 .footer :focus-visible { outline-color: #fff; }
 .footer-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 28px 48px; padding-block: clamp(56px, 7vw, 100px) 40px; }
-.logo--footer { flex: 1 0 100%; font-size: clamp(40px, 7.6vw, 116px); gap: .28em; } .logo--footer svg { height: 1.04em; }
+.logo--footer { flex: 1 0 100%; font-size: clamp(40px, 7.6vw, 116px); gap: .28em; } .logo--footer .logo-mark { height: 1.2em; }
 .footer-nav { display: flex; flex-wrap: wrap; gap: 4px 30px; } .footer-nav a { padding: 10px 0; } .footer-nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
 .social { display: flex; gap: 10px; } .social a { width: 46px; height: 46px; display: grid; place-items: center; border: 1px solid rgba(255, 255, 255, .45); border-radius: 50%; transition: background-color .2s, color .2s; } .social a:hover { background: #fff; color: var(--wine-900); }
 .footer-base { padding-bottom: 28px; font-size: 14px; }
@@ -249,7 +250,7 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
   .navbar .menu-btn { display: inline-grid; margin-left: -10px; } .nav { display: none; } .tools { gap: 4px; margin-right: -10px; } .tool { min-width: 44px; justify-content: center; }
   .cart-btn b { position: absolute; top: 0; right: 0; min-width: 19px; height: 19px; font-size: 11px; line-height: 19px; }
   .room h1 { font-size: 44px; } .room-copy { padding-left: 0; } .ask { padding-right: 40px; }
-  .logo { font-size: 21px; } .logo svg { height: 26px; } .logo--footer { font-size: clamp(38px, 11vw, 80px); } .logo--footer svg { height: 1.04em; }
+  .logo { font-size: 21px; } .logo--footer { font-size: clamp(32px, 11vw, 80px); }
 }
 
 /* ====================== Phone: the same overlaps, stepping left and right ====================== */
@@ -397,7 +398,7 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 .auth-link { min-height: 32px; color: var(--copper); text-decoration: underline; text-underline-offset: 4px; } .auth-link:disabled { color: var(--muted); text-decoration: none; cursor: default; } .auth-danger { color: var(--error); }
 @media (prefers-reduced-motion: reduce) { .auth-card { animation: none; } }
 /* "Welcome back" after a sign-in: a white card (like "Just ask us", it reads on the copper room and on white pages alike)
-   unfolds from its centre under the header while the drop falls into the copper mark. */
+   unfolds from its centre under the header while the three dots fall into place below the copper mark. */
 .greet-toast { position: fixed; z-index: 140; top: calc(76px + 12px + env(safe-area-inset-top)); /* just under the header, clear of the logo and bag */
   left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px);
   display: flex; align-items: center; gap: 16px; padding: 10px 8px 10px 18px; border-radius: 99px; background: #fff; color: var(--ink);
@@ -408,8 +409,7 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 .greet-toast .greet-x { width: 40px; height: 40px; border-radius: 50%; color: var(--muted); transition: background-color .2s, color .2s; }
 .greet-toast .greet-x:hover { background: var(--cream); color: var(--ink); }
 .greet-mark { flex: none; width: 24px; height: auto; overflow: visible; color: var(--copper); }
-.greet-p { fill: currentColor; }
-.greet-drop { fill: #fff; transform-box: fill-box; transform-origin: 50% 0; animation: greet-fall .9s cubic-bezier(.5, 0, .2, 1) .2s both; }
+.greet-drop { transform-box: fill-box; transform-origin: 50% 0; animation: greet-fall .9s cubic-bezier(.5, 0, .2, 1) .2s both; }
 @keyframes greet-open { from { opacity: 0; clip-path: inset(0 40% round 99px); transform: translateY(-10px); } to { clip-path: inset(0 0 round 99px); } }
 @keyframes greet-close { to { opacity: 0; transform: translateY(-8px) scale(.98); } }
 @keyframes greet-rise { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } }
@@ -426,7 +426,7 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
   background: linear-gradient(rgba(74, 41, 27, .38), rgba(66, 36, 24, .62)), #6e412d url("/art/silk-copper.webp") 50% 40% / cover;
   clip-path: circle(150% at var(--land)); animation: welcome-spread 1s var(--slide) .62s both; }
 .welcome-fall { position: absolute; top: 74px; left: calc(50% - 9px); width: 18px; fill: var(--copper); transform-origin: 50% 100%; animation: welcome-fall .62s cubic-bezier(.55, 0, .9, .4) both; }
-.welcome-mark { width: 46px; height: auto; fill: #fff; margin-bottom: 30px; animation: welcome-in .8s var(--ease) 1.05s both; }
+.welcome-mark { width: 46px; height: auto; color: #fff; --logo-dot: var(--glow); margin-bottom: 30px; animation: welcome-in .8s var(--ease) 1.05s both; }
 .welcome h2 { font-size: clamp(40px, 7vw, 52px); margin-bottom: 18px; text-shadow: 0 2px 18px rgba(31, 19, 13, .35); }
 .welcome h2:focus { outline: none; }
 .welcome h2 small { color: var(--glow); animation: welcome-rise .8s var(--ease) 1.2s both; }

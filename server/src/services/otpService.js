@@ -31,8 +31,8 @@ export function createOtpService({
     return x.length === y.length && timingSafeEqual(x, y);
   };
 
-  /** Create a code and send it. Throws 429 if asked too often, 503/502 if it can't be delivered. */
-  async function issue({ userId, purpose, channel, destination }) {
+  /** Create a code and send it (`name` is only for the greeting in the email). Throws 429 if asked too often, 503/502 if it can't be delivered. */
+  async function issue({ userId, name, purpose, channel, destination }) {
     if (!key()) throw new HttpError(500, "Server is missing JWT_SECRET");
     const t = now();
 
@@ -51,7 +51,7 @@ export function createOtpService({
     await repo.insert({ id, userId, purpose, channel, destination, codeHash: hash(id, code), expiresAt: new Date(t.getTime() + ttlMs) });
 
     try {
-      await deliver({ channel, destination, code, purpose, ttlMinutes: Math.round(ttlMs / 60_000) });
+      await deliver({ channel, destination, name, code, purpose, ttlMinutes: Math.round(ttlMs / 60_000) });
     } catch (err) {
       await repo.consume(id, now()); // a code the person never received must not stay valid
       if (err instanceof HttpError) throw err;

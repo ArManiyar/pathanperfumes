@@ -168,6 +168,10 @@ a keyed hash is stored. Per-IP limits sit on top (`middleware/rateLimit.js`).
 **Where codes go** (set in `server/.env`, see `.env.example`):
 - *Email*: any SMTP mailbox. On Hostinger create a mailbox (Emails in hPanel, e.g. `no-reply@pathanperfumes.com`)
   and set `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`.
+- *Look of the emails*: `server/src/services/emailTemplates.js` holds the welcome (sign-up code), delete-account code and order emails
+  (confirmed, packed, shipped, delivered, cancelled, returned). Set these on the live server: `STORE_URL=https://pathanperfumes.com` (every button
+  and link), `API_URL=https://api.pathanperfumes.com` if the API has its own address (product photos), and `BUSINESS_ADDRESS` (printed at the foot;
+  left out while empty). `WHATSAPP_NUMBER` overrides the number, which otherwise matches the website.
 - *SMS*: `SMS_PROVIDER=twilio` (Twilio keys) or `msg91` (auth key + template id). In India, SMS needs a registered
   sender and an approved message template (DLT); MSG91 walks you through it. The template must contain the `##OTP##` variable.
 - *Development*: with nothing configured, the code is **printed in the server terminal**, so you can test everything locally.

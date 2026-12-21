@@ -64,7 +64,7 @@ The combination matters: knowledgeable, personal help across both modern perfume
 ## Brand Commitments
 
 - Name: **Pathan Perfumes**.
-- Logo: the owner asked for a redesign that relates to Pathan Perfumes. The mark is a P whose hollow is a falling drop of attar, set beside the name (`client/src/components/Logo.jsx`, `client/public/favicon.svg`). Printed packaging may still carry the old logo.
+- Logo: the owner asked for a redesign that relates to Pathan Perfumes. The mark is a pen-written P standing on the three dots of the Urdu letter پ, set beside the name (`client/src/components/Logo.jsx`, `client/public/favicon.svg`). Printed packaging may still carry the old logo.
 - The storefront follows the layout and look of a reference the owner supplied: `.impeccable/reference/user-reference.jpg`.
 - Animation must never delay browsing or buying, and the site must stay fast on budget phones.
 

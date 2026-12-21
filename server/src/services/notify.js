@@ -1,4 +1,6 @@
 import { HttpError } from "../utils/errors.js";
+import { emailContext } from "./emailContext.js";
+import { deleteCodeEmail, welcomeEmail } from "./emailTemplates.js";
 
 /**
  * Sends a one-time code by email (SMTP) or SMS. Configure in .env (see .env.example).
@@ -23,7 +25,7 @@ function devLog(channel, destination, message) {
 let transporter;
 
 /** Send one email. Without SMTP_HOST it is printed in the terminal in development, and refused in production. */
-export async function sendMail({ to, subject, text: body, html }) {
+export async function sendMail({ to, subject, text: body, html, attachments }) {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM } = process.env;
   if (!SMTP_HOST) {
     if (isProd()) throw notConfigured("Email sending");
@@ -40,22 +42,12 @@ export async function sendMail({ to, subject, text: body, html }) {
       connectionTimeout: 10_000,
     });
   }
-  await transporter.sendMail({ from: MAIL_FROM || SMTP_USER, to, subject, text: body, html });
+  await transporter.sendMail({ from: MAIL_FROM || SMTP_USER, to, subject, text: body, html, attachments });
 }
 
-async function sendEmail({ destination, code, purpose, ttlMinutes }) {
-  const message = text({ code, purpose, ttlMinutes });
-  const subject = purpose === "delete" ? "Confirm deleting your Pathan Perfumes account" : "Your Pathan Perfumes verification code";
-  await sendMail({
-    to: destination,
-    subject,
-    text: message,
-    html: `<div style="font-family:Georgia,serif;max-width:420px;margin:auto;color:#2b1a1a">
-      <h2 style="font-weight:500;letter-spacing:.08em">PATHAN PERFUMES</h2>
-      <p>${purpose === "delete" ? "Use this code to confirm deleting your account:" : "Use this code to verify your account:"}</p>
-      <p style="font-size:32px;letter-spacing:.3em;margin:18px 0"><b>${code}</b></p>
-      <p style="color:#7b6b62;font-size:14px">It expires in ${ttlMinutes} minutes. If you did not request it, you can ignore this email.</p></div>`,
-  });
+async function sendEmail({ destination, name, code, purpose, ttlMinutes }) {
+  const template = purpose === "delete" ? deleteCodeEmail : welcomeEmail;
+  await sendMail({ to: destination, ...template({ name, code, ttlMinutes, ctx: await emailContext() }) });
 }
 
 // ---------- SMS ----------
@@ -105,7 +97,7 @@ async function sendSms({ destination, code, purpose, ttlMinutes }) {
   throw new HttpError(500, `Unknown SMS_PROVIDER "${provider}" (use console, twilio or msg91)`);
 }
 
-export async function deliver({ channel, destination, code, purpose, ttlMinutes }) {
-  const args = { destination, code, purpose, ttlMinutes };
+export async function deliver({ channel, destination, name, code, purpose, ttlMinutes }) {
+  const args = { destination, name, code, purpose, ttlMinutes };
   return channel === "email" ? sendEmail(args) : sendSms(args);
 }
