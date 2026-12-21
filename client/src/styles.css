@@ -424,7 +424,8 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
 /* Sign in, sign up and every other account screen: a dark brand side (the night of the intro, with the copper mark,
    the name in Urdu and what an account gives) beside a white form. On a phone the dark side shrinks to a band on top. */
 .auth-card--split { width: min(980px, 100%); min-height: min(600px, calc(100dvh - 32px)); padding: 0; display: grid; grid-template-columns: minmax(290px, 34%) 1fr; overflow: hidden; }
-.auth-card--split.auth-card--wide { width: min(1080px, 100%); }
+.auth-card--split.auth-card--wide { width: min(1080px, 100%); height: calc(100dvh - 32px); max-height: 980px; }
+.auth-card--split { grid-template-rows: minmax(0, 1fr); } /* the card stays within the screen: only the form side scrolls, so the dark side's words stay in view */
 .auth-card--split .auth-close { z-index: 2; }
 .auth-brand { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: 34px 36px 30px; overflow: hidden; color: #fff; isolation: isolate;
   background: radial-gradient(90% 60% at 20% 62%, rgba(201, 123, 69, .16), transparent 70%), #151210; }
@@ -459,6 +460,7 @@ main[aria-busy="true"] :is(.show-copy, .show-nav, .split-img, .art-note, #shop) 
   .auth-brand-urdu { width: 88px; margin-top: 10px; }
   .auth-main { align-content: start; padding: 30px 20px calc(36px + env(safe-area-inset-bottom)); overflow: visible; }
   .auth-card--wide .auth-main { padding-inline: 16px; }
+  .auth-card--split.auth-card--wide { height: 100dvh; max-height: none; }
 }
 :root[data-motion="off"] .auth-card--split .auth-brand-body > * { animation: none; }
 
