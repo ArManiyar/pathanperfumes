@@ -4,6 +4,9 @@ export const DEFAULT_SETTINGS = {
   hover: true,
   sections: { trust: true, notes: true, house: true, newsletter: true },
   popup: null,
+  announce: null,
+  checkout: { standard: { fee: 99, freeOver: 999, days: "3–5 working days" }, express: null, giftWrap: null },
+  sale: null,
 };
 
 const KEY = "pp_design";
@@ -12,7 +15,7 @@ const KEY = "pp_design";
 export function cachedSettings() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && typeof s === "object") return { ...DEFAULT_SETTINGS, ...s, sections: { ...DEFAULT_SETTINGS.sections, ...s.sections }, popup: null };
+    if (s && typeof s === "object") return { ...DEFAULT_SETTINGS, ...s, sections: { ...DEFAULT_SETTINGS.sections, ...s.sections }, popup: null, announce: null, sale: null, checkout: DEFAULT_SETTINGS.checkout };
   } catch { /* storage unavailable */ }
   return DEFAULT_SETTINGS;
 }

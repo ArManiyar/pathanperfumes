@@ -20,6 +20,7 @@ import subscribeRoutes from "./routes/subscribe.js";
 import settingsRoutes from "./routes/settings.js";
 import paymentRoutes from "./routes/payments.js";
 import pincodeRoutes from "./routes/pincode.js";
+import savedRoutes from "./routes/saved.js";
 import { sweepExpired } from "./services/paymentService.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,6 +65,7 @@ app.use("/api/hero", heroRoutes);
 app.use("/api/subscribe", subscribeRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/pincode", pincodeRoutes);
+app.use("/api/saved", savedRoutes);
 
 // Optionally serve the built React app (single-deployment mode)
 if (process.env.SERVE_CLIENT === "true") {

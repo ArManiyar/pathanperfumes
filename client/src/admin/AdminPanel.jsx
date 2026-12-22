@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./admin.css";
 import { imgUrl } from "../lib/media.js";
 import { authFetch } from "../auth/session.js";
 import { OfferPopup } from "../components/OfferPopup.jsx";
+import { Icon } from "../components/Icons.jsx";
+import { Mark } from "../components/Logo.jsx";
+import { useDialog } from "../components/useDialog.js";
 
 /** Today plus `plus` days, as "YYYY-MM-DD" in India (the shop's day), for the date picker's limits. */
 const indiaDay = (plus) => new Date(Date.now() + 5.5 * 3600_000 + plus * 86400_000).toISOString().slice(0, 10);
@@ -78,16 +81,60 @@ function Steps({ status }) {
   );
 }
 
-function Detail({ id, onClose, onChanged }) {
+const NEXT_HINT = {
+  awaiting: "Waiting for the customer to pay online. Nothing to do yet.",
+  pending: "New order. Check the stock below, then confirm it. The customer gets an email at every step.",
+  confirmed: "Confirmed. Pack it, then mark it as packed.",
+  packed: "Packed. Hand it to the courier, then ship it with the tracking number.",
+  shipped: "On its way. Mark it delivered once it arrives.",
+  delivered: "Delivered. A return can still be recorded if it comes back.",
+  cancelled: "Cancelled. Its stock went back on the shelf.",
+  returned: "Returned.",
+};
+const ago = (d) => {
+  const m = Math.round((Date.now() - new Date(d)) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60); if (h < 24) return `${h} hr ago`;
+  const days = Math.round(h / 24); return days < 31 ? `${days} day${days === 1 ? "" : "s"} ago` : new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+};
+const monthYear = (d) => new Date(d).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+
+function CopyBtn({ text, label }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" className="om-link" onClick={() => navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1600); })}>
+      {done ? "Copied" : label}
+    </button>
+  );
+}
+
+/** One order, in a window over the list: everything needed to act on it, and the arrows step through the list. */
+function Detail({ id, ids = [], onPick, onClose, onChanged }) {
+  const ref = useRef(null);
   const [o, setO] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(null);
+  useDialog(ref, onClose);
 
   useEffect(() => {
     setO(null); setForm(null); setErr("");
     api(`/orders/${id}`).then(setO).catch((e) => setErr(e.message));
+    ref.current?.querySelector(".om-scroll")?.scrollTo(0, 0);
   }, [id]);
+
+  const at = ids.indexOf(id);
+  const prev = at > 0 ? ids[at - 1] : null, next = at >= 0 && at < ids.length - 1 ? ids[at + 1] : null;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.target.closest("input, textarea, select")) return;
+      if (e.key === "ArrowLeft" && prev) onPick(prev);
+      if (e.key === "ArrowRight" && next) onPick(next);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [prev, next, onPick]);
 
   const run = async (path, body) => {
     setBusy(true); setErr("");
@@ -98,79 +145,180 @@ function Detail({ id, onClose, onChanged }) {
   const choose = (to) => (["shipped", "cancelled", "returned"].includes(to) ? setForm({ to, courier: "", trackingNo: "", expectedDelivery: "", note: "" }) : send({ to }));
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
+  const units = o ? o.items.reduce((n, i) => n + i.qty, 0) : 0;
+  const address = o ? `${o.customer.name}\n${o.address.line1}\n${o.address.city}, ${o.address.state} ${o.address.pincode}\n${o.customer.phone}` : "";
+  const phoneDigits = o ? o.customer.phone.replace(/\D/g, "") : "";
+  const waText = o ? encodeURIComponent(`Hello ${o.customer.name.split(" ")[0]}, this is Pathan Perfumes about your order ${o.orderNo}.`) : "";
+  const h = o?.customerHistory;
+
   return (
-    <aside className="adm-detail" role="dialog" aria-label="Order details">
-      <button className="adm-x" type="button" onClick={onClose} aria-label="Close order">×</button>
-      {!o ? <p className="muted">{err || "Loading order…"}</p> : (
-        <>
-          <h2>{o.orderNo}</h2>
-          <p className="muted">Placed {when(o.createdAt)}</p>
-          <Steps status={o.status} />
-          {err && <p className="adm-err" role="alert">{err}</p>}
-
-          {form ? (
-            <form className="adm-form" onSubmit={(e) => { e.preventDefault(); send(form); }}>
-              <h3>{VERB[form.to]}</h3>
-              {form.to === "shipped" && (<>
-                <label>Courier<input required value={form.courier} onChange={set("courier")} placeholder="e.g. Delhivery" /></label>
-                <label>Tracking number<input required value={form.trackingNo} onChange={set("trackingNo")} /></label>
-                <label>Expected delivery<input required type="date" value={form.expectedDelivery} onChange={set("expectedDelivery")} min={indiaDay(0)} max={indiaDay(60)} />
-                  <small className="muted">The customer sees this on the site, in My orders and in the shipped email.</small></label>
-              </>)}
-              {form.to !== "shipped" && <label>Reason<input required value={form.note} onChange={set("note")} placeholder="Shown in the order history" /></label>}
-              <div className="adm-row">
-                <button className="btn btn-dark" disabled={busy}>{VERB[form.to]}</button>
-                <button className="btn btn-outline" type="button" onClick={() => setForm(null)}>Back</button>
-              </div>
-            </form>
-          ) : o.nextStatuses.length > 0 && (
-            <div className="adm-row">
-              {o.nextStatuses.map((to) => (
-                <button key={to} disabled={busy} onClick={() => choose(to)}
-                  className={`btn ${["cancelled", "returned"].includes(to) ? "btn-outline" : "btn-dark"}`}>{VERB[to]}</button>
-              ))}
-            </div>
-          )}
-
-          <h3>Customer</h3>
-          <p>{o.customer.name}<br />
-            <a href={`tel:${o.customer.phone}`}>{o.customer.phone}</a> · <a href={`https://wa.me/${o.customer.phone.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">WhatsApp</a>
-            {o.customer.email && <><br />{o.customer.email}</>}</p>
-          <p className="muted">{o.address.line1}, {o.address.city}, {o.address.state} {o.address.pincode}</p>
-
-          <h3>Items</h3>
-          <ul className="lines">
-            {o.items.map((i) => (
-              <li key={i.sku}><span>{i.name}, {i.sizeMl} ml<small>{i.sku} · {inr(i.unitPrice)} × {i.qty}</small></span><b>{inr(i.unitPrice * i.qty)}</b></li>
-            ))}
-            {o.discount > 0 && <li className="sum"><span>Discount{o.couponCode ? ` (${o.couponCode})` : ""}</span><b>−{inr(o.discount)}</b></li>}
-            <li className="sum"><span>Shipping</span><b>{o.shippingFee ? inr(o.shippingFee) : "Free"}</b></li>
-            <li className="sum total"><span>Total</span><b>{inr(o.total)}</b></li>
-          </ul>
-
-          <h3>Payment</h3>
-          <div className="adm-row">
-            <span>{o.payment.method === "cod" ? "Cash on delivery" : "Online (Razorpay)"}</span><Pill s={o.payment.status} />
-            {o.payment.status === "unpaid" && !["awaiting", "cancelled", "returned"].includes(o.status) &&
-              <button className="btn btn-outline" disabled={busy} onClick={() => run(`/orders/${id}/payment`, { to: "paid" })}>Mark as paid</button>}
-            {o.payment.status === "paid" && ["cancelled", "returned"].includes(o.status) &&
-              <button className="btn btn-outline" disabled={busy} onClick={() => run(`/orders/${id}/payment`, { to: "refunded" })}>Record refund</button>}
+    <div className="om-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="om" ref={ref} role="dialog" aria-modal="true" aria-labelledby="om-title">
+        <header className="om-head">
+          <div className="om-id">
+            <h2 id="om-title">{o ? o.orderNo : "Order"}</h2>
+            {o && <Pill s={o.status} />}
+            {o && <p>Placed {when(o.createdAt)} · {ago(o.createdAt)}</p>}
           </div>
+          <div className="om-tools om-noprint">
+            {ids.length > 1 && at >= 0 && <>
+              <button type="button" className="om-icon" disabled={!prev} onClick={() => onPick(prev)} aria-label="Previous order" title="Previous order (←)"><Icon name="prev" size={18} /></button>
+              <span className="om-pos">{at + 1} of {ids.length}</span>
+              <button type="button" className="om-icon" disabled={!next} onClick={() => onPick(next)} aria-label="Next order" title="Next order (→)"><Icon name="next" size={18} /></button>
+            </>}
+            {o && <button type="button" className="btn btn-outline om-print" onClick={() => window.print()}>Packing slip</button>}
+            <button type="button" className="om-icon xbtn" onClick={onClose} aria-label="Close order"><Icon name="close" size={18} /></button>
+          </div>
+        </header>
 
-          {o.payment.razorpayPaymentId && <p className="muted">Razorpay payment {o.payment.razorpayPaymentId}{o.payment.paidAt ? `, ${when(o.payment.paidAt)}` : ""}</p>}
-          {o.status === "awaiting" && <p className="muted">The customer has not paid yet. The order is cancelled and its stock released if no payment arrives in time.</p>}
+        <div className="om-scroll">
+          {!o ? <p className="om-wait">{err || "Loading order…"}</p> : (<>
+            <section className="om-flow">
+              {STEPS.includes(o.status) && <Steps status={o.status} />}
+              <p className="om-hint">{o.status === "pending" && o.items.some((i) => i.manualConfirm)
+                ? "Waiting for you: this order has a perfume you confirm yourself (marked below). Check it, then confirm. The customer gets an email at every step."
+                : NEXT_HINT[o.status]}</p>
+              {err && <p className="adm-err" role="alert">{err}</p>}
+              {form ? (
+                <form className="adm-form om-noprint" onSubmit={(e) => { e.preventDefault(); send(form); }}>
+                  <b className="om-form-t">{VERB[form.to]}</b>
+                  {form.to === "shipped" && (<div className="om-three">
+                    <label>Courier<input required data-autofocus value={form.courier} onChange={set("courier")} placeholder="e.g. Delhivery" /></label>
+                    <label>Tracking number<input required value={form.trackingNo} onChange={set("trackingNo")} /></label>
+                    <label>Expected delivery<input required type="date" value={form.expectedDelivery} onChange={set("expectedDelivery")} min={indiaDay(0)} max={indiaDay(60)} /></label>
+                  </div>)}
+                  {form.to === "shipped" && <small className="muted">The customer sees these on the site, in My orders and in the shipped email.</small>}
+                  {form.to !== "shipped" && <label>Reason<input required value={form.note} onChange={set("note")} placeholder="Shown in the order history and the customer’s email" /></label>}
+                  <div className="adm-row">
+                    <button className={`btn ${["cancelled", "returned"].includes(form.to) ? "btn-danger" : "btn-dark"}`} disabled={busy}>{busy ? "Saving…" : VERB[form.to]}</button>
+                    <button className="btn btn-outline" type="button" onClick={() => setForm(null)}>Back</button>
+                  </div>
+                </form>
+              ) : o.nextStatuses.length > 0 && (
+                <div className="adm-row om-noprint">
+                  {o.nextStatuses.map((to) => (
+                    <button key={to} disabled={busy} onClick={() => choose(to)}
+                      className={`btn ${["cancelled", "returned"].includes(to) ? "btn-outline om-quiet" : "btn-dark"}`}>{VERB[to]}</button>
+                  ))}
+                </div>
+              )}
+            </section>
 
-          {o.courier && <><h3>Shipment</h3><p>{o.courier}, tracking {o.trackingNo}{o.expectedDelivery && <><br />Expected delivery {shortDay(o.expectedDelivery)}</>}</p></>}
+            <div className="om-grid">
+              <div className="om-main">
+                <section className="om-card">
+                  <h3 className="om-k">Items <span>{units} {units === 1 ? "bottle" : "bottles"}</span></h3>
+                  <ul className="om-items">
+                    {o.items.map((i) => {
+                      return (
+                        <li key={i.sku}>
+                          <span className="om-thumb">{i.image ? <img src={imgUrl(i.image)} alt="" loading="lazy" /> : <Mark className="om-thumb-mark" />}</span>
+                          <span className="om-what"><b>{i.name}</b><small>{i.sizeMl} ml · {i.sku}</small>
+                            {i.manualConfirm && <span className="pill pill-manual">You confirm this perfume</span>}
+                            <small className={i.stockNow === null ? "" : i.stockNow <= 5 ? "om-low" : "om-ok"}>
+                              {i.stockNow === null ? "No longer in the catalog" : `${i.stockNow} left on the shelf`}</small></span>
+                          <span className="om-qty">{inr(i.unitPrice)} × {i.qty}</span>
+                          <b className="om-amt">{inr(i.unitPrice * i.qty)}</b>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <dl className="om-sum">
+                    <div><dt>Subtotal</dt><dd>{inr(o.subtotal)}</dd></div>
+                    {o.discount > 0 && <div><dt>Discount{o.couponCode && <code>{o.couponCode}</code>}</dt><dd>−{inr(o.discount)}</dd></div>}
+                    <div><dt>{o.delivery === "express" ? "Express delivery" : "Delivery"}</dt><dd>{o.shippingFee ? inr(o.shippingFee) : "Free"}</dd></div>
+                    {o.giftWrap && <div><dt>Gift wrapping</dt><dd>{inr(o.giftFee)}</dd></div>}
+                    <div className="om-total"><dt>Total</dt><dd>{inr(o.total)}</dd></div>
+                  </dl>
+                </section>
 
-          <h3>History</h3>
-          <ul className="log">
-            {o.events.map((e, i) => (
-              <li key={i}><b>{LABEL[e.to]}</b> <span className="muted">{when(e.at)}{e.by ? ` · ${e.by}` : ""}</span>{e.note && <small>{e.note}</small>}</li>
-            ))}
-          </ul>
-        </>
-      )}
-    </aside>
+                {o.giftWrap && (
+                  <section className="om-card om-gift">
+                    <h3 className="om-k"><Icon name="gift" size={16} />Gift wrap and card</h3>
+                    <p className="adm-quote">{o.giftNote ? `“${o.giftNote}”` : "No message. Wrap it with a blank card."}</p>
+                  </section>
+                )}
+
+                <section className="om-card om-noprint">
+                  <h3 className="om-k">History</h3>
+                  <ol className="om-log">
+                    {o.events.map((e, i) => (
+                      <li key={i}><b>{e.from === e.to ? "Note" : LABEL[e.to]}</b><span>{when(e.at)}{e.by ? ` · ${e.by}` : ""}</span>{e.note && <small>{e.note}</small>}</li>
+                    ))}
+                  </ol>
+                </section>
+              </div>
+
+              <aside className="om-side">
+                <section className="om-card">
+                  <h3 className="om-k">Customer</h3>
+                  <p className="om-name">{o.customer.name}</p>
+                  <p className="om-contact"><a href={`tel:${o.customer.phone}`}>{o.customer.phone}</a>{o.customer.email && <a href={`mailto:${o.customer.email}`}>{o.customer.email}</a>}</p>
+                  <div className="om-acts om-noprint">
+                    <a className="btn btn-outline" href={`https://wa.me/${phoneDigits}?text=${waText}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} />WhatsApp</a>
+                    <a className="btn btn-outline" href={`tel:${o.customer.phone}`}>Call</a>
+                  </div>
+                  {h && (
+                    <div className="om-hist om-noprint">
+                      <p>{h.orders <= 1 ? <><b>First order</b> from this customer.</> : <><b>{h.orders} orders</b> since {monthYear(h.firstOrderAt)} · {inr(h.spent)} spent</>}
+                        {!o.hasAccount && <small>Their account has since been deleted.</small>}</p>
+                      {h.recent.length > 0 && (
+                        <ul>
+                          {h.recent.map((r) => (
+                            <li key={r.id}><button type="button" onClick={() => onPick(r.id)}><span>{r.orderNo}<small>{when(r.createdAt)}</small></span><Pill s={r.status} /><b>{inr(r.total)}</b></button></li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </section>
+
+                <section className="om-card">
+                  <h3 className="om-k">Deliver to</h3>
+                  <address className="om-addr">{o.address.line1}<br />{o.address.city}, {o.address.state}<br /><b>{o.address.pincode}</b></address>
+                  <div className="om-acts om-noprint">
+                    <CopyBtn text={address} label="Copy address" />
+                    <a className="om-link" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.address.line1}, ${o.address.city}, ${o.address.state} ${o.address.pincode}`)}`} target="_blank" rel="noreferrer">Open in Maps</a>
+                  </div>
+                  <div className="adm-flags">
+                    <span className={`pill ${o.delivery === "express" ? "pill-express" : "pill-std"}`}>{o.delivery === "express" ? "Express delivery" : "Standard delivery"}</span>
+                    {o.giftWrap && <span className="pill pill-gift"><Icon name="gift" size={14} />Gift wrap</span>}
+                  </div>
+                  {o.courier && (
+                    <dl className="om-ship">
+                      <div><dt>Courier</dt><dd>{o.courier}</dd></div>
+                      <div><dt>Tracking</dt><dd>{o.trackingNo} <CopyBtn text={o.trackingNo} label="Copy" /></dd></div>
+                      {o.expectedDelivery && <div><dt>Expected</dt><dd>{shortDay(o.expectedDelivery)}</dd></div>}
+                    </dl>
+                  )}
+                </section>
+
+                <section className="om-card">
+                  <h3 className="om-k">Payment</h3>
+                  <div className="om-pay"><span>{o.payment.method === "cod" ? "Cash on delivery" : "Paid online (Razorpay)"}</span><Pill s={o.payment.status} /></div>
+                  {o.payment.method === "cod" && o.payment.status === "unpaid" && !["cancelled", "returned"].includes(o.status) &&
+                    <p className="om-note">Collect <b>{inr(o.total)}</b> on delivery. It is marked paid automatically when you mark the order delivered.</p>}
+                  {o.status === "awaiting" && <p className="om-note">Not paid yet. If no payment arrives in time, the order is cancelled and its stock released.</p>}
+                  {(o.payment.razorpayPaymentId || o.payment.razorpayOrderId) && (
+                    <dl className="om-ship">
+                      {o.payment.razorpayPaymentId && <div><dt>Payment ID</dt><dd><code>{o.payment.razorpayPaymentId}</code></dd></div>}
+                      {o.payment.razorpayOrderId && <div><dt>Razorpay order</dt><dd><code>{o.payment.razorpayOrderId}</code></dd></div>}
+                      {o.payment.paidAt && <div><dt>Paid</dt><dd>{when(o.payment.paidAt)}</dd></div>}
+                    </dl>
+                  )}
+                  <div className="adm-row om-noprint">
+                    {o.payment.status === "unpaid" && !["awaiting", "cancelled", "returned"].includes(o.status) &&
+                      <button className="btn btn-outline" disabled={busy} onClick={() => run(`/orders/${id}/payment`, { to: "paid" })}>Mark as paid</button>}
+                    {o.payment.status === "paid" && ["cancelled", "returned"].includes(o.status) &&
+                      <button className="btn btn-outline" disabled={busy} onClick={() => run(`/orders/${id}/payment`, { to: "refunded" })}>Record refund</button>}
+                  </div>
+                </section>
+              </aside>
+            </div>
+          </>)}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -239,22 +387,45 @@ function Orders() {
         <button className="btn btn-outline" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>Next</button>
       </div>
 
-      {sel && <Detail id={sel} onClose={() => setSel(null)} onChanged={load} />}
+      {sel && <Detail id={sel} ids={data.items.map((o) => o.id)} onPick={setSel} onClose={() => setSel(null)} onChanged={load} />}
     </>
   );
 }
 
 const CATS = ["men", "women", "unisex", "attar", "gift-set"];
-const blankForm = (sectionId = "") => ({ name: "", brand: "", category: "unisex", sectionId, description: "", image: "", top: "", heart: "", base: "", isActive: true,
+const blankForm = (sectionId = "") => ({ name: "", brand: "", category: "unisex", sectionId, description: "", image: "", top: "", heart: "", base: "", isActive: true, manualConfirm: false,
   variants: [{ id: null, sizeMl: "50", price: "", stock: "0", sku: "" }] });
 const toForm = (p) => ({ name: p.name, brand: p.brand || "", category: p.category, sectionId: p.sectionId || "", description: p.description || "", image: p.image || "",
-  top: p.notes.top || "", heart: p.notes.heart || "", base: p.notes.base || "", isActive: p.isActive,
+  top: p.notes.top || "", heart: p.notes.heart || "", base: p.notes.base || "", isActive: p.isActive, manualConfirm: Boolean(p.manualConfirm),
   variants: p.variants.map((v) => ({ id: v.id, sizeMl: String(v.sizeMl), price: String(v.price), stock: String(v.stock), sku: v.sku })) });
 const skuFor = (name, ml) => `${name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 16)}-${ml}ML`;
+
+/** The window an editor opens in. Escape or the close button leave it (not while the photo picker is open);
+ *  a stray click outside does not, so a half-filled form is never lost. Save sits in the footer, always in reach. */
+function EditorModal({ title, sub, formId, saveLabel, busy, blocked, onClose, children }) {
+  const ref = useRef(null);
+  useDialog(ref, () => { if (!blocked.current) onClose(); });
+  return (
+    <div className="om-scrim">
+      <div className="om om--form" ref={ref} role="dialog" aria-modal="true" aria-labelledby="ed-title">
+        <header className="om-head">
+          <div className="om-id"><h2 id="ed-title">{title}</h2>{sub && <p>{sub}</p>}</div>
+          <div className="om-tools"><button type="button" className="om-icon xbtn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button></div>
+        </header>
+        <div className="om-scroll">{children}</div>
+        <footer className="om-foot">
+          <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
+          <button type="submit" form={formId} className="btn btn-dark" disabled={busy}>{busy ? "Saving…" : saveLabel}</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
 
 function ProductForm({ product, sections = [], defaultSectionId = "", onClose, onSaved }) {
   const [f, setF] = useState(product ? toForm(product) : blankForm(defaultSectionId));
   const [picking, setPicking] = useState(false);
+  const pickingRef = useRef(false); pickingRef.current = picking;
   const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -274,7 +445,7 @@ function ProductForm({ product, sections = [], defaultSectionId = "", onClose, o
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setErr("");
     const body = {
-      name: f.name, brand: f.brand, category: f.category, sectionId: f.sectionId || null, description: f.description, image: f.image, isActive: f.isActive,
+      name: f.name, brand: f.brand, category: f.category, sectionId: f.sectionId || null, description: f.description, image: f.image, isActive: f.isActive, manualConfirm: f.manualConfirm,
       notes: { top: f.top, heart: f.heart, base: f.base },
       variants: f.variants.map((v) => ({ id: v.id, sizeMl: Number(v.sizeMl), price: Number(v.price), stock: Number(v.stock || 0), sku: v.sku.trim() || skuFor(f.name, v.sizeMl) })),
     };
@@ -283,10 +454,9 @@ function ProductForm({ product, sections = [], defaultSectionId = "", onClose, o
   };
 
   return (
-    <aside className="adm-detail" role="dialog" aria-label={product ? "Edit perfume" : "Add perfume"}>
-      <button className="adm-x" type="button" onClick={onClose} aria-label="Close">×</button>
-      <h2>{product ? "Edit perfume" : "Add perfume"}</h2>
-      <form className="pform" onSubmit={submit}>
+    <EditorModal title={product ? "Edit perfume" : "Add perfume"} sub={product ? product.name : "Its name, photo, notes, and each size with its price and stock."}
+      formId="ed-product" saveLabel={product ? "Save changes" : "Add perfume"} busy={busy} blocked={pickingRef} onClose={onClose}>
+      <form id="ed-product" className="pform ed-form" onSubmit={submit}>
         <label>Name<input required maxLength={160} value={f.name} onChange={set("name")} /></label>
         <div className="pform-two">
           <label>Brand<input maxLength={120} value={f.brand} onChange={set("brand")} /></label>
@@ -335,14 +505,13 @@ function ProductForm({ product, sections = [], defaultSectionId = "", onClose, o
         <button type="button" className="btn btn-outline" onClick={addSize}>Add another size</button>
 
         <label className="check"><input type="checkbox" checked={f.isActive} onChange={(e) => setF({ ...f, isActive: e.target.checked })} /> Show in the store</label>
+        <label className="check check--hint"><input type="checkbox" checked={f.manualConfirm} onChange={(e) => setF({ ...f, manualConfirm: e.target.checked })} />
+          <span>I confirm orders for this perfume myself
+            <small>Orders confirm themselves as soon as they are placed, or paid online. Tick this for a perfume you want to check first, such as one made to order or with stock you count by hand. Any order that includes it waits under New until you confirm it.</small></span></label>
         {err && <p className="adm-err" role="alert">{err}</p>}
-        <div className="adm-row">
-          <button className="btn btn-dark" disabled={busy}>{busy ? "Saving…" : product ? "Save changes" : "Add perfume"}</button>
-          <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
-        </div>
       </form>
       {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(m) => { setF({ ...f, image: m.url }); setPicking(false); }} />}
-    </aside>
+    </EditorModal>
   );
 }
 
@@ -350,6 +519,11 @@ function MediaPicker({ onPick, onClose }) {
   const [items, setItems] = useState(null);
   const [err, setErr] = useState("");
   useEffect(() => { api("/media").then((d) => setItems(d.items)).catch((e) => setErr(e.message)); }, []);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div className="picker" role="dialog" aria-modal="true" aria-label="Choose a photo">
       <div className="picker-scrim" onClick={onClose} />
@@ -421,6 +595,7 @@ function Products() {
               <div><b className="prod-name">{p.name}</b><small>{p.brand ? `${p.brand} · ` : ""}{p.category} · {sectionName(p) || "No section"}</small></div>
             </div>
             <span className={`pill pill-${p.isActive ? "delivered" : "cancelled"}`}>{p.isActive ? "Live" : "Hidden"}</span>
+            {p.manualConfirm && <span className="pill pill-manual" title="Orders with this perfume wait for you to confirm them">You confirm</span>}
             <div className="adm-row tight">
               <button className="btn btn-outline" onClick={() => setEdit({ product: p })}>Edit</button>
               <button className="btn btn-outline" onClick={() => toggle(p)}>{p.isActive ? "Hide" : "Show"}</button>
@@ -495,7 +670,7 @@ function Sections() {
   return (
     <>
       <header className="adm-head"><h1>Sections</h1></header>
-      <p className="muted">Sections are the headings on your homepage (for example “Best Sellers” or “Attars”). Put each perfume in one and it appears under that heading, in the order shown here.</p>
+      <p className="muted">Sections are the collections visitors filter the shop by (for example “Best Sellers” or “Attars”), in the order shown here. “All” always comes first. Each section has its own link (shown under its name) that opens the shop on that collection, handy for banners and Instagram.</p>
       <form className="adm-row" onSubmit={add}>
         <input aria-label="New section name" maxLength={80} placeholder="New section name, e.g. Attars" value={name} onChange={(e) => setName(e.target.value)} style={{ maxWidth: 320 }} />
         <button className="btn btn-dark" disabled={busy || !name.trim()}>Add section</button>
@@ -512,7 +687,7 @@ function Sections() {
                 <button type="button" className="btn btn-outline" onClick={() => setRename(null)}>Cancel</button>
               </form>
             ) : (
-              <div style={{ flex: 1, minWidth: 180 }}><b className="prod-name">{sec.name}</b><small>{sec.productCount} perfume{sec.productCount === 1 ? "" : "s"}{sec.productCount === 0 ? " · not shown in the store until it has one" : ""}</small></div>
+              <div style={{ flex: 1, minWidth: 180 }}><b className="prod-name">{sec.name}</b><small>{sec.productCount} perfume{sec.productCount === 1 ? "" : "s"}{sec.productCount === 0 ? " · not shown in the store until it has one" : ""} · link <code>#shop-{sec.slug}</code></small></div>
             )}
             <div className="adm-row tight">
               <button className="btn btn-outline" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move ${sec.name} up`}>↑</button>
@@ -687,6 +862,7 @@ const slideToForm = (s) => ({ kind: s.kind, eyebrow: s.eyebrow, title: s.title, 
 function SlideForm({ slide, products, onClose, onSaved }) {
   const [f, setF] = useState(slide ? slideToForm(slide) : BLANK_SLIDE);
   const [picking, setPicking] = useState(false);
+  const pickingRef = useRef(false); pickingRef.current = picking;
   const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -711,10 +887,9 @@ function SlideForm({ slide, products, onClose, onSaved }) {
   };
 
   return (
-    <aside className="adm-detail" role="dialog" aria-label={slide ? "Edit slide" : "Add slide"}>
-      <button className="adm-x" type="button" onClick={onClose} aria-label="Close">×</button>
-      <h2>{slide ? "Edit slide" : "Add slide"}</h2>
-      <form className="pform" onSubmit={submit}>
+    <EditorModal title={slide ? "Edit slide" : "Add slide"} sub={slide ? slide.title : "A slide in the rotating banner at the top of the homepage."}
+      formId="ed-slide" saveLabel={slide ? "Save changes" : "Add slide"} busy={busy} blocked={pickingRef} onClose={onClose}>
+      <form id="ed-slide" className="pform ed-form" onSubmit={submit}>
         <label>What is this slide for?
           <select value={f.kind} onChange={set("kind")}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         </label>
@@ -763,13 +938,9 @@ function SlideForm({ slide, products, onClose, onSaved }) {
 
         <label className="check"><input type="checkbox" checked={f.isActive} onChange={(e) => setF({ ...f, isActive: e.target.checked })} /> Show on the homepage</label>
         {err && <p className="adm-err" role="alert">{err}</p>}
-        <div className="adm-row">
-          <button className="btn btn-dark" disabled={busy}>{busy ? "Saving…" : slide ? "Save changes" : "Add slide"}</button>
-          <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
-        </div>
       </form>
       {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(m) => { setF({ ...f, image: m.url }); setPicking(false); }} />}
-    </aside>
+    </EditorModal>
   );
 }
 
@@ -797,8 +968,8 @@ function HeroSlides() {
       <header className="adm-head"><h1>Hero banner</h1>
         <button className="btn btn-dark" onClick={() => setEdit({ slide: null })} disabled={slides && slides.length >= 12}>Add slide</button>
       </header>
-      <p className="muted">The big banner at the top of your homepage. Add a slide for each discount offer or premium perfume you want to show off; they rotate automatically, in the order below. With no slides showing, the website shows the first five perfumes in your shop.</p>
-      {slides && <p className="muted">{showing ? `${showing} slide${showing > 1 ? "s" : ""} showing on the website now.` : "No slides are showing now, so visitors see the first five perfumes in your shop."}</p>}
+      <p className="muted">The big banner at the top of your homepage. It always starts with the Pathan Perfumes slide; your slides follow it, in the order below, and turn by themselves. Add one for each offer or premium perfume you want to show off. A sale countdown slide can be added under Store design.</p>
+      {slides && <p className="muted">{showing ? `${showing} slide${showing > 1 ? "s" : ""} showing on the website now, after the Pathan Perfumes slide.` : "None of your slides are showing now, so visitors see only the Pathan Perfumes slide."}</p>}
       {err && <p className="adm-err" role="alert">{err}</p>}
 
       <ul className="slist">
@@ -898,19 +1069,59 @@ function Subscribers() {
   );
 }
 
-// ---------- store design: how the storefront moves, which sections show, and the offer popup ----------
+// ---------- store design: what the storefront shows and offers, one switch per feature ----------
 const MOTION = [
-  ["full", "Full", "Pictures rise into place as visitors scroll, product photos lean toward the mouse, the offer photo closes in like the hero picture."],
-  ["gentle", "Gentle", "Things fade in where they are. Nothing slides or tilts. A good choice if the store feels busy."],
-  ["off", "Off", "The store stays still. Hover colours still change so buttons feel alive."],
+  ["full", "Full", "Headlines rise in, perfumes slide into place as visitors scroll and glide when a filter is chosen."],
+  ["gentle", "Gentle", "Things fade in where they are. Nothing slides or tilts."],
+  ["off", "Off", "The store stays still. Buttons still change colour on hover."],
 ];
 const SECTION_LABEL = [
-  ["trust", "Our promises", "The row under the banner: authentic, returns, delivery and so on."],
-  ["notes", "Three moments", "How a fragrance opens, settles and stays. Hiding it also removes “Notes” from the menu."],
-  ["house", "The house", "The photo and the story about Pathan Perfumes. Hiding it also removes “The House” from the menu."],
+  ["trust", "Our promises", "The row under the banner: authentic, returns, delivery."],
+  ["notes", "Three moments", "How a fragrance opens, settles and stays. Also removes “Notes” from the menu when hidden."],
+  ["house", "The house", "The photo and story about Pathan Perfumes. Also removes “The House” from the menu when hidden."],
   ["newsletter", "Newsletter", "The email sign-up for new arrivals and offers."],
 ];
+const SD_TABS = [
+  ["promo", "Promotions", "Messages and offers you switch on for a festival or a sale."],
+  ["checkout", "Checkout", "Extras customers can choose when they pay."],
+  ["look", "Look and feel", "How the store moves and which homepage sections show."],
+];
+const TAB_KEYS = { promo: ["announce", "sale", "popup"], checkout: ["checkout"], look: ["motion", "hover", "sections"] };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const liveList = (s) => [
+  s.announce.enabled && ["promo", "Announcement bar"], s.sale.enabled && ["promo", "Sale countdown"], s.popup.enabled && ["promo", "Offer popup"],
+  s.checkout.giftWrap.enabled && ["checkout", "Gift wrapping"], s.checkout.express.enabled && ["checkout", "Express delivery"],
+].filter(Boolean);
+const timeUntil = (local) => {
+  const ms = new Date(local) - Date.now();
+  if (!(ms > 0)) return null;
+  const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4);
+  return d ? `${d} day${d === 1 ? "" : "s"} ${h} hr` : `${h} hr ${m} min`;
+};
+
+function Switch({ checked, onChange, label }) {
+  return (
+    <label className="sd-switch">
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
+      <span className="sd-track" aria-hidden="true" />
+      <span className="sd-state" aria-hidden="true">{checked ? "On" : "Off"}</span>
+    </label>
+  );
+}
+
+/** One feature: its name, what it does, its switch; the settings open only while it is on. */
+function Feature({ id, title, children, desc, on, onToggle }) {
+  const toggled = typeof onToggle === "function";
+  return (
+    <section className={`sd-card${toggled && on ? " on" : ""}`} aria-labelledby={`sd-${id}`}>
+      <div className="sd-top">
+        <div><h2 id={`sd-${id}`} className="sd-title">{title}</h2><p className="sd-desc">{desc}</p></div>
+        {toggled && <Switch checked={on} onChange={onToggle} label={title} />}
+      </div>
+      {(!toggled || on) && children && <div className="sd-body">{children}</div>}
+    </section>
+  );
+}
 
 function StoreDesign() {
   const [saved, setSaved] = useState(null);
@@ -918,133 +1129,255 @@ function StoreDesign() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [tab, setTab] = useState("promo");
   const [picking, setPicking] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [products, setProducts] = useState([]);
 
-  const take = (d) => { const s = { motion: d.motion, hover: d.hover, sections: d.sections, popup: d.popup }; setSaved(s); setF(s); };
+  const take = (d) => { const s = { motion: d.motion, hover: d.hover, sections: d.sections, popup: d.popup, announce: d.announce, checkout: d.checkout, sale: { ...d.sale, startsAt: localInput(d.sale?.startsAt) } }; setSaved(s); setF(s); };
+  useEffect(() => { api("/products").then((d) => setProducts(d.items)).catch(() => {}); }, []);
   useEffect(() => { api("/settings").then(take).catch((e) => setErr(e.message)); }, []);
+  useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 5000); return () => clearTimeout(t); }, [note]);
   if (!f) return <><header className="adm-head"><h1>Store design</h1></header>{err ? <p className="adm-err" role="alert">{err}</p> : <p className="empty">Loading…</p>}</>;
 
   const dirty = !same(f, saved);
-  const pop = (k) => (e) => setF({ ...f, popup: { ...f.popup, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value } });
+  const tabDirty = (k) => TAB_KEYS[k].some((key) => !same(f[key], saved[key]));
+  const changed = Object.keys(TAB_KEYS).flatMap((k) => TAB_KEYS[k]).filter((key) => !same(f[key], saved[key])).length;
+  const set = (group, k, v) => setF((cur) => ({ ...cur, [group]: { ...cur[group], [k]: v } }));
+  const field = (group, k) => (e) => set(group, k, e.target.value);
+  const ck = (sub, k, v) => setF((cur) => ({ ...cur, checkout: { ...cur.checkout, [sub]: { ...cur.checkout[sub], [k]: v } } }));
+  const live = liveList(saved);
+
   const onFile = async (e) => {
     const file = e.target.files?.[0]; e.target.value = "";
     if (!file) return;
     setUploading(true); setErr("");
-    try { const m = await uploadPhoto(file); setF((cur) => ({ ...cur, popup: { ...cur.popup, image: m.url } })); }
+    try { const m = await uploadPhoto(file); set("popup", "image", m.url); }
     catch (e2) { setErr(e2.message); } finally { setUploading(false); }
   };
+
+  // Things a switched-on feature cannot do without. Checked here because the field may sit on another tab.
+  const missing = () => {
+    if (f.announce.enabled && !f.announce.text.trim()) return ["promo", "The announcement bar is on but has no message. Write one, or switch the bar off."];
+    if (f.sale.enabled && !f.sale.name.trim()) return ["promo", "The sale countdown is on but has no name. Name the sale, or switch the countdown off."];
+    if (f.sale.enabled && !f.sale.startsAt) return ["promo", "The sale countdown is on but has no start time. Pick when the sale starts."];
+    if (f.popup.enabled && !f.popup.title.trim()) return ["promo", "The offer popup is on but has no headline. Write one, or switch the popup off."];
+    return null;
+  };
   const save = async (e) => {
-    e.preventDefault(); setBusy(true); setErr(""); setNote("");
-    try { take(await api("/settings", { method: "PUT", body: { ...f, popup: { ...f.popup, delay: Number(f.popup.delay) || 0 } } })); setNote("Saved. Visitors see the changes the next time they open or refresh the store."); }
+    e?.preventDefault(); setErr(""); setNote("");
+    const gap = missing();
+    if (gap) { setTab(gap[0]); setErr(gap[1]); return; }
+    setBusy(true);
+    const rupees = (v) => Math.round(Number(v) || 0);
+    const body = {
+      ...f, popup: { ...f.popup, delay: Number(f.popup.delay) || 0 },
+      checkout: { ...f.checkout, giftWrap: { ...f.checkout.giftWrap, price: rupees(f.checkout.giftWrap.price) }, express: { ...f.checkout.express, price: rupees(f.checkout.express.price) } },
+      sale: { ...f.sale, startsAt: f.sale.startsAt ? new Date(f.sale.startsAt).toISOString() : "" },
+    };
+    try { take(await api("/settings", { method: "PUT", body })); setNote("Saved. Visitors see it the next time they open or refresh the store."); }
     catch (e2) { setErr(e2.message); } finally { setBusy(false); }
   };
+
+  const countdown = f.sale.startsAt ? timeUntil(f.sale.startsAt) : null;
+  const linkHint = <small>Use <code>#shop</code> for the shop, or a full address starting with https://. Leave empty for none.</small>;
 
   return (
     <>
       <header className="adm-head"><h1>Store design</h1></header>
-      <p className="muted">Choose how your store moves and what it shows. Colours, fonts and layout stay as designed.</p>
-      <form className="pform design" onSubmit={save}>
-        <fieldset className="design-group">
-          <legend>Motion</legend>
-          <div className="design-opts">
-            {MOTION.map(([k, label, hint]) => (
-              <label key={k} className={`design-opt${f.motion === k ? " on" : ""}`}>
-                <input type="radio" name="motion" value={k} checked={f.motion === k} onChange={() => setF({ ...f, motion: k })} />
-                <b>{label}</b><small>{hint}</small>
-              </label>
-            ))}
-          </div>
-          <small>Visitors who have asked their phone or computer for less motion always get the gentle version.</small>
-        </fieldset>
+      <div className="sd-live" aria-live="polite">
+        <span className="sd-live-k">On your store now</span>
+        {live.length
+          ? live.map(([t, name]) => <button key={name} type="button" className="sd-chip" onClick={() => setTab(t)}><i aria-hidden="true" />{name}</button>)
+          : <span className="sd-none">No promotions or checkout extras are switched on.</span>}
+      </div>
 
-        <fieldset className="design-group">
-          <legend>Hover effects</legend>
-          <label className="check"><input type="checkbox" checked={f.hover} onChange={(e) => setF({ ...f, hover: e.target.checked })} /> Animate on mouse hover</label>
-          <small>Product pictures lift and lean toward the mouse, and copper and white buttons catch the light. Only on computers with a mouse; phones are not affected.</small>
-        </fieldset>
+      <div className="sd-tabs" role="tablist" aria-label="Store design">
+        {SD_TABS.map(([k, label]) => {
+          const on = TAB_KEYS[k].length && k !== "look" ? liveList(f).filter(([t]) => t === k).length : null;
+          return (
+            <button key={k} type="button" role="tab" id={`sdt-${k}`} aria-selected={tab === k} aria-controls="sd-panel" className={tab === k ? "on" : undefined} onClick={() => setTab(k)}>
+              {label}
+              {on ? <em>{on} on</em> : null}
+              {tabDirty(k) && <span className="sd-dot" title="Unsaved changes"><span className="sr-only">, unsaved changes</span></span>}
+            </button>
+          );
+        })}
+      </div>
 
-        <fieldset className="design-group">
-          <legend>Homepage sections</legend>
-          {SECTION_LABEL.map(([k, label, hint]) => (
-            <label key={k} className="check check--hint">
-              <input type="checkbox" checked={f.sections[k]} onChange={(e) => setF({ ...f, sections: { ...f.sections, [k]: e.target.checked } })} />
-              <span>{label}<small>{hint}</small></span>
-            </label>
-          ))}
-          <small>The banner, the shop and the footer always show.</small>
-        </fieldset>
+      <form id="sd-panel" role="tabpanel" aria-labelledby={`sdt-${tab}`} className="sd" onSubmit={save} noValidate>
+        <p className="sd-intro">{SD_TABS.find(([k]) => k === tab)[2]}</p>
 
-        <fieldset className="design-group">
-          <legend>Offer popup</legend>
-          <label className="check"><input type="checkbox" checked={f.popup.enabled} onChange={pop("enabled")} /> Show a popup to visitors</label>
-          <small>It opens once per visitor, after the delay below, and never while their bag or the sign-in window is open. When you change the words or photo, everyone sees it once more.</small>
-          <div className="pform-two">
-            <label>Small line<input maxLength={60} value={f.popup.lead} onChange={pop("lead")} placeholder="e.g. This week only" /></label>
-            <label>Headline<input maxLength={80} value={f.popup.title} onChange={pop("title")} placeholder="e.g. 20% off every attar" required={f.popup.enabled} /></label>
-          </div>
-          <small className="muted">The small line starts the sentence and the headline finishes it, like “This week only / 20% off every attar”.</small>
-          <label>Message<textarea rows={3} maxLength={240} value={f.popup.text} onChange={pop("text")} placeholder="e.g. Every attar and oud, in every size. Ends Sunday night." /></label>
-          <div className="pform-two">
-            <label>Coupon code (optional)<input maxLength={30} value={f.popup.code} onChange={pop("code")} placeholder="e.g. ATTAR20" /></label>
-            <label>Delay (seconds)<input type="number" min={0} max={120} step={1} value={f.popup.delay} onChange={pop("delay")} /></label>
-          </div>
-          <small className="muted">The code must also exist under Coupons. Visitors can copy it with one tap.</small>
-          <div className="photo-field">
-            <span>Popup photo (optional)</span>
-            <div className="photo-row">
-              <div className="photo-prev">{f.popup.image ? <img src={imgUrl(f.popup.image)} alt="Selected photo" /> : <small>No photo</small>}</div>
-              <div className="photo-actions">
-                <label className="btn btn-outline">{uploading ? "Uploading…" : "Upload photo"}
-                  <input type="file" accept={PHOTO_TYPES} hidden disabled={uploading} onChange={onFile} /></label>
-                <button type="button" className="btn btn-outline" onClick={() => setPicking(true)}>Choose from library</button>
-                {f.popup.image && <button type="button" className="btn btn-outline" onClick={() => setF({ ...f, popup: { ...f.popup, image: "" } })}>Remove photo</button>}
-              </div>
+        {tab === "promo" && <>
+          <Feature id="announce" title="Announcement bar" desc="A thin line above the header on every page, such as free delivery or a festival greeting."
+            on={f.announce.enabled} onToggle={(v) => set("announce", "enabled", v)}>
+            <div className="sd-prev" aria-hidden="true"><span className="sd-prev-k">Preview</span>
+              <div className="sd-prev-bar"><span className={f.announce.link ? "u" : undefined}>{f.announce.text || "Your message appears here"}</span></div></div>
+            <label>Message<input maxLength={140} value={f.announce.text} onChange={field("announce", "text")} placeholder="Free delivery on orders over ₹1,000" required /></label>
+            <label><span>Link<span className="sd-opt">optional</span></span><input maxLength={300} value={f.announce.link} onChange={field("announce", "link")} placeholder="#shop" />{linkHint}</label>
+          </Feature>
+
+          <Feature id="sale" title="Sale countdown" desc="A banner slide that counts down to your sale, with an “Add to my calendar” button. It goes away by itself when the sale starts."
+            on={f.sale.enabled} onToggle={(v) => set("sale", "enabled", v)}>
+            <div className="sd-prev" aria-hidden="true"><span className="sd-prev-k">Preview</span>
+              <div className="sd-prev-sale"><b>{f.sale.name || "Your sale"}</b><span>{countdown ? `starts in ${countdown}` : "pick a start time"}</span>{f.sale.line && <small>{f.sale.line}</small>}</div></div>
+            <div className="pform-two">
+              <label>Sale name<input maxLength={60} value={f.sale.name} onChange={field("sale", "name")} placeholder="Eid Sale" required /></label>
+              <label>Starts<input type="datetime-local" value={f.sale.startsAt} onChange={field("sale", "startsAt")} required />
+                {f.sale.startsAt && !countdown && <small className="sd-warn">This time has passed, so the slide will not show. Pick a future time.</small>}</label>
             </div>
-            <small>A bottle on a plain background looks best. Without a photo, the popup is a smaller card with words only.</small>
-          </div>
-          <div className="pform-two">
-            <label>Button text<input maxLength={40} value={f.popup.ctaLabel} onChange={pop("ctaLabel")} placeholder="Shop now" /></label>
-            <label>Button link<input maxLength={300} value={f.popup.ctaLink} onChange={pop("ctaLink")} placeholder="#shop" /></label>
-          </div>
-          <small className="muted">Link to a part of the store with <b>#shop</b>, or to any page with https://…. Leave empty to go to the shop.</small>
-          <div className="adm-row"><button type="button" className="btn btn-outline" disabled={!f.popup.title} onClick={() => setPreview(true)}>Preview popup</button>
-            {!f.popup.title && <small>Write a headline to preview.</small>}</div>
-        </fieldset>
+            <label><span>Small line<span className="sd-opt">optional</span></span><input maxLength={80} value={f.sale.line} onChange={field("sale", "line")} placeholder="Up to 30% off every attar" /></label>
+            <label><span>Perfume to show<span className="sd-opt">optional</span></span>
+              <select value={f.sale.productId} onChange={field("sale", "productId")}>
+                <option value="">None, show the Pathan mark</option>
+                {products.filter((p) => p.isActive).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <small>This slide only counts down. Change prices under Products, or make a code under Coupons.</small></label>
+          </Feature>
+
+          <Feature id="popup" title="Offer popup" desc="A small window that opens once for each visitor after a few seconds. Change the words or photo and everyone sees it once more."
+            on={f.popup.enabled} onToggle={(v) => set("popup", "enabled", v)}>
+            <div className="pform-two">
+              <label><span>Small line<span className="sd-opt">optional</span></span><input maxLength={60} value={f.popup.lead} onChange={field("popup", "lead")} placeholder="This week only" /></label>
+              <label>Headline<input maxLength={80} value={f.popup.title} onChange={field("popup", "title")} placeholder="20% off every attar" required /></label>
+            </div>
+            <label><span>Message<span className="sd-opt">optional</span></span><textarea rows={3} maxLength={240} value={f.popup.text} onChange={field("popup", "text")} placeholder="Every attar and oud, in every size. Ends Sunday night." /></label>
+            <div className="pform-two">
+              <label><span>Coupon code<span className="sd-opt">optional</span></span><input maxLength={30} value={f.popup.code} onChange={field("popup", "code")} placeholder="ATTAR20" /><small>Create the same code under Coupons. Visitors copy it with one tap.</small></label>
+              <label>Opens after (seconds)<input type="number" inputMode="numeric" min={0} max={120} step={1} value={f.popup.delay} onChange={field("popup", "delay")} /></label>
+            </div>
+            <div className="photo-field">
+              <span><span>Photo<span className="sd-opt">optional</span></span></span>
+              <div className="photo-row">
+                <div className="photo-prev">{f.popup.image ? <img src={imgUrl(f.popup.image)} alt="Selected photo" /> : <small>No photo</small>}</div>
+                <div className="photo-actions">
+                  <label className="btn btn-outline">{uploading ? "Uploading…" : "Upload photo"}
+                    <input type="file" accept={PHOTO_TYPES} hidden disabled={uploading} onChange={onFile} /></label>
+                  <button type="button" className="btn btn-outline" onClick={() => setPicking(true)}>Choose from library</button>
+                  {f.popup.image && <button type="button" className="btn btn-outline" onClick={() => set("popup", "image", "")}>Remove</button>}
+                </div>
+              </div>
+              <small>A bottle on a plain background looks best. Without a photo the popup is a smaller card with words only.</small>
+            </div>
+            <div className="pform-two">
+              <label>Button text<input maxLength={40} value={f.popup.ctaLabel} onChange={field("popup", "ctaLabel")} placeholder="Shop now" /></label>
+              <label>Button link<input maxLength={300} value={f.popup.ctaLink} onChange={field("popup", "ctaLink")} placeholder="#shop" /></label>
+            </div>
+            <div className="adm-row">
+              <button type="button" className="btn btn-outline" disabled={!f.popup.title} onClick={() => setPreview(true)}><Icon name="eye" size={16} />Preview popup</button>
+              {!f.popup.title && <small>Write a headline to preview it.</small>}
+            </div>
+          </Feature>
+        </>}
+
+        {tab === "checkout" && <>
+          <Feature id="gift" title="Gift wrapping" desc="Customers add it in the bag or at checkout and can write a message for the card. It shows on the order."
+            on={f.checkout.giftWrap.enabled} onToggle={(v) => ck("giftWrap", "enabled", v)}>
+            <label className="sd-narrow">Price<span className="sd-money"><i aria-hidden="true">₹</i><input type="number" inputMode="numeric" min={0} max={5000} step={1} value={f.checkout.giftWrap.price} onChange={(e) => ck("giftWrap", "price", e.target.value)} aria-label="Gift wrap price in rupees" /></span></label>
+          </Feature>
+          <Feature id="express" title="Express delivery" desc="A faster option at checkout. Its price replaces the standard delivery fee, even on orders that would ship free."
+            on={f.checkout.express.enabled} onToggle={(v) => ck("express", "enabled", v)}>
+            <div className="pform-two">
+              <label>Price<span className="sd-money"><i aria-hidden="true">₹</i><input type="number" inputMode="numeric" min={0} max={5000} step={1} value={f.checkout.express.price} onChange={(e) => ck("express", "price", e.target.value)} aria-label="Express delivery price in rupees" /></span></label>
+              <label>Delivery time<input maxLength={40} value={f.checkout.express.days} onChange={(e) => ck("express", "days", e.target.value)} placeholder="1–2 working days" /></label>
+            </div>
+          </Feature>
+          <Feature id="standard" title="Standard delivery" desc="Always offered. The time below is shown at checkout and on the order.">
+            <label className="sd-narrow">Delivery time<input maxLength={40} value={f.checkout.standardDays} onChange={(e) => setF({ ...f, checkout: { ...f.checkout, standardDays: e.target.value } })} placeholder="3–5 working days" />
+              <small>The delivery fee and the free-delivery amount are set on the server.</small></label>
+          </Feature>
+        </>}
+
+        {tab === "look" && <>
+          <Feature id="motion" title="Motion" desc="How much the store moves. Visitors who have asked their device for less motion always get Gentle.">
+            <div className="design-opts" role="radiogroup" aria-labelledby="sd-motion">
+              {MOTION.map(([k, label, hint]) => (
+                <label key={k} className={`design-opt${f.motion === k ? " on" : ""}`}>
+                  <input type="radio" name="motion" value={k} checked={f.motion === k} onChange={() => setF({ ...f, motion: k })} />
+                  <b>{label}</b><small>{hint}</small>
+                </label>
+              ))}
+            </div>
+          </Feature>
+          <Feature id="hover" title="Hover effects" desc="Perfume cards lean toward the mouse and their bottles lift. Computers only; phones are not affected."
+            on={f.hover} onToggle={(v) => setF({ ...f, hover: v })} />
+          <Feature id="sections" title="Homepage sections" desc="The banner, the shop and the footer always show. Switch the rest on or off.">
+            <ul className="sd-rows">
+              {SECTION_LABEL.map(([k, label, hint]) => (
+                <li key={k}><div><b>{label}</b><small>{hint}</small></div>
+                  <Switch checked={f.sections[k]} label={label} onChange={(v) => setF({ ...f, sections: { ...f.sections, [k]: v } })} /></li>
+              ))}
+            </ul>
+          </Feature>
+        </>}
 
         {err && <p className="adm-err" role="alert">{err}</p>}
-        <div className="adm-row design-save">
-          <button className="btn btn-dark" disabled={busy || !dirty}>{busy ? "Saving…" : "Save changes"}</button>
-          {dirty && <button type="button" className="btn btn-outline" onClick={() => { setF(saved); setNote(""); }}>Undo changes</button>}
-          <span className="muted" role="status">{dirty ? "You have unsaved changes." : note}</span>
+        <div className={`sd-save${dirty ? " show" : note ? " show done" : ""}`} role="status">
+          {dirty ? <>
+            <span>{changed === 1 ? "1 part changed" : `${changed} parts changed`}, not saved yet</span>
+            <button type="button" className="btn sd-undo" onClick={() => { setF(saved); setErr(""); }}>Undo</button>
+            <button className="btn sd-go" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
+          </> : note ? <span><Icon name="check" size={16} /> {note}</span> : null}
         </div>
       </form>
-      {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(m) => { setF({ ...f, popup: { ...f.popup, image: m.url } }); setPicking(false); }} />}
+      {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(m) => { set("popup", "image", m.url); setPicking(false); }} />}
       <OfferPopup popup={preview ? f.popup : null} open={preview} onClose={() => setPreview(false)} />
     </>
   );
 }
 
+const NAV = [
+  ["orders", "Orders", "bag", "Everything customers have ordered, and what to do next."],
+  ["stock", "Products", "box", "Perfumes, sizes, prices and stock."],
+  ["hero", "Hero banner", "slides", "The rotating slides at the top of the homepage."],
+  ["design", "Store design", "store", "What your store shows and offers. Switch features on and off."],
+  ["sections", "Sections", "layers", "The collections shown as filters in the shop."],
+  ["photos", "Photos", "image", "Your library of bottle pictures."],
+  ["coupons", "Coupons", "ticket", "Discount codes for checkout."],
+  ["subscribers", "Subscribers", "mail", "People who joined the newsletter."],
+];
+const PAGES = { orders: Orders, stock: Products, hero: HeroSlides, design: StoreDesign, sections: Sections, photos: Photos, coupons: Coupons, subscribers: Subscribers };
+
 export default function AdminPanel({ user }) {
   const [tab, setTab] = useState("orders");
+  const [toConfirm, setToConfirm] = useState(0);
+  // The count of new orders beside "Orders", checked every minute and when the tab comes back.
+  useEffect(() => {
+    const load = () => api("/stats").then((d) => setToConfirm(d.byStatus?.pending || 0)).catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    const onShow = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onShow);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onShow); };
+  }, [tab]);
+  useEffect(() => { document.title = `${NAV.find((n) => n[0] === tab)[1]} · Admin · Pathan Perfumes`; window.scrollTo(0, 0); }, [tab]);
+  const Page = PAGES[tab];
+  const note = NAV.find((n) => n[0] === tab)[3];
   return (
     <div className="adm">
       <aside className="adm-side">
-        <p className="adm-brand">Pathan Perfumes<small>Store admin</small></p>
-        <nav aria-label="Admin sections">
-          <button className={tab === "orders" ? "on" : ""} onClick={() => setTab("orders")}>Orders</button>
-          <button className={tab === "stock" ? "on" : ""} onClick={() => setTab("stock")}>Products</button>
-          <button className={tab === "hero" ? "on" : ""} onClick={() => setTab("hero")}>Hero banner</button>
-          <button className={tab === "design" ? "on" : ""} onClick={() => setTab("design")}>Store design</button>
-          <button className={tab === "sections" ? "on" : ""} onClick={() => setTab("sections")}>Sections</button>
-          <button className={tab === "photos" ? "on" : ""} onClick={() => setTab("photos")}>Photos</button>
-          <button className={tab === "coupons" ? "on" : ""} onClick={() => setTab("coupons")}>Coupons</button>
-          <button className={tab === "subscribers" ? "on" : ""} onClick={() => setTab("subscribers")}>Subscribers</button>
+        <a className="adm-brand" href="#" aria-label="Pathan Perfumes, back to the store">
+          <Mark className="adm-mark" />
+          <span><b>Pathan Perfumes</b><span>Store admin</span></span>
+        </a>
+        <nav className="adm-nav" aria-label="Admin sections">
+          {NAV.map(([k, label, icon]) => (
+            <button key={k} type="button" className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
+              <Icon name={icon} size={20} /><span>{label}</span>
+              {k === "orders" && toConfirm > 0 && <i className="adm-badge" aria-label={`${toConfirm} to confirm`}>{toConfirm}</i>}
+            </button>
+          ))}
         </nav>
-        <div className="adm-me">{user.name}<a href="#">Back to store</a></div>
+        <div className="adm-me">
+          <span className="adm-who"><span className="adm-av" aria-hidden="true">{(user.name || "A").trim()[0].toUpperCase()}</span>{user.name}</span>
+          <a className="adm-back" href="#"><Icon name="exit" size={18} /><span>Back to store</span></a>
+        </div>
       </aside>
-      <main className="adm-main">{tab === "orders" ? <Orders /> : tab === "stock" ? <Products /> : tab === "hero" ? <HeroSlides /> : tab === "design" ? <StoreDesign /> : tab === "sections" ? <Sections /> : tab === "photos" ? <Photos /> : tab === "coupons" ? <Coupons /> : <Subscribers />}</main>
+      <main className="adm-main">
+        <p className="adm-eye">{note}</p>
+        <div className="adm-view" key={tab}><Page /></div>
+      </main>
     </div>
   );
 }

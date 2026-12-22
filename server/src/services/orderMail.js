@@ -2,6 +2,8 @@ import { query } from "../config/db.js";
 import { sendMail } from "./notify.js";
 import { emailContext, photoUrl } from "./emailContext.js";
 import { orderEmail } from "./emailTemplates.js";
+import { getOrder } from "../repositories/adminRepo.js";
+import { idByOrderNo } from "../repositories/orderRepo.js";
 
 /**
  * Tells the customer by email when an admin moves their order along (accepted, packed, shipped, …).
@@ -26,4 +28,17 @@ export async function sendStatusEmail(order, note) {
 
   const mail = orderEmail({ order: { ...order, items }, note, ctx: await emailContext() });
   if (mail) await sendMail({ to, ...mail });
+}
+
+/**
+ * After an order confirmed itself (placed or paid, with no perfume the owner confirms by hand), send the customer
+ * the same "your order is confirmed" email an admin's confirm would. Fire and forget: it never delays or fails the order.
+ */
+export function mailIfAutoConfirmed(result) {
+  if (!result?.autoConfirmed || !result.orderNo) return;
+  (async () => {
+    const id = await idByOrderNo(result.orderNo);
+    const order = id && (await getOrder(id));
+    if (order) await sendStatusEmail(order, "");
+  })().catch((err) => console.error(`Confirmation email for ${result.orderNo} failed:`, err.message));
 }

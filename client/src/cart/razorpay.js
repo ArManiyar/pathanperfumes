@@ -15,11 +15,20 @@ function load() {
   return loading;
 }
 
+// The shopper's choice at checkout opens Razorpay on that method only; "other" shows every method Razorpay offers.
+const ONLY = {
+  upi: { name: "Pay by UPI", instruments: [{ method: "upi" }] },
+  card: { name: "Pay by card", instruments: [{ method: "card" }] },
+};
+const displayFor = (method) => ONLY[method]
+  ? { display: { blocks: { only: ONLY[method] }, sequence: ["block.only"], preferences: { show_default_blocks: false } } }
+  : undefined;
+
 /**
  * Opens the payment window. Resolves { paid: true, response } when Razorpay reports success,
  * or { paid: false, error } when the customer closes it (error holds the last failure, if any).
  */
-export async function openCheckout({ keyId, orderId, amount, currency, orderNo, prefill }) {
+export async function openCheckout({ keyId, orderId, amount, currency, orderNo, prefill, method }) {
   await load();
   return new Promise((resolve) => {
     let lastError = "";
@@ -32,7 +41,8 @@ export async function openCheckout({ keyId, orderId, amount, currency, orderNo, 
       description: `Order ${orderNo}`,
       prefill,
       notes: { order_no: orderNo },
-      theme: { color: "#7c4b35" },
+      theme: { color: "#9A5428" },
+      config: displayFor(method),
       handler: (response) => resolve({ paid: true, response }),
       modal: { ondismiss: () => resolve({ paid: false, error: lastError }), confirm_close: true },
     });

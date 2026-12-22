@@ -24,7 +24,8 @@ const toOrder = (o) => ({
   customer: { name: o.customer_name, phone: o.customer_phone, email: o.customer_email },
   address: { line1: o.ship_line1, city: o.ship_city, state: o.ship_state, pincode: o.ship_pincode },
   payment: { method: o.payment_method, status: o.payment_status, razorpayOrderId: o.razorpay_order_id ?? null, razorpayPaymentId: o.razorpay_payment_id ?? null, paidAt: o.paid_at ?? null },
-  subtotal: o.subtotal, shippingFee: o.shipping_fee, couponCode: o.coupon_code ?? null, discount: o.discount ?? 0, total: o.total,
+  subtotal: o.subtotal, shippingFee: o.shipping_fee, delivery: o.delivery_speed || "standard",
+  giftWrap: Boolean(o.gift_wrap), giftFee: o.gift_fee ?? 0, giftNote: o.gift_note ?? null, couponCode: o.coupon_code ?? null, discount: o.discount ?? 0, total: o.total,
   courier: o.courier, trackingNo: o.tracking_no, expectedDelivery: ymd(o.expected_delivery), createdAt: o.created_at, updatedAt: o.updated_at,
   ...(o.summary !== undefined && { summary: o.summary }),
 });
@@ -59,7 +60,27 @@ export async function listOrders({ status, q, page, limit }) {
 export async function getOrder(id, db) {
   const [o] = await query("SELECT * FROM orders WHERE id = ?", [id], db);
   if (!o) return null;
-  const items = await query("SELECT product_name, size_ml, sku, unit_price, qty FROM order_items WHERE order_id = ?", [id], db);
+  // Each line with its perfume's photo and today's stock, so packing can check the shelf before confirming.
+  const items = await query(
+    `SELECT i.product_name, i.size_ml, i.sku, i.unit_price, i.qty, v.stock, p.image, p.slug, p.manual_confirm
+       FROM order_items i
+       LEFT JOIN product_variants v ON v.id = i.variant_id
+       LEFT JOIN products p ON p.id = v.product_id
+      WHERE i.order_id = ?`, [id], db
+  );
+  // The same customer's other orders: by account, or by phone number once the account is gone.
+  const who = o.user_id ? ["(user_id = ? OR customer_phone = ?)", [o.user_id, o.customer_phone]] : ["customer_phone = ?", [o.customer_phone]];
+  const [[agg], recent] = await Promise.all([
+    query(
+      `SELECT COUNT(*) AS n, MIN(created_at) AS first,
+              COALESCE(SUM(CASE WHEN status NOT IN ('awaiting','cancelled','returned') THEN total ELSE 0 END), 0) AS spent
+         FROM orders WHERE ${who[0]}`, who[1], db
+    ),
+    query(
+      `SELECT id, order_no, status, total, created_at FROM orders
+        WHERE id <> ? AND ${who[0]} ORDER BY created_at DESC LIMIT 5`, [id, ...who[1]], db
+    ),
+  ]);
   const events = await query(
     `SELECT e.from_status, e.to_status, e.note, e.created_at, u.name AS admin_name
        FROM order_events e LEFT JOIN users u ON u.id = e.admin_id
@@ -67,7 +88,13 @@ export async function getOrder(id, db) {
   );
   return {
     ...toOrder(o),
-    items: items.map((i) => ({ name: i.product_name, sizeMl: i.size_ml, sku: i.sku, unitPrice: i.unit_price, qty: i.qty })),
+    items: items.map((i) => ({ name: i.product_name, sizeMl: i.size_ml, sku: i.sku, unitPrice: i.unit_price, qty: i.qty,
+      stockNow: i.stock ?? null, image: i.image || "", slug: i.slug ?? null, manualConfirm: Boolean(i.manual_confirm) })),
+    hasAccount: Boolean(o.user_id),
+    customerHistory: {
+      orders: Number(agg.n), spent: Number(agg.spent), firstOrderAt: agg.first,
+      recent: recent.map((r) => ({ id: r.id, orderNo: r.order_no, status: r.status, total: r.total, createdAt: r.created_at })),
+    },
     events: events.map((e) => ({ from: e.from_status, to: e.to_status, note: e.note, at: e.created_at, by: e.admin_name })),
   };
 }
@@ -212,7 +239,7 @@ const OPEN = "('awaiting','pending','confirmed','packed','shipped')";
 
 async function loadProducts(where, params, db) {
   const rows = await query(
-    `SELECT id, slug, name, brand, description, category, image, notes_top, notes_heart, notes_base, section_id, is_active
+    `SELECT id, slug, name, brand, description, category, image, notes_top, notes_heart, notes_base, section_id, is_active, manual_confirm
        FROM products WHERE ${where} ORDER BY created_at DESC, name`, params, db);
   const vs = rows.length
     ? await query("SELECT id, product_id, size_ml, price, stock, sku FROM product_variants WHERE product_id IN (?) ORDER BY size_ml", [rows.map((r) => r.id)], db)
@@ -220,6 +247,7 @@ async function loadProducts(where, params, db) {
   return rows.map((r) => ({
     id: r.id, slug: r.slug, name: r.name, brand: r.brand, description: r.description, category: r.category, image: r.image,
     notes: { top: r.notes_top, heart: r.notes_heart, base: r.notes_base }, sectionId: r.section_id ?? null, isActive: Boolean(r.is_active),
+    manualConfirm: Boolean(r.manual_confirm),
     variants: vs.filter((v) => v.product_id === r.id).map((v) => ({ id: v.id, sizeMl: v.size_ml, price: v.price, stock: v.stock, sku: v.sku })),
   }));
 }

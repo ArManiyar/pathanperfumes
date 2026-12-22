@@ -26,20 +26,27 @@ async function postWithPassword(path, { password, ...body }, signedIn) {
   return request(path, { method: "POST", body: { ...body, encryptedPassword }, signedIn });
 }
 
+/** Where to come back to after signing in (for example the checkout), kept for this tab only. */
+const RETURN_KEY = "pp_return";
+export const takeReturn = () => { try { const r = sessionStorage.getItem(RETURN_KEY); sessionStorage.removeItem(RETURN_KEY); return r; } catch { return null; } };
+function goTo(page, returnTo) {
+  try { if (returnTo && !/^#(signin|signup|forgot|verify)$/.test(returnTo)) sessionStorage.setItem(RETURN_KEY, returnTo); } catch { /* storage unavailable */ }
+  window.location.hash = page;
+}
+
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [checked, setChecked] = useState(false); // false while a saved session is still being confirmed
-  const [panel, setPanel] = useState(null); // null (closed) | "signin" | "signup" | "forgot" | "account" | "orders"
 
   useEffect(() => {
     let live = true;
     let restoring = true;
     const stop = watchSession((next, reason) => {
       setUser(next);
-      if (reason === "expired" && !restoring) setPanel("signin"); // it ended while they were using the site
+      if (reason === "expired" && !restoring) goTo("signin", window.location.hash); // it ended while they were using the site
     });
     restoreSession().finally(() => { restoring = false; if (live) setChecked(true); });
     return () => { live = false; stop(); };
@@ -48,9 +55,12 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => ({
     user,
     checked,
-    panel,
-    open: (p) => setPanel((p === "account" || p === "orders") && !user ? "signin" : p || (user ? "account" : "signin")),
-    close: () => setPanel(null),
+    /** Opens an account page: signin | signup | forgot | account | orders. Pages that need an account send guests to sign in first. */
+    open: (p, returnTo) => {
+      const page = p || (user ? "account" : "signin");
+      if ((page === "account" || page === "orders") && !user) return goTo("signin", `#${page}`);
+      goTo(page, returnTo);
+    },
     signOut,
     signIn: (identifier, password) => signInWith(() => postWithPassword("/login", { identifier, password })),
     signUp: (form) => postWithPassword("/register", form),
@@ -61,7 +71,7 @@ export function AuthProvider({ children }) {
     resetPassword: (ticket, password) => postWithPassword("/forgot/reset", { ticket, password }),
     requestDelete: (password) => postWithPassword("/delete/request", { password }, true),
     confirmDelete: (code) => request("/me", { method: "DELETE", body: { code }, signedIn: true }).then(forgetSession),
-  }), [user, checked, panel]);
+  }), [user, checked]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

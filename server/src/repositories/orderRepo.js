@@ -2,9 +2,8 @@ import { randomBytes, randomUUID } from "crypto";
 import { query, withTransaction } from "../config/db.js";
 import { HttpError } from "../utils/errors.js";
 import { applyCoupon, previewCoupon, ymd } from "./adminRepo.js";
-
-const freeShippingMin = () => Number(process.env.FREE_SHIPPING_MIN) || 999;
-const shippingFee = () => (process.env.SHIPPING_FEE !== undefined ? Number(process.env.SHIPPING_FEE) : 99);
+import * as settings from "./settingsRepo.js";
+import { freeShippingMin, shippingFee } from "./settingsRepo.js";
 const r2 = (n) => Math.round(n * 100) / 100;
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 characters, no 0/O/1/I
 const newOrderNo = () => "PP-" + [...randomBytes(6)].map((b) => CODE_CHARS[b % 32]).join("");
@@ -13,9 +12,9 @@ const newOrderNo = () => "PP-" + [...randomBytes(6)].map((b) => CODE_CHARS[b % 3
  * Prices a cart from the database (the browser's prices are never trusted) and checks stock.
  * lock=true (placing an order) holds the rows and counts a coupon use; lock=false is a preview.
  */
-async function priceCart(db, items, couponCode, lock) {
+async function priceCart(db, items, couponCode, lock, extras = {}) {
   const rows = await query(
-    `SELECT v.id, v.sku, v.size_ml, v.price, v.stock, p.name, p.is_active
+    `SELECT v.id, v.sku, v.size_ml, v.price, v.stock, p.name, p.is_active, p.manual_confirm
        FROM product_variants v JOIN products p ON p.id = v.product_id
       WHERE v.id IN (?) ORDER BY v.id ${lock ? "FOR UPDATE" : ""}`,
     [items.map((i) => i.variantId)], db
@@ -34,25 +33,46 @@ async function priceCart(db, items, couponCode, lock) {
   subtotal = r2(subtotal);
   let coupon = { code: null, discount: 0 };
   if (couponCode) coupon = lock ? await applyCoupon(db, couponCode, subtotal) : await previewCoupon(couponCode, subtotal, db);
-  const shipping = subtotal - coupon.discount >= freeShippingMin() ? 0 : shippingFee();
-  return { lines, subtotal, discount: coupon.discount, couponCode: coupon.code, shipping, total: r2(subtotal - coupon.discount + shipping) };
+  // Express and gift wrapping are priced from the owner's settings; asking for one that is switched off is refused.
+  const { checkout } = await settings.get();
+  const delivery = extras.delivery === "express" ? "express" : "standard";
+  if (delivery === "express" && !checkout.express.enabled) throw new HttpError(409, "Express delivery is not available right now. Please choose standard delivery", "EXTRA_UNAVAILABLE");
+  if (extras.giftWrap && !checkout.giftWrap.enabled) throw new HttpError(409, "Gift wrapping is not available right now", "EXTRA_UNAVAILABLE");
+  const shipping = delivery === "express" ? Number(checkout.express.price) : (subtotal - coupon.discount >= freeShippingMin() ? 0 : shippingFee());
+  const giftFee = extras.giftWrap ? Number(checkout.giftWrap.price) : 0;
+  return {
+    lines, subtotal, discount: coupon.discount, couponCode: coupon.code, shipping, delivery, giftWrap: Boolean(extras.giftWrap), giftFee,
+    total: r2(subtotal - coupon.discount + shipping + giftFee),
+  };
 }
 
-export async function quote(items, couponCode) {
-  const { subtotal, discount, couponCode: code, shipping, total } = await priceCart(undefined, items, couponCode, false);
-  return { subtotal, discount, couponCode: code, shipping, total };
+export async function quote(items, couponCode, extras) {
+  const { subtotal, discount, couponCode: code, shipping, delivery, giftWrap, giftFee, total } = await priceCart(undefined, items, couponCode, false, extras);
+  return { subtotal, discount, couponCode: code, shipping, delivery, giftWrap, giftFee, total };
 }
+
+/** A new order confirms itself unless one of its perfumes is marked for the owner to confirm by hand. */
+const needsOwner = (db, orderId) =>
+  query(
+    `SELECT 1 FROM order_items i JOIN product_variants v ON v.id = i.variant_id JOIN products p ON p.id = v.product_id
+      WHERE i.order_id = ? AND p.manual_confirm = 1 LIMIT 1`, [orderId], db
+  ).then((r) => r.length > 0);
+const autoConfirm = async (db, orderId) => {
+  await query("UPDATE orders SET status = 'confirmed' WHERE id = ? AND status = 'pending'", [orderId], db);
+  await logEvent(db, orderId, "pending", "confirmed", "Confirmed automatically");
+};
 
 /**
  * Place an order. Everything happens in one transaction: if anything fails, nothing is saved.
- * Cash on delivery goes straight to 'pending'. Online orders wait in 'awaiting' (stock and coupon held) until
+ * Cash on delivery goes straight to 'pending', then on to 'confirmed' unless a perfume in it needs the owner (see needsOwner). Online orders wait in 'awaiting' (stock and coupon held) until
  * markPaid() confirms the payment, or releaseOrder() gives everything back.
  */
-export const placeOrder = ({ user, items, address, couponCode, paymentMethod = "cod" }) =>
+export const placeOrder = ({ user, items, address, couponCode, paymentMethod = "cod", extras = {} }) =>
   withTransaction(async (db) => {
     const online = paymentMethod === "online";
     const status = online ? "awaiting" : "pending";
-    const p = await priceCart(db, items, couponCode, true);
+    const p = await priceCart(db, items, couponCode, true, extras);
+    const giftNote = p.giftWrap && extras.giftNote ? extras.giftNote : null;
     const id = randomUUID();
     let orderNo;
     for (let attempt = 0; ; attempt++) {
@@ -60,10 +80,10 @@ export const placeOrder = ({ user, items, address, couponCode, paymentMethod = "
       try {
         await query(
           `INSERT INTO orders (id, order_no, user_id, customer_name, customer_phone, customer_email, ship_line1, ship_city, ship_state, ship_pincode,
-             status, payment_method, payment_status, subtotal, shipping_fee, coupon_code, discount, total)
-           VALUES (?,?,?,?,?,?,?,?,?,?, ?, ?, 'unpaid', ?,?,?,?,?)`,
+             status, payment_method, payment_status, subtotal, shipping_fee, delivery_speed, gift_wrap, gift_fee, gift_note, coupon_code, discount, total)
+           VALUES (?,?,?,?,?,?,?,?,?,?, ?, ?, 'unpaid', ?,?,?,?,?,?,?,?,?)`,
           [id, orderNo, user.id, address.name, address.phone, user.email || null, address.line1, address.city, address.state, address.pincode,
-           status, online ? "online" : "cod", p.subtotal, p.shipping, p.couponCode, p.discount, p.total], db
+           status, online ? "online" : "cod", p.subtotal, p.shipping, p.delivery, p.giftWrap ? 1 : 0, p.giftFee, giftNote, p.couponCode, p.discount, p.total], db
         );
         break;
       } catch (e) {
@@ -78,7 +98,12 @@ export const placeOrder = ({ user, items, address, couponCode, paymentMethod = "
     }
     await query("INSERT INTO order_events (id, order_id, from_status, to_status, note) VALUES (?,?,?,?,?)",
       [randomUUID(), id, null, status, online ? "Order created by customer, waiting for online payment" : "Order placed by customer (cash on delivery)"], db);
-    return { id, orderNo, status, paymentMethod: online ? "online" : "cod", subtotal: p.subtotal, discount: p.discount, shipping: p.shipping, total: p.total };
+    const autoConfirmed = !online && !p.lines.some(({ v }) => v.manual_confirm);
+    if (autoConfirmed) await autoConfirm(db, id);
+    return {
+      id, orderNo, status: autoConfirmed ? "confirmed" : status, autoConfirmed, paymentMethod: online ? "online" : "cod", subtotal: p.subtotal, discount: p.discount, couponCode: p.couponCode,
+      shipping: p.shipping, delivery: p.delivery, giftWrap: p.giftWrap, giftFee: p.giftFee, total: p.total,
+    };
   });
 
 // ---------- online payment ----------
@@ -87,6 +112,9 @@ const logEvent = (db, orderId, from, to, note) =>
 
 export const attachRazorpayOrder = (id, razorpayOrderId) =>
   query("UPDATE orders SET razorpay_order_id = ? WHERE id = ? AND status = 'awaiting'", [razorpayOrderId, id]);
+
+/** An order's id from its order number (for the confirmation email after an automatic confirm). */
+export const idByOrderNo = (orderNo) => query("SELECT id FROM orders WHERE order_no = ?", [orderNo]).then((r) => r[0]?.id ?? null);
 
 /** A customer's own order, by order number. */
 export async function findForUser(userId, orderNo) {
@@ -114,7 +142,9 @@ export const markPaid = ({ razorpayOrderId, razorpayPaymentId, via }) =>
     await logEvent(db, o.id, o.status, to, late
       ? `Payment ${razorpayPaymentId} received after the order was ${o.status}. Refund it from the Razorpay dashboard, then record the refund here`
       : `Paid online, Razorpay payment ${razorpayPaymentId} (${via})`);
-    return { orderNo: o.order_no, status: to, paymentStatus: "paid", late };
+    const autoConfirmed = !late && !(await needsOwner(db, o.id));
+    if (autoConfirmed) await autoConfirm(db, o.id);
+    return { orderNo: o.order_no, status: autoConfirmed ? "confirmed" : to, paymentStatus: "paid", late, autoConfirmed };
   });
 
 /** Cancel an unpaid online order and give back its stock and coupon use. Does nothing unless it is still awaiting payment. */
@@ -139,7 +169,7 @@ export const staleAwaiting = (minutes) =>
  */
 export async function listForUser(userId, limit = 50) {
   const orders = await query(
-    `SELECT id, order_no, status, payment_method, payment_status, subtotal, shipping_fee, coupon_code, discount, total,
+    `SELECT id, order_no, status, payment_method, payment_status, subtotal, shipping_fee, delivery_speed, gift_wrap, gift_fee, gift_note, coupon_code, discount, total,
             ship_line1, ship_city, ship_state, ship_pincode, courier, tracking_no, expected_delivery, created_at, updated_at
        FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`,
     [userId, limit]
@@ -160,7 +190,8 @@ export async function listForUser(userId, limit = 50) {
   return orders.map((o) => ({
     orderNo: o.order_no, status: o.status, createdAt: o.created_at, updatedAt: o.updated_at,
     payment: { method: o.payment_method, status: o.payment_status },
-    subtotal: Number(o.subtotal), shippingFee: Number(o.shipping_fee), couponCode: o.coupon_code ?? null, discount: Number(o.discount ?? 0), total: Number(o.total),
+    subtotal: Number(o.subtotal), shippingFee: Number(o.shipping_fee), delivery: o.delivery_speed || "standard",
+    giftWrap: Boolean(o.gift_wrap), giftFee: Number(o.gift_fee ?? 0), giftNote: o.gift_note ?? null, couponCode: o.coupon_code ?? null, discount: Number(o.discount ?? 0), total: Number(o.total),
     address: { line1: o.ship_line1, city: o.ship_city, state: o.ship_state, pincode: o.ship_pincode },
     courier: o.courier ?? null, trackingNo: o.tracking_no ?? null, expectedDelivery: ymd(o.expected_delivery),
     items: items.filter((i) => i.order_id === o.id).map((i) => ({ name: i.product_name, brand: i.brand || null, sizeMl: i.size_ml, unitPrice: Number(i.unit_price), qty: i.qty })),

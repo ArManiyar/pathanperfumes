@@ -6,6 +6,7 @@ import { normalizePhone } from "../utils/contact.js";
 import * as orders from "../repositories/orderRepo.js";
 import * as payments from "../services/paymentService.js";
 import { isEnabled as onlineEnabled } from "../services/razorpay.js";
+import { mailIfAutoConfirmed } from "../services/orderMail.js";
 
 const router = Router();
 
@@ -46,6 +47,14 @@ function parseAddress(a = {}) {
   };
 }
 
+/** Express delivery and gift wrapping. Their prices come from the store settings, never from the browser. */
+function parseExtras(b = {}) {
+  const delivery = b.delivery ?? "standard";
+  if (!["standard", "express"].includes(delivery)) throw new HttpError(400, "Choose standard or express delivery");
+  const giftNote = typeof b.giftNote === "string" ? b.giftNote.trim().slice(0, 200) : "";
+  return { delivery, giftWrap: b.giftWrap === true, giftNote };
+}
+
 const couponOf = (v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 20) : undefined);
 
 const paymentMethods = () => (onlineEnabled() ? ["cod", "online"] : ["cod"]);
@@ -56,7 +65,7 @@ const orderNoOf = (v) => {
 
 // Price a cart (and an optional coupon) without saving anything. Works signed out.
 router.post("/quote", asyncHandler(async (req, res) => {
-  res.json({ ...(await orders.quote(parseItems(req.body?.items), couponOf(req.body?.couponCode))), paymentMethods: paymentMethods() });
+  res.json({ ...(await orders.quote(parseItems(req.body?.items), couponOf(req.body?.couponCode), parseExtras(req.body))), paymentMethods: paymentMethods() });
 }));
 
 // Place an order: cash on delivery, or online through Razorpay. Customers must be signed in.
@@ -65,11 +74,13 @@ router.post("/", protect, asyncHandler(async (req, res) => {
   if (!paymentMethods().includes(paymentMethod)) {
     throw new HttpError(400, paymentMethod === "online" ? "Online payment is not available right now. Please choose cash on delivery" : "Choose a payment method");
   }
-  const { id, ...order } = await orders.placeOrder({
+  const { id, autoConfirmed, ...order } = await orders.placeOrder({
     user: req.user, items: parseItems(req.body?.items), address: parseAddress(req.body?.address), couponCode: couponOf(req.body?.couponCode), paymentMethod,
+    extras: parseExtras(req.body),
   });
   if (paymentMethod === "online") order.razorpay = await payments.startPayment({ id, ...order });
   res.status(201).json(order);
+  mailIfAutoConfirmed({ autoConfirmed, orderNo: order.orderNo });
 }));
 
 // Razorpay Checkout finished: check the signature and mark the order paid.

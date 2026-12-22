@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { authFetch } from "./session.js";
-import { inr } from "../data/dummy.js";
+import { inr } from "../lib/catalog.js";
 import { Icon } from "../components/Icons.jsx";
 
 /** What each status is called for the customer. */
@@ -88,12 +88,14 @@ function Order({ o }) {
         <ul>
           {o.items.map((i, n) => <li key={n}><span>{i.name}, {i.sizeMl} ml × {i.qty}</span><span>{inr(i.unitPrice * i.qty)}</span></li>)}
           {o.discount > 0 && <li><span>Coupon {o.couponCode}</span><span>−{inr(o.discount)}</span></li>}
-          <li><span>Shipping</span><span>{o.shippingFee ? inr(o.shippingFee) : "Free"}</span></li>
+          <li><span>{o.delivery === "express" ? "Express delivery" : "Delivery"}</span><span>{o.shippingFee ? inr(o.shippingFee) : "Free"}</span></li>
+          {o.giftWrap && <li><span>Gift wrapping</span><span>{inr(o.giftFee)}</span></li>}
           <li className="myo-sum"><span>Total</span><span>{inr(o.total)}</span></li>
         </ul>
         <dl>
           <div><dt>Delivering to</dt><dd>{o.address.line1}, {o.address.city}, {o.address.state} {o.address.pincode}</dd></div>
           <div><dt>Payment</dt><dd>{payment}</dd></div>
+          {o.giftNote && <div><dt>Card message</dt><dd>“{o.giftNote}”</dd></div>}
         </dl>
       </details>
     </li>
@@ -101,7 +103,7 @@ function Order({ o }) {
 }
 
 /** The signed-in customer's orders and where each one has got to. Checks again every minute and when the tab comes back. */
-export default function MyOrders({ onBack }) {
+export default function MyOrders() {
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,15 +130,11 @@ export default function MyOrders({ onBack }) {
 
   return (
     <div className="myorders">
-      <h2>My orders</h2>
-      {error && <p className="auth-error" role="alert">{error}</p>}
-      {!orders && !error && <p className="auth-meta" role="status">Loading your orders…</p>}
-      {orders && orders.length === 0 && <p className="auth-meta">You have not placed any orders yet.</p>}
+      {error && <p className="err" role="alert">{error}</p>}
+      {!orders && !error && <p className="hint" role="status">Loading your orders…</p>}
+      {orders && orders.length === 0 && <p className="hint">You have not placed any orders yet. <a href="#shop">See all perfumes</a>.</p>}
       {orders && orders.length > 0 && <ul className="myo-list" aria-busy={busy}>{orders.map((o) => <Order key={o.orderNo} o={o} />)}</ul>}
-      <p className="auth-switch">
-        <button type="button" className="auth-link" onClick={load} disabled={busy}>{busy ? "Refreshing…" : "Refresh"}</button>
-        {onBack && <> · <button type="button" className="auth-link" onClick={onBack}>Back to account</button></>}
-      </p>
+      <p className="myo-refresh"><button type="button" className="linkbtn" onClick={load} disabled={busy}>{busy ? "Refreshing…" : "Refresh"}</button></p>
     </div>
   );
 }
