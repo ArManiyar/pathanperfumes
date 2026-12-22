@@ -111,6 +111,9 @@ export function parseRegister({ name, password, channel, email, phone } = {}) {
   return out;
 }
 
+/** A new password chosen on the forgot-password screen (same rules as sign-up). */
+export const parseNewPassword = (password) => { checkPasswordRules(password); return password; };
+
 export function parseLogin({ identifier, password } = {}) {
   if (typeof password !== "string" || !password || password.length > 200) throw new HttpError(400, "Password is required");
   return { ...parseIdentifier(identifier), password };

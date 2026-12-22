@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icons.jsx";
 import { useAuth } from "./AuthContext.jsx";
 import MyOrders from "./MyOrders.jsx";
@@ -68,6 +68,9 @@ const BRAND = {
   signup: { lead: "Find the attar", rest: "that suits you",
     points: ["Follow every order in My orders", "An email as it is packed and shipped", "Checkout that remembers your name and number"] },
   verify: { lead: "One small step", rest: "and you are in" },
+  forgot: { lead: "Locked out?", rest: "We will get you back in",
+    points: ["A code to your email or phone", "Takes under a minute", "Your bag and orders stay safe"] },
+  "forgot-done": { lead: "All set,", rest: "welcome back in" },
   account: { lead: "Good to see", rest: "you again" },
   orders: { lead: "Every order,", rest: "in one place" },
   "delete-password": { lead: "Before you go,", rest: "one last check" },
@@ -76,7 +79,7 @@ const BRAND = {
 };
 
 function Brand({ view }) {
-  const b = BRAND[view] || BRAND.signin;
+  const b = BRAND[view] || (view.startsWith("forgot") ? BRAND.forgot : BRAND.signin);
   return (
     <aside className="auth-brand" aria-hidden="true">
       <Logo className="auth-brand-logo" plain />
@@ -106,11 +109,60 @@ function useCountdown() {
   return [left, setLeft];
 }
 
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** Six boxes for a 6-digit code. Typing moves on, Backspace moves back, and a pasted or autofilled code fills them all. */
+function CodeBoxes({ value, onChange, label = "6-digit code" }) {
+  const boxes = useRef([]);
+  const digits = Array.from({ length: 6 }, (_, i) => value[i] || "");
+  const focus = (i) => boxes.current[Math.max(0, Math.min(5, i))]?.focus();
+  const fill = (i, typed) => {
+    const got = typed.replace(/\D/g, "");
+    if (!got) return;
+    const next = [...digits];
+    got.slice(0, 6 - i).split("").forEach((d, k) => { next[i + k] = d; });
+    onChange(next.join(""));
+    focus(i + got.length);
+  };
+  const onKey = (i) => (e) => {
+    if (e.key === "Backspace" && !digits[i]) { e.preventDefault(); const next = [...digits]; next[i - 1] = ""; onChange(next.join("")); focus(i - 1); }
+    else if (e.key === "ArrowLeft") focus(i - 1);
+    else if (e.key === "ArrowRight") focus(i + 1);
+  };
+  return (
+    <div className="auth-field">
+      <span className="auth-label" id="code-label">{label}</span>
+      <div className="code-boxes" role="group" aria-labelledby="code-label">
+        {digits.map((d, i) => (
+          <input key={i} ref={(el) => { boxes.current[i] = el; }} value={d} aria-label={`Digit ${i + 1}`}
+            inputMode="numeric" autoComplete={i === 0 ? "one-time-code" : "off"} autoFocus={i === 0}
+            onChange={(e) => { const t = e.target.value; if (!t) { const next = [...digits]; next[i] = ""; onChange(next.join("")); } else fill(i, d ? t.replace(d, "") || t : t); }}
+            onPaste={(e) => { e.preventDefault(); fill(i, e.clipboardData.getData("text")); }}
+            onKeyDown={onKey(i)} onFocus={(e) => e.target.select()} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Three short bars and "Step 2 of 3" for the forgot-password screens. */
+const Steps = ({ at }) => (
+  <div className="auth-steps">
+    <span className="auth-steps-bars" aria-hidden="true">{[1, 2, 3].map((n) => <i key={n} className={n <= at ? "is-on" : ""} />)}</span>
+    <span className="auth-steps-text">Step {at} of 3</span>
+  </div>
+);
+
+/** A rule for the new password that ticks itself off as it is met. */
+const Rule = ({ ok, children }) => (
+  <li className={ok ? "is-met" : ""}><span className="auth-rule-dot" aria-hidden="true"><Icon name="check" size={12} /></span>{children}<span className="sr-only">{ok ? " (done)" : " (not yet)"}</span></li>
+);
+
 export default function AuthModal() {
   const auth = useAuth();
   const { panel, close, user } = auth;
 
-  const [view, setView] = useState("signin"); // signin | signup | verify | account | orders | delete-password | delete-code | deleted
+  const [view, setView] = useState("signin"); // signin | signup | verify | forgot | forgot-code | forgot-password | forgot-done | account | orders | delete-password | delete-code | deleted
   const [pending, setPending] = useState(null); // { identifier, destination } while waiting for a code
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -119,11 +171,15 @@ export default function AuthModal() {
   const [intl, setIntl] = useState(false); // a mobile number typed with its own country code (+44...) loses the +91
   const [wait, setWait] = useCountdown();
   const [greet, setGreet] = useState(null); // the "Welcome back" card: { name } after a sign-in
+  const [draft, setDraft] = useState(""); // the email or phone typed last, carried between sign-in and forgot password
+  const [reset, setReset] = useState(null); // forgot password: { identifier, destination, channel, ticket }
+  const [code, setCode] = useState("");
+  const [pw, setPw] = useState({ a: "", b: "" });
 
 
   // Each time the dialog is opened, start on the right screen.
   useEffect(() => {
-    if (panel) { setView(panel); setError(""); setNotice(""); setPending(null); }
+    if (panel) { setView(panel); setError(""); setNotice(""); setPending(null); setReset(null); }
   }, [panel]);
 
   useEffect(() => {
@@ -190,6 +246,54 @@ export default function AuthModal() {
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
 
+  // ---------- forgot password ----------
+  const startForgot = (from) => { setDraft(from || draft); go("forgot"); };
+
+  const sendResetCode = async (identifier) => {
+    const info = await auth.forgot(identifier);
+    setReset({ identifier, destination: info.destination || identifier, channel: info.channel });
+    setCode("");
+    setWait(info.resendAfterSeconds || 60);
+  };
+
+  const onForgot = run(async ({ identifier }) => {
+    const id = identifier.trim();
+    setDraft(id);
+    await sendResetCode(id);
+    setView("forgot-code");
+  });
+
+  const onForgotResend = async () => {
+    setBusy(true); setError(""); setNotice("");
+    try { await sendResetCode(reset.identifier); setNotice("A new code is on its way."); }
+    catch (err) { setError(err.message); } finally { setBusy(false); }
+  };
+
+  const onForgotVerify = run(async () => {
+    if (code.length !== 6) throw new Error("Enter all 6 digits of the code.");
+    const { ticket } = await auth.forgotVerify(reset.identifier, code);
+    setReset((r) => ({ ...r, ticket }));
+    setPw({ a: "", b: "" });
+    setView("forgot-password");
+  });
+
+  const pwLong = pw.a.length >= 8;
+  const pwMatch = pw.a.length > 0 && pw.a === pw.b;
+  const onForgotSave = run(async () => {
+    if (!pwLong) throw new Error("Your new password needs at least 8 characters.");
+    if (!pwMatch) throw new Error("The two passwords are not the same. Type it again.");
+    try {
+      await auth.resetPassword(reset.ticket, pw.a);
+    } catch (err) {
+      if (err.code !== "RESET_EXPIRED") throw err;
+      go("forgot"); // too slow, or used already: start again from the email or phone
+      setError("That took a little too long. Ask for a new code to try again.");
+      return;
+    }
+    setPw({ a: "", b: "" });
+    go("forgot-done");
+  });
+
   const onDeleteRequest = run(async ({ password }) => {
     const info = await auth.requestDelete(password);
     showCodeStep(null, info, `For your safety we sent a code to ${info.destination}. Enter it to delete your account.`, "delete-code");
@@ -237,8 +341,10 @@ export default function AuthModal() {
           <form onSubmit={onSignIn} className="auth-form">
             <h2>Welcome back</h2>
             <p className="auth-meta">Sign in to see your orders and check out faster.</p>
-            <Field label="Email or phone number" name="identifier" autoComplete="username" placeholder="you@example.com" required autoFocus />
+            <Field label="Email or phone number" name="identifier" autoComplete="username" placeholder="you@example.com" required autoFocus
+              defaultValue={draft} onInput={(e) => setDraft(e.currentTarget.value.trim())} />
             <PasswordField id="signin-password" label="Password" name="password" autoComplete="current-password" required />
+            <p className="auth-forgot-row"><button type="button" className="auth-link auth-forgot" onClick={() => startForgot()}>Forgot password?</button></p>
             {messages()}
             {submit("Sign in")}
             <p className="auth-switch">New to Pathan Perfumes? <button type="button" className="auth-link" onClick={() => go("signup")}>Create an account</button></p>
@@ -278,6 +384,68 @@ export default function AuthModal() {
             {submit("Verify and continue")}
             <p className="auth-switch">{resend()} · <button type="button" className="auth-link" onClick={() => go("signup")}>Change details</button></p>
           </form>
+        )}
+
+        {view === "forgot" && (
+          <form onSubmit={onForgot} className="auth-form auth-step-in" key="forgot">
+            <Steps at={1} />
+            <h2>Forgot your password?</h2>
+            <p className="auth-meta">No problem. Enter the email or phone number you sign in with and we will send you a code to reset it.</p>
+            <Field label="Email or phone number" name="identifier" autoComplete="username" placeholder="you@example.com" required autoFocus
+              defaultValue={draft} hint="A phone number works with or without +91." />
+            {messages()}
+            {submit("Send code")}
+            <p className="auth-switch">Remembered it? <button type="button" className="auth-link" onClick={() => go("signin")}>Back to sign in</button></p>
+          </form>
+        )}
+
+        {view === "forgot-code" && reset && (
+          <form onSubmit={onForgotVerify} className="auth-form auth-step-in" key="forgot-code">
+            <Steps at={2} />
+            <h2>Enter the code</h2>
+            <p className="auth-meta">If <strong>{reset.destination}</strong> has an account with us, we sent it a 6-digit code {reset.channel === "sms" ? "by text message" : "by email"}. It expires in 10 minutes.</p>
+            <CodeBoxes value={code} onChange={setCode} />
+            <div className="auth-resend">
+              <span aria-live="polite">{wait > 0 ? `You can resend in ${clock(wait)}` : "Did not get it?"}</span>
+              <button type="button" className="auth-link" onClick={onForgotResend} disabled={busy || wait > 0}>Resend code</button>
+            </div>
+            {messages()}
+            {submit("Verify")}
+            <button type="button" className="auth-back" onClick={() => go("forgot")}><Icon name="arrow" size={18} />Use a different email or phone</button>
+            <p className="auth-switch">Remembered it? <button type="button" className="auth-link" onClick={() => go("signin")}>Back to sign in</button></p>
+          </form>
+        )}
+
+        {view === "forgot-password" && reset?.ticket && (
+          <form onSubmit={onForgotSave} className="auth-form auth-step-in" key="forgot-password">
+            <Steps at={3} />
+            <h2>Set a new password</h2>
+            <p className="auth-meta">You will use it to sign in from now on.</p>
+            <PasswordField id="reset-password" label="New password" name="password" autoComplete="new-password" minLength={8} maxLength={72} required autoFocus
+              value={pw.a} onChange={(e) => setPw((p) => ({ ...p, a: e.target.value }))} />
+            <PasswordField id="reset-confirm" label="Type it again" name="confirm" autoComplete="new-password" maxLength={72} required
+              value={pw.b} onChange={(e) => setPw((p) => ({ ...p, b: e.target.value }))} />
+            <ul className="auth-rules" aria-label="Your new password">
+              <Rule ok={pwLong}>At least 8 characters</Rule>
+              <Rule ok={pwMatch}>Both passwords match</Rule>
+            </ul>
+            {messages()}
+            {submit("Save new password")}
+            <p className="auth-switch">Remembered it? <button type="button" className="auth-link" onClick={() => go("signin")}>Back to sign in</button></p>
+          </form>
+        )}
+
+        {view === "forgot-done" && (
+          <div className="auth-form auth-step-in" key="forgot-done">
+            <svg className="auth-done-mark" viewBox="0 0 96 96" width="84" height="84" aria-hidden="true">
+              <circle cx="48" cy="48" r="44" className="auth-done-bg" />
+              <circle cx="48" cy="48" r="44" className="auth-done-ring" pathLength="1" transform="rotate(-90 48 48)" />
+              <path d="M30 49l12 12 25-26" className="auth-done-tick" pathLength="1" />
+            </svg>
+            <h2>Password changed</h2>
+            <p className="auth-meta" role="status">You can now sign in with your new password. For your safety we signed you out on your other devices.</p>
+            <button className="btn btn-dark auth-submit" type="button" onClick={() => { setDraft(reset?.identifier || draft); go("signin"); }}>Sign in</button>
+          </div>
         )}
 
         {view === "account" && user && (

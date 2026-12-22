@@ -1,6 +1,6 @@
 import { HttpError } from "../utils/errors.js";
 import { emailContext } from "./emailContext.js";
-import { deleteCodeEmail, welcomeEmail } from "./emailTemplates.js";
+import { deleteCodeEmail, resetCodeEmail, welcomeEmail } from "./emailTemplates.js";
 
 /**
  * Sends a one-time code by email (SMTP) or SMS. Configure in .env (see .env.example).
@@ -9,10 +9,12 @@ import { deleteCodeEmail, welcomeEmail } from "./emailTemplates.js";
 
 const isProd = () => process.env.NODE_ENV === "production";
 
-const text = ({ code, purpose, ttlMinutes }) =>
-  purpose === "delete"
-    ? `Your Pathan Perfumes code to confirm deleting your account is ${code}. It expires in ${ttlMinutes} minutes. If you did not ask for this, do not share the code and change your password.`
-    : `Your Pathan Perfumes verification code is ${code}. It expires in ${ttlMinutes} minutes. Do not share it with anyone.`;
+const TEXT = {
+  delete: (code, ttl) => `Your Pathan Perfumes code to confirm deleting your account is ${code}. It expires in ${ttl} minutes. If you did not ask for this, do not share the code and change your password.`,
+  reset: (code, ttl) => `Your Pathan Perfumes password reset code is ${code}. It expires in ${ttl} minutes. If you did not ask for this, ignore this message and do not share the code.`,
+  register: (code, ttl) => `Your Pathan Perfumes verification code is ${code}. It expires in ${ttl} minutes. Do not share it with anyone.`,
+};
+const text = ({ code, purpose, ttlMinutes }) => (TEXT[purpose] || TEXT.register)(code, ttlMinutes);
 
 const notConfigured = (what) =>
   new HttpError(503, `${what} is not set up on this server yet`, "DELIVERY_NOT_CONFIGURED");
@@ -46,7 +48,7 @@ export async function sendMail({ to, subject, text: body, html, attachments }) {
 }
 
 async function sendEmail({ destination, name, code, purpose, ttlMinutes }) {
-  const template = purpose === "delete" ? deleteCodeEmail : welcomeEmail;
+  const template = { delete: deleteCodeEmail, reset: resetCodeEmail }[purpose] || welcomeEmail;
   await sendMail({ to: destination, ...template({ name, code, ttlMinutes, ctx: await emailContext() }) });
 }
 

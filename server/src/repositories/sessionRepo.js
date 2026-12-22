@@ -21,4 +21,7 @@ export const rotate = async ({ id, fromHash, toHash, at, expiresAt }) =>
 
 export const remove = (id) => query("DELETE FROM sessions WHERE id = ?", [id]);
 
+/** Sign the person out on every device (used after a password reset). */
+export const removeAllForUser = (userId) => query("DELETE FROM sessions WHERE user_id = ?", [userId]);
+
 export const purgeExpired = (at) => query("DELETE FROM sessions WHERE expires_at <= ?", [at]);

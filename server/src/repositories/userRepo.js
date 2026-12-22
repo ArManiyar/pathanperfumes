@@ -52,6 +52,10 @@ export const refreshUnverified = (id, { name, passwordHash }) =>
 export const markVerified = (id, channel) =>
   query(`UPDATE users SET ${channel === "email" ? "email_verified_at" : "phone_verified_at"} = CURRENT_TIMESTAMP(3) WHERE id = ?`, [id]);
 
+/** Replace the password, but only if it is still `previousHash`. Returns false if it changed meanwhile. */
+export const replacePassword = async (id, previousHash, passwordHash) =>
+  (await query("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?", [passwordHash, id, previousHash])).affectedRows === 1;
+
 export const countAdmins = async () =>
   Number((await query("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'"))[0].n);
 
