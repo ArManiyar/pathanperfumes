@@ -1,0 +1,1383 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import "./admin.css";
+import { imgUrl } from "../lib/media.js";
+import { authFetch } from "../auth/session.js";
+import { OfferPopup } from "../components/OfferPopup.jsx";
+import { Icon } from "../components/Icons.jsx";
+import { Mark } from "../components/Logo.jsx";
+import { useDialog } from "../components/useDialog.js";
+
+/** Today plus `plus` days, as "YYYY-MM-DD" in India (the shop's day), for the date picker's limits. */
+const indiaDay = (plus) => new Date(Date.now() + 5.5 * 3600_000 + plus * 86400_000).toISOString().slice(0, 10);
+/** "YYYY-MM-DD" as "Thu, 24 Dec": a calendar day, so no time zone moves it. */
+const shortDay = (ymd) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+
+
+async function api(path, { method = "GET", body } = {}) {
+  let res;
+  try {
+    res = await authFetch(`/api/admin${path}`, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch { throw new Error("Cannot reach the server. Check your connection and try again."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Something went wrong");
+  return data;
+}
+
+// ---------- photos ----------
+const PHOTO_TYPES = "image/jpeg,image/png,image/webp,image/gif";
+const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/** Phone and camera photos are often 5 to 10 MB. Shrink them in the browser first (longest side 1600 px) so the site stays fast. */
+async function shrink(file, max = 1600) {
+  if (file.type === "image/gif") return file;
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch { return file; }
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  if (scale === 1 && file.size <= 1.5 * 1024 * 1024) return file;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  const type = file.type === "image/png" ? "image/png" : "image/jpeg"; // PNG keeps see-through backgrounds
+  const blob = await new Promise((r) => canvas.toBlob(r, type, 0.86));
+  return blob && blob.size < file.size ? blob : file;
+}
+
+async function uploadPhoto(file) {
+  if (!PHOTO_TYPES.split(",").includes(file.type)) throw new Error(`${file.name}: use a JPG, PNG, WebP or GIF photo`);
+  const body = await shrink(file);
+  let res;
+  try {
+    res = await authFetch(`/api/admin/media?name=${encodeURIComponent(file.name)}`, {
+      method: "POST", headers: { "Content-Type": body.type || file.type }, body,
+    });
+  } catch { throw new Error("Cannot reach the server. Check your connection and try again."); }
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 413) throw new Error(`${file.name} is too large (6 MB at most)`);
+  if (!res.ok) throw new Error(data.error || "Upload failed");
+  return data;
+}
+
+const LABEL = { awaiting: "Awaiting payment", pending: "New", confirmed: "Confirmed", packed: "Packed", shipped: "Shipped", delivered: "Delivered",
+  cancelled: "Cancelled", returned: "Returned", active: "Active", off: "Off", expired: "Expired", scheduled: "Scheduled", exhausted: "Fully used", unpaid: "Unpaid", paid: "Paid", refunded: "Refunded" };
+const VERB = { confirmed: "Confirm order", packed: "Mark as packed", shipped: "Ship order", delivered: "Mark delivered",
+  cancelled: "Cancel order", returned: "Record return" };
+const STEPS = ["pending", "confirmed", "packed", "shipped", "delivered"];
+const TABS = ["", ...STEPS.slice(0, 5), "cancelled", "returned", "awaiting"];
+const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
+const when = (d) => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const Pill = ({ s }) => <span className={`pill pill-${s}`}>{LABEL[s] || s}</span>;
+
+function Steps({ status }) {
+  if (!STEPS.includes(status)) return <Pill s={status} />;
+  const at = STEPS.indexOf(status);
+  return (
+    <ol className="steps" aria-label="Order progress">
+      {STEPS.map((s, i) => <li key={s} className={i < at ? "done" : i === at ? "now" : ""}>{LABEL[s]}</li>)}
+    </ol>
+  );
+}
+
+const NEXT_HINT = {
+  awaiting: "Waiting for the customer to pay online. Nothing to do yet.",
+  pending: "New order. Check the stock below, then confirm it. The customer gets an email at every step.",
+  confirmed: "Confirmed. Pack it, then mark it as packed.",
+  packed: "Packed. Hand it to the courier, then ship it with the tracking number.",
+  shipped: "On its way. Mark it delivered once it arrives.",
+  delivered: "Delivered. A return can still be recorded if it comes back.",
+  cancelled: "Cancelled. Its stock went back on the shelf.",
+  returned: "Returned.",
+};
+const ago = (d) => {
+  const m = Math.round((Date.now() - new Date(d)) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60); if (h < 24) return `${h} hr ago`;
+  const days = Math.round(h / 24); return days < 31 ? `${days} day${days === 1 ? "" : "s"} ago` : new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+};
+const monthYear = (d) => new Date(d).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+
+function CopyBtn({ text, label }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" className="om-link" onClick={() => navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1600); })}>
+      {done ? "Copied" : label}
+    </button>
+  );
+}
+
+/** One order, in a window over the list: everything needed to act on it, and the arrows step through the list. */
+function Detail({ id, ids = [], onPick, onClose, onChanged }) {
+  const ref = useRef(null);
+  const [o, setO] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState(null);
+  useDialog(ref, onClose);
+
+  useEffect(() => {
+    setO(null); setForm(null); setErr("");
+    api(`/orders/${id}`).then(setO).catch((e) => setErr(e.message));
+    ref.current?.querySelector(".om-scroll")?.scrollTo(0, 0);
+  }, [id]);
+
+  const at = ids.indexOf(id);
+  const prev = at > 0 ? ids[at - 1] : null, next = at >= 0 && at < ids.length - 1 ? ids[at + 1] : null;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.target.closest("input, textarea, select")) return;
+      if (e.key === "ArrowLeft" && prev) onPick(prev);
+      if (e.key === "ArrowRight" && next) onPick(next);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [prev, next, onPick]);
+
+  const run = async (path, body) => {
+    setBusy(true); setErr("");
+    try { setO(await api(path, { method: "PATCH", body })); setForm(null); onChanged(); }
+    catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const send = (body) => run(`/orders/${id}/status`, body);
+  const choose = (to) => (["shipped", "cancelled", "returned"].includes(to) ? setForm({ to, courier: "", trackingNo: "", expectedDelivery: "", note: "" }) : send({ to }));
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  const units = o ? o.items.reduce((n, i) => n + i.qty, 0) : 0;
+  const address = o ? `${o.customer.name}\n${o.address.line1}\n${o.address.city}, ${o.address.state} ${o.address.pincode}\n${o.customer.phone}` : "";
+  const phoneDigits = o ? o.customer.phone.replace(/\D/g, "") : "";
+  const waText = o ? encodeURIComponent(`Hello ${o.customer.name.split(" ")[0]}, this is Pathan Perfumes about your order ${o.orderNo}.`) : "";
+  const h = o?.customerHistory;
+
+  return (
+    <div className="om-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="om" ref={ref} role="dialog" aria-modal="true" aria-labelledby="om-title">
+        <header className="om-head">
+          <div className="om-id">
+            <h2 id="om-title">{o ? o.orderNo : "Order"}</h2>
+            {o && <Pill s={o.status} />}
+            {o && <p>Placed {when(o.createdAt)} · {ago(o.createdAt)}</p>}
+          </div>
+          <div className="om-tools om-noprint">
+            {ids.length > 1 && at >= 0 && <>
+              <button type="button" className="om-icon" disabled={!prev} onClick={() => onPick(prev)} aria-label="Previous order" title="Previous order (←)"><Icon name="prev" size={18} /></button>
+              <span className="om-pos">{at + 1} of {ids.length}</span>
+              <button type="button" className="om-icon" disabled={!next} onClick={() => onPick(next)} aria-label="Next order" title="Next order (→)"><Icon name="next" size={18} /></button>
+            </>}
+            {o && <button type="button" className="btn btn-outline om-print" onClick={() => window.print()}>Packing slip</button>}
+            <button type="button" className="om-icon xbtn" onClick={onClose} aria-label="Close order"><Icon name="close" size={18} /></button>
+          </div>
+        </header>
+
+        <div className="om-scroll">
+          {!o ? <p className="om-wait">{err || "Loading order…"}</p> : (<>
+            <section className="om-flow">
+              {STEPS.includes(o.status) && <Steps status={o.status} />}
+              <p className="om-hint">{o.status === "pending" && o.items.some((i) => i.manualConfirm)
+                ? "Waiting for you: this order has a perfume you confirm yourself (marked below). Check it, then confirm. The customer gets an email at every step."
+                : NEXT_HINT[o.status]}</p>
+              {err && <p className="adm-err" role="alert">{err}</p>}
+              {form ? (
+                <form className="adm-form om-noprint" onSubmit={(e) => { e.preventDefault(); send(form); }}>
+                  <b className="om-form-t">{VERB[form.to]}</b>
+                  {form.to === "shipped" && (<div className="om-three">
+                    <label>Courier<input required data-autofocus value={form.courier} onChange={set("courier")} placeholder="e.g. Delhivery" /></label>
+                    <label>Tracking number<input required value={form.trackingNo} onChange={set("trackingNo")} /></label>
+                    <label>Expected delivery<input required type="date" value={form.expectedDelivery} onChange={set("expectedDelivery")} min={indiaDay(0)} max={indiaDay(60)} /></label>
+                  </div>)}
+                  {form.to === "shipped" && <small className="muted">The customer sees these on the site, in My orders and in the shipped email.</small>}
+                  {form.to !== "shipped" && <label>Reason<input required value={form.note} onChange={set("note")} placeholder="Shown in the order history and the customer’s email" /></label>}
+                  <div className="adm-row">
+                    <button className={`btn ${["cancelled", "returned"].includes(form.to) ? "btn-danger" : "btn-dark"}`} disabled={busy}>{busy ? "Saving…" : VERB[form.to]}</button>
+                    <button className="btn btn-outline" type="button" onClick={() => setForm(null)}>Back</button>
+                  </div>
+                </form>
+              ) : o.nextStatuses.length > 0 && (
+                <div className="adm-row om-noprint">
+                  {o.nextStatuses.map((to) => (
+                    <button key={to} disabled={busy} onClick={() => choose(to)}
+                      className={`btn ${["cancelled", "returned"].includes(to) ? "btn-outline om-quiet" : "btn-dark"}`}>{VERB[to]}</button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <div className="om-grid">
+              <div className="om-main">
+                <section className="om-card">
+                  <h3 className="om-k">Items <span>{units} {units === 1 ? "bottle" : "bottles"}</span></h3>
+                  <ul className="om-items">
+                    {o.items.map((i) => {
+                      return (
+                        <li key={i.sku}>
+                          <span className="om-thumb">{i.image ? <img src={imgUrl(i.image)} alt="" loading="lazy" /> : <Mark className="om-thumb-mark" />}</span>
+                          <span className="om-what"><b>{i.name}</b><small>{i.sizeMl} ml · {i.sku}</small>
+                            {i.manualConfirm && <span className="pill pill-manual">You confirm this perfume</span>}
+                            <small className={i.stockNow === null ? "" : i.stockNow <= 5 ? "om-low" : "om-ok"}>
+                              {i.stockNow === null ? "No longer in the catalog" : `${i.stockNow} left on the shelf`}</small></span>
+                          <span className="om-qty">{inr(i.unitPrice)} × {i.qty}</span>
+                          <b className="om-amt">{inr(i.unitPrice * i.qty)}</b>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <dl className="om-sum">
+                    <div><dt>Subtotal</dt><dd>{inr(o.subtotal)}</dd></div>
+                    {o.discount > 0 && <div><dt>Discount{o.couponCode && <code>{o.couponCode}</code>}</dt><dd>−{inr(o.discount)}</dd></div>}
+                    <div><dt>{o.delivery === "express" ? "Express delivery" : "Delivery"}</dt><dd>{o.shippingFee ? inr(o.shippingFee) : "Free"}</dd></div>
+                    {o.giftWrap && <div><dt>Gift wrapping</dt><dd>{inr(o.giftFee)}</dd></div>}
+                    <div className="om-total"><dt>Total</dt><dd>{inr(o.total)}</dd></div>
+                  </dl>
+                </section>
+
+                {o.giftWrap && (
+                  <section className="om-card om-gift">
+                    <h3 className="om-k"><Icon name="gift" size={16} />Gift wrap and card</h3>
+                    <p className="adm-quote">{o.giftNote ? `“${o.giftNote}”` : "No message. Wrap it with a blank card."}</p>
+                  </section>
+                )}
+
+                <section className="om-card om-noprint">
+                  <h3 className="om-k">History</h3>
+                  <ol className="om-log">
+                    {o.events.map((e, i) => (
+                      <li key={i}><b>{e.from === e.to ? "Note" : LABEL[e.to]}</b><span>{when(e.at)}{e.by ? ` · ${e.by}` : ""}</span>{e.note && <small>{e.note}</small>}</li>
+                    ))}
+                  </ol>
+                </section>
+              </div>
+
+              <aside className="om-side">
+                <section className="om-card">
+                  <h3 className="om-k">Customer</h3>
+                  <p className="om-name">{o.customer.name}</p>
+                  <p className="om-contact"><a href={`tel:${o.customer.phone}`}>{o.customer.phone}</a>{o.customer.email && <a href={`mailto:${o.customer.email}`}>{o.customer.email}</a>}</p>
+                  <div className="om-acts om-noprint">
+                    <a className="btn btn-outline" href={`https://wa.me/${phoneDigits}?text=${waText}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} />WhatsApp</a>
+                    <a className="btn btn-outline" href={`tel:${o.customer.phone}`}>Call</a>
+                  </div>
+                  {h && (
+                    <div className="om-hist om-noprint">
+                      <p>{h.orders <= 1 ? <><b>First order</b> from this customer.</> : <><b>{h.orders} orders</b> since {monthYear(h.firstOrderAt)} · {inr(h.spent)} spent</>}
+                        {!o.hasAccount && <small>Their account has since been deleted.</small>}</p>
+                      {h.recent.length > 0 && (
+                        <ul>
+                          {h.recent.map((r) => (
+                            <li key={r.id}><button type="button" onClick={() => onPick(r.id)}><span>{r.orderNo}<small>{when(r.createdAt)}</small></span><Pill s={r.status} /><b>{inr(r.total)}</b></button></li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </section>
+
+                <section className="om-card">
+                  <h3 className="om-k">Deliver to</h3>
+                  <address className="om-addr">{o.address.line1}<br />{o.address.city}, {o.address.state}<br /><b>{o.address.pincode}</b></address>
+                  <div className="om-acts om-noprint">
+                    <CopyBtn text={address} label="Copy address" />
+                    <a className="om-link" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.address.line1}, ${o.address.city}, ${o.address.state} ${o.address.pincode}`)}`} target="_blank" rel="noreferrer">Open in Maps</a>
+                  </div>
+                  <div className="adm-flags">
+                    <span className={`pill ${o.delivery === "express" ? "pill-express" : "pill-std"}`}>{o.delivery === "express" ? "Express delivery" : "Standard delivery"}</span>
+                    {o.giftWrap && <span className="pill pill-gift"><Icon name="gift" size={14} />Gift wrap</span>}
+                  </div>
+                  {o.courier && (
+                    <dl className="om-ship">
+                      <div><dt>Courier</dt><dd>{o.courier}</dd></div>
+                      <div><dt>Tracking</dt><dd>{o.trackingNo} <CopyBtn text={o.trackingNo} label="Copy" /></dd></div>
+                      {o.expectedDelivery && <div><dt>Expected</dt><dd>{shortDay(o.expectedDelivery)}</dd></div>}
+                    </dl>
+                  )}
+                </section>
+
+                <section className="om-card">
+                  <h3 className="om-k">Payment</h3>
+                  <div className="om-pay"><span>{o.payment.method === "cod" ? "Cash on delivery" : "Paid online (Razorpay)"}</span><Pill s={o.payment.status} /></div>
+                  {o.payment.method === "cod" && o.payment.status === "unpaid" && !["cancelled", "returned"].includes(o.status) &&
+                    <p className="om-note">Collect <b>{inr(o.total)}</b> on delivery. It is marked paid automatically when you mark the order delivered.</p>}
+                  {o.status === "awaiting" && <p className="om-note">Not paid yet. If no payment arrives in time, the order is cancelled and its stock released.</p>}
+                  {(o.payment.razorpayPaymentId || o.payment.razorpayOrderId) && (
+                    <dl className="om-ship">
+                      {o.payment.razorpayPaymentId && <div><dt>Payment ID</dt><dd><code>{o.payment.razorpayPaymentId}</code></dd></div>}
+                      {o.payment.razorpayOrderId && <div><dt>Razorpay order</dt><dd><code>{o.payment.razorpayOrderId}</code></dd></div>}
+                      {o.payment.paidAt && <div><dt>Paid</dt><dd>{when(o.payment.paidAt)}</dd></div>}
+                    </dl>
+                  )}
+                  <div className="adm-row om-noprint">
+                    {o.payment.status === "unpaid" && !["awaiting", "cancelled", "returned"].includes(o.status) &&
+                      <button className="btn btn-outline" disabled={busy} onClick={() => run(`/orders/${id}/payment`, { to: "paid" })}>Mark as paid</button>}
+                    {o.payment.status === "paid" && ["cancelled", "returned"].includes(o.status) &&
+                      <button className="btn btn-outline" disabled={busy} onClick={() => run(`/orders/${id}/payment`, { to: "refunded" })}>Record refund</button>}
+                  </div>
+                </section>
+              </aside>
+            </div>
+          </>)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Orders() {
+  const [stats, setStats] = useState(null);
+  const [status, setStatus] = useState("");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState({ items: [], total: 0, pages: 1 });
+  const [sel, setSel] = useState(null);
+  const [err, setErr] = useState("");
+
+  const load = useCallback(() => {
+    const p = new URLSearchParams({ page, limit: 15, ...(status && { status }), ...(q && { q }) });
+    api(`/orders?${p}`).then((d) => { setData(d); setErr(""); }).catch((e) => setErr(e.message));
+    api("/stats").then(setStats).catch(() => {});
+  }, [status, q, page]);
+  useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load]);
+
+  const queue = [["pending", "To confirm"], ["confirmed", "To pack"], ["packed", "To ship"]];
+  const pick = (s) => { setStatus(s); setPage(1); };
+
+  return (
+    <>
+      <header className="adm-head"><h1>Orders</h1>
+        <input type="search" aria-label="Search orders" placeholder="Order number, name, phone or tracking" value={q}
+          onChange={(e) => { setQ(e.target.value); setPage(1); }} /></header>
+
+      <div className="queue">
+        {queue.map(([s, l]) => (
+          <button key={s} type="button" onClick={() => pick(s)} className={status === s ? "on" : ""}>
+            <b>{stats ? stats.byStatus[s] : "–"}</b><span>{l}</span></button>
+        ))}
+        <div><b>{stats ? inr(stats.revenue30d) : "–"}</b><span>Sales, last 30 days{stats ? ` (${stats.orders30d} orders)` : ""}</span></div>
+      </div>
+
+      <div className="tabs" role="tablist">
+        {TABS.map((s) => (
+          <button key={s || "all"} role="tab" aria-selected={status === s} className={status === s ? "on" : ""} onClick={() => pick(s)}>
+            {s ? LABEL[s] : "All"}{stats && s ? ` ${stats.byStatus[s]}` : ""}</button>
+        ))}
+      </div>
+
+      {err && <p className="adm-err" role="alert">{err}</p>}
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Order</th><th>Customer</th><th className="hide-sm">Items</th><th>Total</th><th className="hide-sm">Payment</th><th>Status</th><th className="hide-sm">Placed</th></tr></thead>
+          <tbody>
+            {data.items.map((o) => (
+              <tr key={o.id} tabIndex={0} className={sel === o.id ? "on" : ""} onClick={() => setSel(o.id)}
+                onKeyDown={(e) => e.key === "Enter" && setSel(o.id)}>
+                <td><b>{o.orderNo}</b></td><td>{o.customer.name}<small>{o.address.city}</small></td>
+                <td className="hide-sm clip">{o.summary}</td><td>{inr(o.total)}</td>
+                <td className="hide-sm"><Pill s={o.payment.status} /></td><td><Pill s={o.status} /></td>
+                <td className="hide-sm">{when(o.createdAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!data.items.length && !err && <p className="empty">{status || q ? "No orders match. Clear the search or pick All." : "No orders yet. They appear here as soon as customers check out."}</p>}
+      </div>
+
+      <div className="pager">
+        <button className="btn btn-outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+        <span>Page {data.page} of {data.pages} · {data.total} orders</span>
+        <button className="btn btn-outline" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>Next</button>
+      </div>
+
+      {sel && <Detail id={sel} ids={data.items.map((o) => o.id)} onPick={setSel} onClose={() => setSel(null)} onChanged={load} />}
+    </>
+  );
+}
+
+const CATS = ["men", "women", "unisex", "attar", "gift-set"];
+const blankForm = (sectionId = "") => ({ name: "", brand: "", category: "unisex", sectionId, description: "", image: "", top: "", heart: "", base: "", isActive: true, manualConfirm: false,
+  variants: [{ id: null, sizeMl: "50", price: "", stock: "0", sku: "" }] });
+const toForm = (p) => ({ name: p.name, brand: p.brand || "", category: p.category, sectionId: p.sectionId || "", description: p.description || "", image: p.image || "",
+  top: p.notes.top || "", heart: p.notes.heart || "", base: p.notes.base || "", isActive: p.isActive, manualConfirm: Boolean(p.manualConfirm),
+  variants: p.variants.map((v) => ({ id: v.id, sizeMl: String(v.sizeMl), price: String(v.price), stock: String(v.stock), sku: v.sku })) });
+const skuFor = (name, ml) => `${name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 16)}-${ml}ML`;
+
+/** The window an editor opens in. Escape or the close button leave it (not while the photo picker is open);
+ *  a stray click outside does not, so a half-filled form is never lost. Save sits in the footer, always in reach. */
+function EditorModal({ title, sub, formId, saveLabel, busy, blocked, onClose, children }) {
+  const ref = useRef(null);
+  useDialog(ref, () => { if (!blocked.current) onClose(); });
+  return (
+    <div className="om-scrim">
+      <div className="om om--form" ref={ref} role="dialog" aria-modal="true" aria-labelledby="ed-title">
+        <header className="om-head">
+          <div className="om-id"><h2 id="ed-title">{title}</h2>{sub && <p>{sub}</p>}</div>
+          <div className="om-tools"><button type="button" className="om-icon xbtn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button></div>
+        </header>
+        <div className="om-scroll">{children}</div>
+        <footer className="om-foot">
+          <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
+          <button type="submit" form={formId} className="btn btn-dark" disabled={busy}>{busy ? "Saving…" : saveLabel}</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function ProductForm({ product, sections = [], defaultSectionId = "", onClose, onSaved }) {
+  const [f, setF] = useState(product ? toForm(product) : blankForm(defaultSectionId));
+  const [picking, setPicking] = useState(false);
+  const pickingRef = useRef(false); pickingRef.current = picking;
+  const [uploading, setUploading] = useState(false);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const setV = (i, k) => (e) => setF({ ...f, variants: f.variants.map((v, j) => (j === i ? { ...v, [k]: e.target.value } : v)) });
+  const addSize = () => setF({ ...f, variants: [...f.variants, { id: null, sizeMl: "", price: "", stock: "0", sku: "" }] });
+  const dropSize = (i) => setF({ ...f, variants: f.variants.filter((_, j) => j !== i) });
+
+  const onFile = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (!file) return;
+    setUploading(true); setErr("");
+    try { const m = await uploadPhoto(file); setF((cur) => ({ ...cur, image: m.url })); }
+    catch (e2) { setErr(e2.message); } finally { setUploading(false); }
+  };
+
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true); setErr("");
+    const body = {
+      name: f.name, brand: f.brand, category: f.category, sectionId: f.sectionId || null, description: f.description, image: f.image, isActive: f.isActive, manualConfirm: f.manualConfirm,
+      notes: { top: f.top, heart: f.heart, base: f.base },
+      variants: f.variants.map((v) => ({ id: v.id, sizeMl: Number(v.sizeMl), price: Number(v.price), stock: Number(v.stock || 0), sku: v.sku.trim() || skuFor(f.name, v.sizeMl) })),
+    };
+    try { await api(product ? `/products/${product.id}` : "/products", { method: product ? "PUT" : "POST", body }); onSaved(); }
+    catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <EditorModal title={product ? "Edit perfume" : "Add perfume"} sub={product ? product.name : "Its name, photo, notes, and each size with its price and stock."}
+      formId="ed-product" saveLabel={product ? "Save changes" : "Add perfume"} busy={busy} blocked={pickingRef} onClose={onClose}>
+      <form id="ed-product" className="pform ed-form" onSubmit={submit}>
+        <label>Name<input required maxLength={160} value={f.name} onChange={set("name")} /></label>
+        <div className="pform-two">
+          <label>Brand<input maxLength={120} value={f.brand} onChange={set("brand")} /></label>
+          <label>Category<select value={f.category} onChange={set("category")}>{CATS.map((c) => <option key={c}>{c}</option>)}</select></label>
+        </div>
+        <label>Description<textarea rows={3} maxLength={4000} value={f.description} onChange={set("description")} /></label>
+        <label>Section
+          <select value={f.sectionId} onChange={set("sectionId")}>
+            <option value="">No section (shown under “More Perfumes”)</option>
+            {sections.map((sec) => <option key={sec.id} value={sec.id}>{sec.name}</option>)}
+          </select>
+        </label>
+        <div className="photo-field">
+          <span>Photo</span>
+          <div className="photo-row">
+            <div className="photo-prev">{f.image ? <img src={imgUrl(f.image)} alt="Selected photo" /> : <small>No photo yet</small>}</div>
+            <div className="photo-actions">
+              <label className="btn btn-outline">{uploading ? "Uploading…" : "Upload photo"}
+                <input type="file" accept={PHOTO_TYPES} hidden disabled={uploading} onChange={onFile} /></label>
+              <button type="button" className="btn btn-outline" onClick={() => setPicking(true)}>Choose from library</button>
+              {f.image && <button type="button" className="btn btn-outline" onClick={() => setF({ ...f, image: "" })}>Remove photo</button>}
+            </div>
+          </div>
+          <details>
+            <summary>Use a link to a photo instead</summary>
+            <input type="text" inputMode="url" maxLength={1000} aria-label="Photo link" value={f.image} onChange={set("image")} placeholder="https://" />
+          </details>
+        </div>
+        <div className="pform-three">
+          <label>Top notes<input maxLength={300} value={f.top} onChange={set("top")} /></label>
+          <label>Heart notes<input maxLength={300} value={f.heart} onChange={set("heart")} /></label>
+          <label>Base notes<input maxLength={300} value={f.base} onChange={set("base")} /></label>
+        </div>
+
+        <h3>Sizes and stock</h3>
+        <div className="vrow head" aria-hidden="true"><span>ml</span><span>Price ₹</span><span>Stock</span><span>SKU</span><span /></div>
+        {f.variants.map((v, i) => (
+          <div className="vrow" key={v.id || `new${i}`}>
+            <input required type="number" min="1" aria-label="Size in ml" value={v.sizeMl} onChange={setV(i, "sizeMl")} />
+            <input required type="number" min="0" step="any" aria-label="Price in rupees" value={v.price} onChange={setV(i, "price")} />
+            <input required type="number" min="0" aria-label="Stock" value={v.stock} onChange={setV(i, "stock")} />
+            <input aria-label="SKU" maxLength={64} placeholder="Made for you" value={v.sku} onChange={setV(i, "sku")} />
+            <button type="button" className="btn btn-outline" disabled={f.variants.length < 2} onClick={() => dropSize(i)} aria-label="Remove this size">×</button>
+          </div>
+        ))}
+        <button type="button" className="btn btn-outline" onClick={addSize}>Add another size</button>
+
+        <label className="check"><input type="checkbox" checked={f.isActive} onChange={(e) => setF({ ...f, isActive: e.target.checked })} /> Show in the store</label>
+        <label className="check check--hint"><input type="checkbox" checked={f.manualConfirm} onChange={(e) => setF({ ...f, manualConfirm: e.target.checked })} />
+          <span>I confirm orders for this perfume myself
+            <small>Orders confirm themselves as soon as they are placed, or paid online. Tick this for a perfume you want to check first, such as one made to order or with stock you count by hand. Any order that includes it waits under New until you confirm it.</small></span></label>
+        {err && <p className="adm-err" role="alert">{err}</p>}
+      </form>
+      {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(m) => { setF({ ...f, image: m.url }); setPicking(false); }} />}
+    </EditorModal>
+  );
+}
+
+function MediaPicker({ onPick, onClose }) {
+  const [items, setItems] = useState(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { api("/media").then((d) => setItems(d.items)).catch((e) => setErr(e.message)); }, []);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="picker" role="dialog" aria-modal="true" aria-label="Choose a photo">
+      <div className="picker-scrim" onClick={onClose} />
+      <div className="picker-box">
+        <button className="adm-x" type="button" onClick={onClose} aria-label="Close">×</button>
+        <h2>Choose a photo</h2>
+        {err && <p className="adm-err" role="alert">{err}</p>}
+        {!items && !err && <p className="muted">Loading photos…</p>}
+        {items && !items.length && <p className="empty">No photos in the library yet. Close this and use Upload photo, or add several at once in the Photos section.</p>}
+        {items && items.length > 0 && (
+          <ul className="gallery">
+            {items.map((m) => (
+              <li key={m.id}><button type="button" onClick={() => onPick(m)}><img src={imgUrl(m.url)} alt={m.filename} loading="lazy" /><small>{m.filename}</small></button></li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Products() {
+  const [rows, setRows] = useState(null);
+  const [q, setQ] = useState("");
+  const [edit, setEdit] = useState(null); // null | { product } (product null = adding)
+  const [qty, setQty] = useState({});
+  const [err, setErr] = useState("");
+  const [sections, setSections] = useState([]);
+  const [sec, setSec] = useState(""); // "" = all, "none" = not in a section, otherwise a section id
+  const load = () => api("/products").then((d) => setRows(d.items)).catch((e) => setErr(e.message));
+  useEffect(() => { load(); api("/sections").then((d) => setSections(d.items)).catch(() => {}); }, []);
+  const sectionName = (p) => sections.find((x) => x.id === p.sectionId)?.name;
+  const fail = (e) => setErr(e.message);
+
+  const addStock = (v) => {
+    const n = Number(qty[v.id]);
+    if (!Number.isInteger(n) || n < 1) return setErr("Enter how many bottles you are adding");
+    api(`/variants/${v.id}/stock`, { method: "PATCH", body: { delta: n } })
+      .then(() => { setErr(""); setQty(({ [v.id]: _, ...rest }) => rest); load(); }).catch(fail);
+  };
+  const toggle = (p) => api(`/products/${p.id}`, { method: "PUT", body: { isActive: !p.isActive } }).then(() => { setErr(""); load(); }).catch(fail);
+  const remove = (p) => window.confirm(`Delete ${p.name} for good? Past orders keep their details.`)
+    && api(`/products/${p.id}`, { method: "DELETE" }).then(() => { setErr(""); load(); }).catch(fail);
+
+  const shown = (rows || []).filter((p) => `${p.name} ${p.brand}`.toLowerCase().includes(q.trim().toLowerCase())
+    && (!sec || (sec === "none" ? !p.sectionId : p.sectionId === sec)));
+  const low = (rows || []).reduce((n, p) => n + p.variants.filter((v) => v.stock <= 5).length, 0);
+
+  return (
+    <>
+      <header className="adm-head"><h1>Products and stock</h1>
+        <div className="adm-row tight">
+          <select aria-label="Filter by section" value={sec} onChange={(e) => setSec(e.target.value)}>
+            <option value="">All sections</option>
+            {sections.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            <option value="none">No section</option>
+          </select>
+          <input type="search" aria-label="Search perfumes" placeholder="Search perfumes" value={q} onChange={(e) => setQ(e.target.value)} />
+          <button className="btn btn-dark" onClick={() => setEdit({ product: null, sectionId: sec && sec !== "none" ? sec : "" })}>Add perfume</button>
+        </div></header>
+      {rows && rows.length > 0 && <p className="muted">{rows.length} perfumes{low ? ` · ${low} size${low > 1 ? "s" : ""} low on stock` : ""}</p>}
+      {err && <p className="adm-err" role="alert">{err}</p>}
+
+      {shown.map((p) => (
+        <section className="prod" key={p.id}>
+          <div className="prod-head">
+            <div className="prod-id">
+              {p.image && <img className="prod-thumb" src={imgUrl(p.image)} alt="" />}
+              <div><b className="prod-name">{p.name}</b><small>{p.brand ? `${p.brand} · ` : ""}{p.category} · {sectionName(p) || "No section"}</small></div>
+            </div>
+            <span className={`pill pill-${p.isActive ? "delivered" : "cancelled"}`}>{p.isActive ? "Live" : "Hidden"}</span>
+            {p.manualConfirm && <span className="pill pill-manual" title="Orders with this perfume wait for you to confirm them">You confirm</span>}
+            <div className="adm-row tight">
+              <button className="btn btn-outline" onClick={() => setEdit({ product: p })}>Edit</button>
+              <button className="btn btn-outline" onClick={() => toggle(p)}>{p.isActive ? "Hide" : "Show"}</button>
+              <button className="btn btn-outline" onClick={() => remove(p)}>Delete</button>
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Size</th><th className="hide-sm">SKU</th><th>Price</th><th>In stock</th><th>Add stock</th></tr></thead>
+              <tbody>
+                {p.variants.map((v) => (
+                  <tr key={v.id} className="plain">
+                    <td>{v.sizeMl} ml</td><td className="hide-sm">{v.sku}</td><td>{inr(v.price)}</td>
+                    <td><b>{v.stock}</b> {v.stock === 0 ? <span className="pill pill-returned">Sold out</span> : v.stock <= 5 && <span className="pill pill-pending">Low</span>}</td>
+                    <td className="adm-row tight">
+                      <input type="number" min="1" placeholder="Qty" aria-label={`Bottles to add to ${p.name} ${v.sizeMl} ml`} value={qty[v.id] ?? ""}
+                        onChange={(e) => setQty({ ...qty, [v.id]: e.target.value })} onKeyDown={(e) => e.key === "Enter" && addStock(v)} />
+                      <button className="btn btn-outline" onClick={() => addStock(v)}>Add</button>
+                    </td>
+                  </tr>
+                ))}
+                {!p.variants.length && <tr className="plain"><td colSpan="5" className="muted">No sizes yet. Use Edit to add one.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+      {rows && !shown.length && <p className="empty">{q ? "No perfume matches that search." : "No perfumes yet. Press Add perfume to create your first one."}</p>}
+
+      {edit && <ProductForm key={edit.product?.id || "new"} product={edit.product} sections={sections} defaultSectionId={edit.sectionId || ""} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); setErr(""); load(); }} />}
+    </>
+  );
+}
+
+// ---------- sections: the groups of perfumes shown on the homepage ----------
+// One perfume line inside a section (kept outside Sections so it is not rebuilt on every keystroke or click).
+const SRow = ({ p, children }) => (
+  <li className="srow">
+    {p.image ? <img className="prod-thumb" src={imgUrl(p.image)} alt="" /> : <span className="prod-thumb none" aria-hidden="true" />}
+    <span className="srow-name"><b>{p.name}</b><small>{p.variants.length} size{p.variants.length === 1 ? "" : "s"} · {p.variants.reduce((n, v) => n + v.stock, 0)} in stock{p.isActive ? "" : " · Hidden from store"}</small></span>
+    {children}
+  </li>
+);
+
+function Sections() {
+  const [secs, setSecs] = useState(null);
+  const [prods, setProds] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState("");
+  const [rename, setRename] = useState(null); // { id, name }
+  const [form, setForm] = useState(null);     // { sectionId } while the Add perfume panel is open
+  const [pick, setPick] = useState({});       // sectionId -> perfume chosen in "move a perfume here"
+  const fail = (e) => setErr(e.message);
+  const load = useCallback(() => Promise.all([api("/sections"), api("/products")])
+    .then(([a, b]) => { setSecs(a.items); setProds(b.items); }).catch(fail), []);
+  useEffect(() => { load(); }, [load]);
+
+  const run = async (fn) => { setBusy(true); setErr(""); try { await fn(); await load(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const add = (e) => { e.preventDefault(); if (name.trim()) run(async () => { await api("/sections", { method: "POST", body: { name } }); setName(""); }); };
+  const saveName = (e) => { e.preventDefault(); run(async () => { await api(`/sections/${rename.id}`, { method: "PATCH", body: { name: rename.name } }); setRename(null); }); };
+  const move = (i, d) => {
+    const ids = secs.map((x) => x.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+    run(() => api("/sections/order", { method: "PUT", body: { ids } }));
+  };
+  const del = (sec) => window.confirm(`Delete the section “${sec.name}”?${sec.productCount ? ` Its ${sec.productCount} perfume${sec.productCount > 1 ? "s" : ""} stay in the store, under “More Perfumes”.` : ""}`)
+    && run(() => api(`/sections/${sec.id}`, { method: "DELETE" }));
+  const assign = (productId, sectionId) => run(() => api(`/products/${productId}`, { method: "PUT", body: { sectionId } }));
+
+  const inSec = (id) => (prods || []).filter((p) => p.sectionId === id);
+  const loose = (prods || []).filter((p) => !p.sectionId);
+  return (
+    <>
+      <header className="adm-head"><h1>Sections</h1></header>
+      <p className="muted">Sections are the collections visitors filter the shop by (for example “Best Sellers” or “Attars”), in the order shown here. “All” always comes first. Each section has its own link (shown under its name) that opens the shop on that collection, handy for banners and Instagram.</p>
+      <form className="adm-row" onSubmit={add}>
+        <input aria-label="New section name" maxLength={80} placeholder="New section name, e.g. Attars" value={name} onChange={(e) => setName(e.target.value)} style={{ maxWidth: 320 }} />
+        <button className="btn btn-dark" disabled={busy || !name.trim()}>Add section</button>
+      </form>
+      {err && <p className="adm-err" role="alert">{err}</p>}
+
+      {(secs || []).map((sec, i) => (
+        <section className="prod" key={sec.id}>
+          <div className="prod-head">
+            {rename?.id === sec.id ? (
+              <form className="adm-row tight" style={{ flex: 1 }} onSubmit={saveName}>
+                <input autoFocus aria-label="Section name" maxLength={80} value={rename.name} onChange={(e) => setRename({ ...rename, name: e.target.value })} style={{ maxWidth: 300 }} />
+                <button className="btn btn-dark" disabled={busy}>Save</button>
+                <button type="button" className="btn btn-outline" onClick={() => setRename(null)}>Cancel</button>
+              </form>
+            ) : (
+              <div style={{ flex: 1, minWidth: 180 }}><b className="prod-name">{sec.name}</b><small>{sec.productCount} perfume{sec.productCount === 1 ? "" : "s"}{sec.productCount === 0 ? " · not shown in the store until it has one" : ""} · link <code>#shop-{sec.slug}</code></small></div>
+            )}
+            <div className="adm-row tight">
+              <button className="btn btn-outline" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move ${sec.name} up`}>↑</button>
+              <button className="btn btn-outline" disabled={busy || i === secs.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${sec.name} down`}>↓</button>
+              <button className="btn btn-outline" onClick={() => setRename({ id: sec.id, name: sec.name })}>Rename</button>
+              <button className="btn btn-outline" disabled={busy} onClick={() => del(sec)}>Delete</button>
+            </div>
+          </div>
+
+          <ul className="slist">
+            {inSec(sec.id).map((p) => <SRow key={p.id} p={p}><button className="btn btn-outline" disabled={busy} onClick={() => assign(p.id, null)}>Remove from section</button></SRow>)}
+            {!inSec(sec.id).length && <li className="muted srow">No perfumes in this section yet.</li>}
+          </ul>
+          <div className="adm-row">
+            <button className="btn btn-dark" onClick={() => setForm({ sectionId: sec.id })}>Add new perfume here</button>
+            <select aria-label={`Move an existing perfume into ${sec.name}`} value={pick[sec.id] || ""} onChange={(e) => setPick({ ...pick, [sec.id]: e.target.value })} style={{ maxWidth: 260 }}>
+              <option value="">Move an existing perfume here…</option>
+              {(prods || []).filter((p) => p.sectionId !== sec.id).map((p) => <option key={p.id} value={p.id}>{p.name}{p.sectionId ? ` (now in ${secs.find((x) => x.id === p.sectionId)?.name})` : ""}</option>)}
+            </select>
+            <button className="btn btn-outline" disabled={busy || !pick[sec.id]} onClick={() => { assign(pick[sec.id], sec.id); setPick({ ...pick, [sec.id]: "" }); }}>Move</button>
+          </div>
+        </section>
+      ))}
+
+      {loose.length > 0 && (
+        <section className="prod">
+          <div className="prod-head"><div><b className="prod-name">Not in a section</b><small>These are still shown in the store, under “More Perfumes”. Move them into a section above.</small></div></div>
+          <ul className="slist">
+            {loose.map((p) => (
+              <SRow key={p.id} p={p}>
+                <select aria-label={`Move ${p.name} into a section`} value="" disabled={busy} onChange={(e) => e.target.value && assign(p.id, e.target.value)} style={{ maxWidth: 220 }}>
+                  <option value="">Move to section…</option>
+                  {(secs || []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </SRow>
+            ))}
+          </ul>
+        </section>
+      )}
+      {secs && !secs.length && <p className="empty">No sections yet. Add your first one above.</p>}
+
+      {form && <ProductForm key="new-in-section" product={null} sections={secs || []} defaultSectionId={form.sectionId} onClose={() => setForm(null)} onSaved={() => { setForm(null); setErr(""); load(); }} />}
+    </>
+  );
+}
+
+// ---------- photos: the library of perfume bottle pictures ----------
+function Photos() {
+  const [items, setItems] = useState(null);
+  const [err, setErr] = useState("");
+  const [status, setStatus] = useState("");
+  const load = useCallback(() => api("/media").then((d) => setItems(d.items)).catch((e) => setErr(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+
+  const onFiles = async (e) => {
+    const files = [...(e.target.files || [])]; e.target.value = "";
+    if (!files.length) return;
+    const problems = [];
+    for (let i = 0; i < files.length; i++) {
+      setStatus(`Uploading ${i + 1} of ${files.length}…`);
+      try { await uploadPhoto(files[i]); } catch (e2) { problems.push(e2.message); }
+    }
+    setStatus(""); setErr(problems.join(" · ")); load();
+  };
+  const del = (m) => window.confirm(m.usedBy ? `${m.filename} is used by ${m.usedBy} perfume${m.usedBy > 1 ? "s" : ""}. If you delete it they go back to the drawn bottle. Delete it?` : `Delete ${m.filename}?`)
+    && api(`/media/${m.id}`, { method: "DELETE" }).then(() => { setErr(""); load(); }).catch((e) => setErr(e.message));
+
+  return (
+    <>
+      <header className="adm-head"><h1>Photos</h1>
+        <label className="btn btn-dark">{status || "Upload photos"}<input type="file" accept={PHOTO_TYPES} multiple hidden disabled={!!status} onChange={onFiles} /></label>
+      </header>
+      <p className="muted">Upload pictures of your perfume bottles here, then pick them when you add or edit a perfume. Large photos are shrunk automatically. JPG, PNG, WebP or GIF.</p>
+      {err && <p className="adm-err" role="alert">{err}</p>}
+      {items && !items.length && <p className="empty">No photos yet. Press Upload photos and choose one or more pictures.</p>}
+      <ul className="gallery big">
+        {(items || []).map((m) => (
+          <li key={m.id}>
+            <img src={imgUrl(m.url)} alt={m.filename} loading="lazy" />
+            <b title={m.filename}>{m.filename}</b>
+            <small>{kb(m.size)} · {m.usedBy ? `Used by ${m.usedBy} perfume${m.usedBy > 1 ? "s" : ""}` : "Not used yet"}</small>
+            <button className="btn btn-outline" onClick={() => del(m)}>Delete</button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+const EMPTY = { code: "", description: "", type: "percent", value: "", maxDiscount: "", minOrder: "", usageLimit: "", startsAt: "", expiresAt: "" };
+const day = (d) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : null);
+const offer = (c) => (c.type === "percent" ? `${c.value}% off${c.maxDiscount ? `, up to ${inr(c.maxDiscount)}` : ""}` : `${inr(c.value)} off`);
+const randomCode = () => Array.from({ length: 8 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
+const PILL = { active: "delivered", off: "cancelled", expired: "returned", scheduled: "confirmed", exhausted: "pending" };
+
+function Coupons() {
+  const [rows, setRows] = useState(null);
+  const [f, setF] = useState(EMPTY);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = () => api("/coupons").then((d) => setRows(d.items)).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, []);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const iso = (v) => (v ? new Date(v).toISOString() : "");
+
+  const create = async (e) => {
+    e.preventDefault(); setBusy(true); setErr("");
+    try { await api("/coupons", { method: "POST", body: { ...f, startsAt: iso(f.startsAt), expiresAt: iso(f.expiresAt) } }); setF(EMPTY); load(); }
+    catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+  const toggle = (c) => api(`/coupons/${c.id}`, { method: "PATCH", body: { isActive: !c.isActive } }).then(load).catch((e) => setErr(e.message));
+  const remove = (c) => window.confirm(`Delete coupon ${c.code}?`) && api(`/coupons/${c.id}`, { method: "DELETE" }).then(load).catch((e) => setErr(e.message));
+
+  return (
+    <>
+      <header className="adm-head"><h1>Coupons</h1></header>
+      <form className="adm-form" onSubmit={create}>
+        <h3>New coupon</h3>
+        <div className="cform">
+          <label>Code<span className="adm-row tight"><input required value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })} maxLength={20} placeholder="EID15" />
+            <button type="button" className="btn btn-outline" onClick={() => setF({ ...f, code: randomCode() })}>Generate</button></span></label>
+          <label>Discount type<select value={f.type} onChange={set("type")}><option value="percent">Percentage off</option><option value="flat">Flat amount off</option></select></label>
+          <label>{f.type === "percent" ? "Percent (1 to 100)" : "Amount off (₹)"}<input required type="number" min="1" max={f.type === "percent" ? 100 : undefined} step="any" value={f.value} onChange={set("value")} /></label>
+          {f.type === "percent" && <label>Maximum discount (₹)<input type="number" min="1" value={f.maxDiscount} onChange={set("maxDiscount")} placeholder="No cap" /></label>}
+          <label>Minimum order (₹)<input type="number" min="0" value={f.minOrder} onChange={set("minOrder")} placeholder="None" /></label>
+          <label>Total uses allowed<input type="number" min="1" value={f.usageLimit} onChange={set("usageLimit")} placeholder="Unlimited" /></label>
+          <label>Starts<input type="datetime-local" value={f.startsAt} onChange={set("startsAt")} /></label>
+          <label>Expires<input type="datetime-local" value={f.expiresAt} onChange={set("expiresAt")} /></label>
+        </div>
+        <label>Note for your team<input value={f.description} onChange={set("description")} maxLength={200} placeholder="e.g. Eid campaign, Instagram only" /></label>
+        {err && <p className="adm-err" role="alert">{err}</p>}
+        <div className="adm-row"><button className="btn btn-dark" disabled={busy}>Create coupon</button></div>
+      </form>
+
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Code</th><th>Offer</th><th className="hide-sm">Minimum order</th><th>Used</th><th className="hide-sm">Valid</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {(rows || []).map((c) => (
+              <tr key={c.id} className="plain">
+                <td><b>{c.code}</b>{c.description && <small>{c.description}</small>}</td><td>{offer(c)}</td>
+                <td className="hide-sm">{c.minOrder ? inr(c.minOrder) : "None"}</td>
+                <td>{c.usedCount}{c.usageLimit ? ` of ${c.usageLimit}` : ""}</td>
+                <td className="hide-sm">{c.startsAt || c.expiresAt ? `${day(c.startsAt) || "Now"} to ${day(c.expiresAt) || "no end"}` : "Always"}</td>
+                <td><span className={`pill pill-${PILL[c.state]}`}>{LABEL[c.state]}</span></td>
+                <td className="adm-row tight"><button className="btn btn-outline" onClick={() => toggle(c)}>{c.isActive ? "Turn off" : "Turn on"}</button>
+                  {c.usedCount === 0 && <button className="btn btn-outline" onClick={() => remove(c)}>Delete</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows && !rows.length && <p className="empty">No coupons yet. Create your first one above.</p>}
+      </div>
+    </>
+  );
+}
+
+// ---------- hero banner: the rotating slides at the top of the homepage ----------
+const KIND = { offer: "Discount offer", premium: "Premium perfume", custom: "Custom" };
+const SLIDE_STATE = { live: ["delivered", "Showing"], off: ["cancelled", "Switched off"], scheduled: ["confirmed", "Scheduled"], expired: ["returned", "Ended"] };
+const HINT = {
+  offer: { eyebrow: "Limited time offer", title: "Flat 20% off on attars", badge: "20% OFF", subtitle: "Use code EID20 at checkout." },
+  premium: { eyebrow: "Premium collection", title: "Oud Honour", badge: "BEST PREMIUM", subtitle: "A rich, long-lasting oud for special evenings." },
+  custom: { eyebrow: "New arrival", title: "Fragrance that stays with you", badge: "", subtitle: "" },
+};
+const BLANK_SLIDE = { kind: "offer", eyebrow: "", title: "", subtitle: "", badge: "", image: "", productId: "", ctaLabel: "", ctaLink: "", startsAt: "", endsAt: "", isActive: true };
+// <input type="datetime-local"> wants local time without a zone.
+const localInput = (d) => (d ? new Date(new Date(d).getTime() - new Date(d).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
+const slideToForm = (s) => ({ kind: s.kind, eyebrow: s.eyebrow, title: s.title, subtitle: s.subtitle, badge: s.badge, image: s.image, productId: s.productId || "",
+  ctaLabel: s.ctaLabel, ctaLink: s.ctaLink, startsAt: localInput(s.startsAt), endsAt: localInput(s.endsAt), isActive: s.isActive });
+
+function SlideForm({ slide, products, onClose, onSaved }) {
+  const [f, setF] = useState(slide ? slideToForm(slide) : BLANK_SLIDE);
+  const [picking, setPicking] = useState(false);
+  const pickingRef = useRef(false); pickingRef.current = picking;
+  const [uploading, setUploading] = useState(false);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const hint = HINT[f.kind];
+  const linked = products.find((p) => p.id === f.productId);
+
+  const onFile = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (!file) return;
+    setUploading(true); setErr("");
+    try { const m = await uploadPhoto(file); setF((cur) => ({ ...cur, image: m.url })); }
+    catch (e2) { setErr(e2.message); } finally { setUploading(false); }
+  };
+
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true); setErr("");
+    const iso = (v) => (v ? new Date(v).toISOString() : "");
+    const body = { ...f, productId: f.productId || null, startsAt: iso(f.startsAt), endsAt: iso(f.endsAt) };
+    try { await api(slide ? `/hero-slides/${slide.id}` : "/hero-slides", { method: slide ? "PATCH" : "POST", body }); onSaved(); }
+    catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <EditorModal title={slide ? "Edit slide" : "Add slide"} sub={slide ? slide.title : "A slide in the rotating banner at the top of the homepage."}
+      formId="ed-slide" saveLabel={slide ? "Save changes" : "Add slide"} busy={busy} blocked={pickingRef} onClose={onClose}>
+      <form id="ed-slide" className="pform ed-form" onSubmit={submit}>
+        <label>What is this slide for?
+          <select value={f.kind} onChange={set("kind")}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        </label>
+        <label>Headline
+          <input required maxLength={120} value={f.title} onChange={set("title")} placeholder={`e.g. ${hint.title}`} />
+        </label>
+        <div className="pform-two">
+          <label>Badge<input maxLength={40} value={f.badge} onChange={set("badge")} placeholder={`e.g. ${hint.badge || "NEW"}`} /></label>
+          <label>Small heading<input maxLength={60} value={f.eyebrow} onChange={set("eyebrow")} placeholder={`e.g. ${hint.eyebrow}`} /></label>
+        </div>
+        <label>Description<input maxLength={200} value={f.subtitle} onChange={set("subtitle")} placeholder={hint.subtitle ? `e.g. ${hint.subtitle}` : ""} /></label>
+
+        <label>Feature a perfume (optional)
+          <select value={f.productId} onChange={set("productId")}>
+            <option value="">None</option>
+            {products.map((p) => <option key={p.id} value={p.id}>{p.name}{p.isActive ? "" : " (hidden from store)"}</option>)}
+          </select>
+          <small>The slide then shows the perfume’s current price. If you hide that perfume from the store, this slide is hidden too.</small>
+        </label>
+
+        <div className="photo-field">
+          <span>Slide photo</span>
+          <div className="photo-row">
+            <div className="photo-prev">{f.image ? <img src={imgUrl(f.image)} alt="Selected photo" /> : linked?.image ? <img src={imgUrl(linked.image)} alt="Perfume photo" /> : <small>No photo</small>}</div>
+            <div className="photo-actions">
+              <label className="btn btn-outline">{uploading ? "Uploading…" : "Upload photo"}
+                <input type="file" accept={PHOTO_TYPES} hidden disabled={uploading} onChange={onFile} /></label>
+              <button type="button" className="btn btn-outline" onClick={() => setPicking(true)}>Choose from library</button>
+              {f.image && <button type="button" className="btn btn-outline" onClick={() => setF({ ...f, image: "" })}>Remove photo</button>}
+            </div>
+          </div>
+          <small>{f.image ? "" : linked?.image ? "No photo chosen, so the featured perfume’s photo is used. " : ""}A bottle on a plain background looks best. Without any photo, the slide is text only.</small>
+        </div>
+
+        <div className="pform-two">
+          <label>Button text<input maxLength={40} value={f.ctaLabel} onChange={set("ctaLabel")} placeholder={linked ? "Shop now" : "Explore collection"} /></label>
+          <label>Button link<input maxLength={300} value={f.ctaLink} onChange={set("ctaLink")} placeholder="#shop" /></label>
+        </div>
+        <small className="muted">Link to a part of the store with <b>#shop</b>, or to any page with https://…. Leave empty to go to the shop.</small>
+
+        <div className="pform-two">
+          <label>Show from<input type="datetime-local" value={f.startsAt} onChange={set("startsAt")} /></label>
+          <label>Show until<input type="datetime-local" value={f.endsAt} onChange={set("endsAt")} /></label>
+        </div>
+        <small className="muted">Optional. Leave both empty to show the slide until you switch it off. Handy for sale dates: it appears and disappears by itself.</small>
+
+        <label className="check"><input type="checkbox" checked={f.isActive} onChange={(e) => setF({ ...f, isActive: e.target.checked })} /> Show on the homepage</label>
+        {err && <p className="adm-err" role="alert">{err}</p>}
+      </form>
+      {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(m) => { setF({ ...f, image: m.url }); setPicking(false); }} />}
+    </EditorModal>
+  );
+}
+
+function HeroSlides() {
+  const [slides, setSlides] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [edit, setEdit] = useState(null); // null | { slide } (slide null = adding)
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fail = (e) => setErr(e.message);
+  const load = useCallback(() => api("/hero-slides").then((d) => { setSlides(d.items); setErr(""); }).catch(fail), []);
+  useEffect(() => { load(); api("/products").then((d) => setProducts(d.items)).catch(() => {}); }, [load]);
+
+  const run = async (fn) => { setBusy(true); setErr(""); try { await fn(); await load(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const move = (i, d) => {
+    const ids = slides.map((x) => x.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+    run(() => api("/hero-slides/order", { method: "PUT", body: { ids } }));
+  };
+  const toggle = (s) => run(() => api(`/hero-slides/${s.id}`, { method: "PATCH", body: { isActive: !s.isActive } }));
+  const del = (s) => window.confirm(`Delete the slide “${s.title}”?`) && run(() => api(`/hero-slides/${s.id}`, { method: "DELETE" }));
+  const showing = (slides || []).filter((s) => s.state === "live").length;
+
+  return (
+    <>
+      <header className="adm-head"><h1>Hero banner</h1>
+        <button className="btn btn-dark" onClick={() => setEdit({ slide: null })} disabled={slides && slides.length >= 12}>Add slide</button>
+      </header>
+      <p className="muted">The big banner at the top of your homepage. It always starts with the Pathan Perfumes slide; your slides follow it, in the order below, and turn by themselves. Add one for each offer or premium perfume you want to show off. A sale countdown slide can be added under Store design.</p>
+      {slides && <p className="muted">{showing ? `${showing} slide${showing > 1 ? "s" : ""} showing on the website now, after the Pathan Perfumes slide.` : "None of your slides are showing now, so visitors see only the Pathan Perfumes slide."}</p>}
+      {err && <p className="adm-err" role="alert">{err}</p>}
+
+      <ul className="slist">
+        {(slides || []).map((s, i) => (
+          <li className="srow hrow" key={s.id}>
+            {s.image ? <img className="hrow-thumb" src={imgUrl(s.image)} alt="" /> : <span className="hrow-thumb none" aria-hidden="true" />}
+            <span className="srow-name">
+              <b>{s.title}</b>
+              <small>{KIND[s.kind]}{s.badge ? ` · ${s.badge}` : ""}{s.productName ? ` · ${s.productName}` : ""}</small>
+              <small>{s.startsAt || s.endsAt ? `${day(s.startsAt) || "Now"} to ${day(s.endsAt) || "no end"}` : "No dates, shows until switched off"}</small>
+            </span>
+            <span className={`pill pill-${SLIDE_STATE[s.state][0]}`}>{SLIDE_STATE[s.state][1]}</span>
+            <div className="adm-row tight">
+              <button className="btn btn-outline" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move ${s.title} earlier`}>↑</button>
+              <button className="btn btn-outline" disabled={busy || i === slides.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${s.title} later`}>↓</button>
+              <button className="btn btn-outline" onClick={() => setEdit({ slide: s })}>Edit</button>
+              <button className="btn btn-outline" disabled={busy} onClick={() => toggle(s)}>{s.isActive ? "Switch off" : "Switch on"}</button>
+              <button className="btn btn-outline" disabled={busy} onClick={() => del(s)}>Delete</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {slides && !slides.length && <p className="empty">No slides yet. Press Add slide to create your first offer or premium perfume banner.</p>}
+
+      {edit && <SlideForm key={edit.slide?.id || "new"} slide={edit.slide} products={products} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
+    </>
+  );
+}
+
+const joined = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+async function downloadSubscribers() {
+  let res;
+  try { res = await authFetch("/api/admin/subscribers.csv"); }
+  catch { throw new Error("Cannot reach the server. Check your connection and try again."); }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The download failed. Please try again.");
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `pathan-perfumes-subscribers-${new Date().toLocaleDateString("en-CA")}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Subscribers() {
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState("");
+
+  const load = useCallback(() => {
+    const p = new URLSearchParams({ page, ...(q && { q }) });
+    return api(`/subscribers?${p}`).then((d) => {
+      if (page > d.pages) return setPage(d.pages); // the last address on this page was just removed
+      setData(d); setErr("");
+    }).catch((e) => setErr(e.message));
+  }, [q, page]);
+  useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load]);
+
+  const run = async (name, fn) => { setBusy(name); setErr(""); try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(""); } };
+  const remove = (s) => window.confirm(`Remove ${s.email} from the newsletter list?`) &&
+    run(s.id, async () => { await api(`/subscribers/${s.id}`, { method: "DELETE" }); await load(); });
+  const none = !data || (!data.total && !q);
+
+  return (
+    <>
+      <header className="adm-head"><h1>Subscribers</h1>
+        <button className="btn btn-dark" disabled={none || Boolean(busy)} onClick={() => run("csv", downloadSubscribers)}>{busy === "csv" ? "Preparing…" : "Download all (CSV)"}</button>
+      </header>
+      <p className="muted">People who joined your newsletter from the homepage. The website does not send newsletters itself: download the list and use it in your email tool. If someone asks to stop hearing from you, remove them here and in that tool.</p>
+      <div className="sub-search"><input type="search" aria-label="Search subscribers" placeholder="Search by email" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+      {err && <p className="adm-err" role="alert">{err}</p>}
+      {!data && !err && <p className="empty">Loading subscribers…</p>}
+      {data && data.items.length > 0 && (
+        <table className="sub-table">
+          <thead><tr><th>Email</th><th>Joined</th><th><span className="sr">Actions</span></th></tr></thead>
+          <tbody>
+            {data.items.map((s) => (
+              <tr key={s.id} className="plain">
+                <td>{s.email}</td><td>{joined(s.createdAt)}</td>
+                <td><button className="btn btn-outline" disabled={Boolean(busy)} onClick={() => remove(s)} aria-label={`Remove ${s.email}`}>Remove</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {data && !data.items.length && <p className="empty">{q ? "No email matches. Clear the search to see everyone." : "No subscribers yet. Addresses appear here when people fill in “Stay in touch” on the homepage."}</p>}
+      {data && data.total > 0 && (
+        <div className="pager">
+          <button className="btn btn-outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span>Page {data.page} of {data.pages} · {data.total} {data.total === 1 ? "subscriber" : "subscribers"}</span>
+          <button className="btn btn-outline" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>Next</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------- store design: what the storefront shows and offers, one switch per feature ----------
+const MOTION = [
+  ["full", "Full", "Headlines rise in, perfumes slide into place as visitors scroll and glide when a filter is chosen."],
+  ["gentle", "Gentle", "Things fade in where they are. Nothing slides or tilts."],
+  ["off", "Off", "The store stays still. Buttons still change colour on hover."],
+];
+const SECTION_LABEL = [
+  ["trust", "Our promises", "The row under the banner: authentic, returns, delivery."],
+  ["notes", "Three moments", "How a fragrance opens, settles and stays. Also removes “Notes” from the menu when hidden."],
+  ["house", "The house", "The photo and story about Pathan Perfumes. Also removes “The House” from the menu when hidden."],
+  ["newsletter", "Newsletter", "The email sign-up for new arrivals and offers."],
+];
+const SD_TABS = [
+  ["promo", "Promotions", "Messages and offers you switch on for a festival or a sale."],
+  ["checkout", "Checkout", "Extras customers can choose when they pay."],
+  ["look", "Look and feel", "How the store moves and which homepage sections show."],
+];
+const TAB_KEYS = { promo: ["announce", "sale", "popup"], checkout: ["checkout"], look: ["motion", "hover", "sections"] };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const liveList = (s) => [
+  s.announce.enabled && ["promo", "Announcement bar"], s.sale.enabled && ["promo", "Sale countdown"], s.popup.enabled && ["promo", "Offer popup"],
+  s.checkout.giftWrap.enabled && ["checkout", "Gift wrapping"], s.checkout.express.enabled && ["checkout", "Express delivery"],
+].filter(Boolean);
+const timeUntil = (local) => {
+  const ms = new Date(local) - Date.now();
+  if (!(ms > 0)) return null;
+  const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4);
+  return d ? `${d} day${d === 1 ? "" : "s"} ${h} hr` : `${h} hr ${m} min`;
+};
+
+function Switch({ checked, onChange, label }) {
+  return (
+    <label className="sd-switch">
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
+      <span className="sd-track" aria-hidden="true" />
+      <span className="sd-state" aria-hidden="true">{checked ? "On" : "Off"}</span>
+    </label>
+  );
+}
+
+/** One feature: its name, what it does, its switch; the settings open only while it is on. */
+function Feature({ id, title, children, desc, on, onToggle }) {
+  const toggled = typeof onToggle === "function";
+  return (
+    <section className={`sd-card${toggled && on ? " on" : ""}`} aria-labelledby={`sd-${id}`}>
+      <div className="sd-top">
+        <div><h2 id={`sd-${id}`} className="sd-title">{title}</h2><p className="sd-desc">{desc}</p></div>
+        {toggled && <Switch checked={on} onChange={onToggle} label={title} />}
+      </div>
+      {(!toggled || on) && children && <div className="sd-body">{children}</div>}
+    </section>
+  );
+}
+
+function StoreDesign() {
+  const [saved, setSaved] = useState(null);
+  const [f, setF] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [tab, setTab] = useState("promo");
+  const [picking, setPicking] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [products, setProducts] = useState([]);
+
+  const take = (d) => { const s = { motion: d.motion, hover: d.hover, sections: d.sections, popup: d.popup, announce: d.announce, checkout: d.checkout, sale: { ...d.sale, startsAt: localInput(d.sale?.startsAt) } }; setSaved(s); setF(s); };
+  useEffect(() => { api("/products").then((d) => setProducts(d.items)).catch(() => {}); }, []);
+  useEffect(() => { api("/settings").then(take).catch((e) => setErr(e.message)); }, []);
+  useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 5000); return () => clearTimeout(t); }, [note]);
+  if (!f) return <><header className="adm-head"><h1>Store design</h1></header>{err ? <p className="adm-err" role="alert">{err}</p> : <p className="empty">Loading…</p>}</>;
+
+  const dirty = !same(f, saved);
+  const tabDirty = (k) => TAB_KEYS[k].some((key) => !same(f[key], saved[key]));
+  const changed = Object.keys(TAB_KEYS).flatMap((k) => TAB_KEYS[k]).filter((key) => !same(f[key], saved[key])).length;
+  const set = (group, k, v) => setF((cur) => ({ ...cur, [group]: { ...cur[group], [k]: v } }));
+  const field = (group, k) => (e) => set(group, k, e.target.value);
+  const ck = (sub, k, v) => setF((cur) => ({ ...cur, checkout: { ...cur.checkout, [sub]: { ...cur.checkout[sub], [k]: v } } }));
+  const live = liveList(saved);
+
+  const onFile = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (!file) return;
+    setUploading(true); setErr("");
+    try { const m = await uploadPhoto(file); set("popup", "image", m.url); }
+    catch (e2) { setErr(e2.message); } finally { setUploading(false); }
+  };
+
+  // Things a switched-on feature cannot do without. Checked here because the field may sit on another tab.
+  const missing = () => {
+    if (f.announce.enabled && !f.announce.text.trim()) return ["promo", "The announcement bar is on but has no message. Write one, or switch the bar off."];
+    if (f.sale.enabled && !f.sale.name.trim()) return ["promo", "The sale countdown is on but has no name. Name the sale, or switch the countdown off."];
+    if (f.sale.enabled && !f.sale.startsAt) return ["promo", "The sale countdown is on but has no start time. Pick when the sale starts."];
+    if (f.popup.enabled && !f.popup.title.trim()) return ["promo", "The offer popup is on but has no headline. Write one, or switch the popup off."];
+    return null;
+  };
+  const save = async (e) => {
+    e?.preventDefault(); setErr(""); setNote("");
+    const gap = missing();
+    if (gap) { setTab(gap[0]); setErr(gap[1]); return; }
+    setBusy(true);
+    const rupees = (v) => Math.round(Number(v) || 0);
+    const body = {
+      ...f, popup: { ...f.popup, delay: Number(f.popup.delay) || 0 },
+      checkout: { ...f.checkout, giftWrap: { ...f.checkout.giftWrap, price: rupees(f.checkout.giftWrap.price) }, express: { ...f.checkout.express, price: rupees(f.checkout.express.price) } },
+      sale: { ...f.sale, startsAt: f.sale.startsAt ? new Date(f.sale.startsAt).toISOString() : "" },
+    };
+    try { take(await api("/settings", { method: "PUT", body })); setNote("Saved. Visitors see it the next time they open or refresh the store."); }
+    catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+
+  const countdown = f.sale.startsAt ? timeUntil(f.sale.startsAt) : null;
+  const linkHint = <small>Use <code>#shop</code> for the shop, or a full address starting with https://. Leave empty for none.</small>;
+
+  return (
+    <>
+      <header className="adm-head"><h1>Store design</h1></header>
+      <div className="sd-live" aria-live="polite">
+        <span className="sd-live-k">On your store now</span>
+        {live.length
+          ? live.map(([t, name]) => <button key={name} type="button" className="sd-chip" onClick={() => setTab(t)}><i aria-hidden="true" />{name}</button>)
+          : <span className="sd-none">No promotions or checkout extras are switched on.</span>}
+      </div>
+
+      <div className="sd-tabs" role="tablist" aria-label="Store design">
+        {SD_TABS.map(([k, label]) => {
+          const on = TAB_KEYS[k].length && k !== "look" ? liveList(f).filter(([t]) => t === k).length : null;
+          return (
+            <button key={k} type="button" role="tab" id={`sdt-${k}`} aria-selected={tab === k} aria-controls="sd-panel" className={tab === k ? "on" : undefined} onClick={() => setTab(k)}>
+              {label}
+              {on ? <em>{on} on</em> : null}
+              {tabDirty(k) && <span className="sd-dot" title="Unsaved changes"><span className="sr-only">, unsaved changes</span></span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <form id="sd-panel" role="tabpanel" aria-labelledby={`sdt-${tab}`} className="sd" onSubmit={save} noValidate>
+        <p className="sd-intro">{SD_TABS.find(([k]) => k === tab)[2]}</p>
+
+        {tab === "promo" && <>
+          <Feature id="announce" title="Announcement bar" desc="A thin line above the header on every page, such as free delivery or a festival greeting."
+            on={f.announce.enabled} onToggle={(v) => set("announce", "enabled", v)}>
+            <div className="sd-prev" aria-hidden="true"><span className="sd-prev-k">Preview</span>
+              <div className="sd-prev-bar"><span className={f.announce.link ? "u" : undefined}>{f.announce.text || "Your message appears here"}</span></div></div>
+            <label>Message<input maxLength={140} value={f.announce.text} onChange={field("announce", "text")} placeholder="Free delivery on orders over ₹1,000" required /></label>
+            <label><span>Link<span className="sd-opt">optional</span></span><input maxLength={300} value={f.announce.link} onChange={field("announce", "link")} placeholder="#shop" />{linkHint}</label>
+          </Feature>
+
+          <Feature id="sale" title="Sale countdown" desc="A banner slide that counts down to your sale, with an “Add to my calendar” button. It goes away by itself when the sale starts."
+            on={f.sale.enabled} onToggle={(v) => set("sale", "enabled", v)}>
+            <div className="sd-prev" aria-hidden="true"><span className="sd-prev-k">Preview</span>
+              <div className="sd-prev-sale"><b>{f.sale.name || "Your sale"}</b><span>{countdown ? `starts in ${countdown}` : "pick a start time"}</span>{f.sale.line && <small>{f.sale.line}</small>}</div></div>
+            <div className="pform-two">
+              <label>Sale name<input maxLength={60} value={f.sale.name} onChange={field("sale", "name")} placeholder="Eid Sale" required /></label>
+              <label>Starts<input type="datetime-local" value={f.sale.startsAt} onChange={field("sale", "startsAt")} required />
+                {f.sale.startsAt && !countdown && <small className="sd-warn">This time has passed, so the slide will not show. Pick a future time.</small>}</label>
+            </div>
+            <label><span>Small line<span className="sd-opt">optional</span></span><input maxLength={80} value={f.sale.line} onChange={field("sale", "line")} placeholder="Up to 30% off every attar" /></label>
+            <label><span>Perfume to show<span className="sd-opt">optional</span></span>
+              <select value={f.sale.productId} onChange={field("sale", "productId")}>
+                <option value="">None, show the Pathan mark</option>
+                {products.filter((p) => p.isActive).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <small>This slide only counts down. Change prices under Products, or make a code under Coupons.</small></label>
+          </Feature>
+
+          <Feature id="popup" title="Offer popup" desc="A small window that opens once for each visitor after a few seconds. Change the words or photo and everyone sees it once more."
+            on={f.popup.enabled} onToggle={(v) => set("popup", "enabled", v)}>
+            <div className="pform-two">
+              <label><span>Small line<span className="sd-opt">optional</span></span><input maxLength={60} value={f.popup.lead} onChange={field("popup", "lead")} placeholder="This week only" /></label>
+              <label>Headline<input maxLength={80} value={f.popup.title} onChange={field("popup", "title")} placeholder="20% off every attar" required /></label>
+            </div>
+            <label><span>Message<span className="sd-opt">optional</span></span><textarea rows={3} maxLength={240} value={f.popup.text} onChange={field("popup", "text")} placeholder="Every attar and oud, in every size. Ends Sunday night." /></label>
+            <div className="pform-two">
+              <label><span>Coupon code<span className="sd-opt">optional</span></span><input maxLength={30} value={f.popup.code} onChange={field("popup", "code")} placeholder="ATTAR20" /><small>Create the same code under Coupons. Visitors copy it with one tap.</small></label>
+              <label>Opens after (seconds)<input type="number" inputMode="numeric" min={0} max={120} step={1} value={f.popup.delay} onChange={field("popup", "delay")} /></label>
+            </div>
+            <div className="photo-field">
+              <span><span>Photo<span className="sd-opt">optional</span></span></span>
+              <div className="photo-row">
+                <div className="photo-prev">{f.popup.image ? <img src={imgUrl(f.popup.image)} alt="Selected photo" /> : <small>No photo</small>}</div>
+                <div className="photo-actions">
+                  <label className="btn btn-outline">{uploading ? "Uploading…" : "Upload photo"}
+                    <input type="file" accept={PHOTO_TYPES} hidden disabled={uploading} onChange={onFile} /></label>
+                  <button type="button" className="btn btn-outline" onClick={() => setPicking(true)}>Choose from library</button>
+                  {f.popup.image && <button type="button" className="btn btn-outline" onClick={() => set("popup", "image", "")}>Remove</button>}
+                </div>
+              </div>
+              <small>A bottle on a plain background looks best. Without a photo the popup is a smaller card with words only.</small>
+            </div>
+            <div className="pform-two">
+              <label>Button text<input maxLength={40} value={f.popup.ctaLabel} onChange={field("popup", "ctaLabel")} placeholder="Shop now" /></label>
+              <label>Button link<input maxLength={300} value={f.popup.ctaLink} onChange={field("popup", "ctaLink")} placeholder="#shop" /></label>
+            </div>
+            <div className="adm-row">
+              <button type="button" className="btn btn-outline" disabled={!f.popup.title} onClick={() => setPreview(true)}><Icon name="eye" size={16} />Preview popup</button>
+              {!f.popup.title && <small>Write a headline to preview it.</small>}
+            </div>
+          </Feature>
+        </>}
+
+        {tab === "checkout" && <>
+          <Feature id="gift" title="Gift wrapping" desc="Customers add it in the bag or at checkout and can write a message for the card. It shows on the order."
+            on={f.checkout.giftWrap.enabled} onToggle={(v) => ck("giftWrap", "enabled", v)}>
+            <label className="sd-narrow">Price<span className="sd-money"><i aria-hidden="true">₹</i><input type="number" inputMode="numeric" min={0} max={5000} step={1} value={f.checkout.giftWrap.price} onChange={(e) => ck("giftWrap", "price", e.target.value)} aria-label="Gift wrap price in rupees" /></span></label>
+          </Feature>
+          <Feature id="express" title="Express delivery" desc="A faster option at checkout. Its price replaces the standard delivery fee, even on orders that would ship free."
+            on={f.checkout.express.enabled} onToggle={(v) => ck("express", "enabled", v)}>
+            <div className="pform-two">
+              <label>Price<span className="sd-money"><i aria-hidden="true">₹</i><input type="number" inputMode="numeric" min={0} max={5000} step={1} value={f.checkout.express.price} onChange={(e) => ck("express", "price", e.target.value)} aria-label="Express delivery price in rupees" /></span></label>
+              <label>Delivery time<input maxLength={40} value={f.checkout.express.days} onChange={(e) => ck("express", "days", e.target.value)} placeholder="1–2 working days" /></label>
+            </div>
+          </Feature>
+          <Feature id="standard" title="Standard delivery" desc="Always offered. The time below is shown at checkout and on the order.">
+            <label className="sd-narrow">Delivery time<input maxLength={40} value={f.checkout.standardDays} onChange={(e) => setF({ ...f, checkout: { ...f.checkout, standardDays: e.target.value } })} placeholder="3–5 working days" />
+              <small>The delivery fee and the free-delivery amount are set on the server.</small></label>
+          </Feature>
+        </>}
+
+        {tab === "look" && <>
+          <Feature id="motion" title="Motion" desc="How much the store moves. Visitors who have asked their device for less motion always get Gentle.">
+            <div className="design-opts" role="radiogroup" aria-labelledby="sd-motion">
+              {MOTION.map(([k, label, hint]) => (
+                <label key={k} className={`design-opt${f.motion === k ? " on" : ""}`}>
+                  <input type="radio" name="motion" value={k} checked={f.motion === k} onChange={() => setF({ ...f, motion: k })} />
+                  <b>{label}</b><small>{hint}</small>
+                </label>
+              ))}
+            </div>
+          </Feature>
+          <Feature id="hover" title="Hover effects" desc="Perfume cards lean toward the mouse and their bottles lift. Computers only; phones are not affected."
+            on={f.hover} onToggle={(v) => setF({ ...f, hover: v })} />
+          <Feature id="sections" title="Homepage sections" desc="The banner, the shop and the footer always show. Switch the rest on or off.">
+            <ul className="sd-rows">
+              {SECTION_LABEL.map(([k, label, hint]) => (
+                <li key={k}><div><b>{label}</b><small>{hint}</small></div>
+                  <Switch checked={f.sections[k]} label={label} onChange={(v) => setF({ ...f, sections: { ...f.sections, [k]: v } })} /></li>
+              ))}
+            </ul>
+          </Feature>
+        </>}
+
+        {err && <p className="adm-err" role="alert">{err}</p>}
+        <div className={`sd-save${dirty ? " show" : note ? " show done" : ""}`} role="status">
+          {dirty ? <>
+            <span>{changed === 1 ? "1 part changed" : `${changed} parts changed`}, not saved yet</span>
+            <button type="button" className="btn sd-undo" onClick={() => { setF(saved); setErr(""); }}>Undo</button>
+            <button className="btn sd-go" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
+          </> : note ? <span><Icon name="check" size={16} /> {note}</span> : null}
+        </div>
+      </form>
+      {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(m) => { set("popup", "image", m.url); setPicking(false); }} />}
+      <OfferPopup popup={preview ? f.popup : null} open={preview} onClose={() => setPreview(false)} />
+    </>
+  );
+}
+
+const NAV = [
+  ["orders", "Orders", "bag", "Everything customers have ordered, and what to do next."],
+  ["stock", "Products", "box", "Perfumes, sizes, prices and stock."],
+  ["hero", "Hero banner", "slides", "The rotating slides at the top of the homepage."],
+  ["design", "Store design", "store", "What your store shows and offers. Switch features on and off."],
+  ["sections", "Sections", "layers", "The collections shown as filters in the shop."],
+  ["photos", "Photos", "image", "Your library of bottle pictures."],
+  ["coupons", "Coupons", "ticket", "Discount codes for checkout."],
+  ["subscribers", "Subscribers", "mail", "People who joined the newsletter."],
+];
+const PAGES = { orders: Orders, stock: Products, hero: HeroSlides, design: StoreDesign, sections: Sections, photos: Photos, coupons: Coupons, subscribers: Subscribers };
+
+export default function AdminPanel({ user }) {
+  const [tab, setTab] = useState("orders");
+  const [toConfirm, setToConfirm] = useState(0);
+  // The count of new orders beside "Orders", checked every minute and when the tab comes back.
+  useEffect(() => {
+    const load = () => api("/stats").then((d) => setToConfirm(d.byStatus?.pending || 0)).catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    const onShow = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onShow);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onShow); };
+  }, [tab]);
+  useEffect(() => { document.title = `${NAV.find((n) => n[0] === tab)[1]} · Admin · Pathan Perfumes`; window.scrollTo(0, 0); }, [tab]);
+  const Page = PAGES[tab];
+  const note = NAV.find((n) => n[0] === tab)[3];
+  return (
+    <div className="adm">
+      <aside className="adm-side">
+        <a className="adm-brand" href="#" aria-label="Pathan Perfumes, back to the store">
+          <Mark className="adm-mark" />
+          <span><b>Pathan Perfumes</b><span>Store admin</span></span>
+        </a>
+        <nav className="adm-nav" aria-label="Admin sections">
+          {NAV.map(([k, label, icon]) => (
+            <button key={k} type="button" className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
+              <Icon name={icon} size={20} /><span>{label}</span>
+              {k === "orders" && toConfirm > 0 && <i className="adm-badge" aria-label={`${toConfirm} to confirm`}>{toConfirm}</i>}
+            </button>
+          ))}
+        </nav>
+        <div className="adm-me">
+          <span className="adm-who"><span className="adm-av" aria-hidden="true">{(user.name || "A").trim()[0].toUpperCase()}</span>{user.name}</span>
+          <a className="adm-back" href="#"><Icon name="exit" size={18} /><span>Back to store</span></a>
+        </div>
+      </aside>
+      <main className="adm-main">
+        <p className="adm-eye">{note}</p>
+        <div className="adm-view" key={tab}><Page /></div>
+      </main>
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { closeDB, pool } from "../config/db.js";
+import { closeDB, pool, query } from "../config/db.js";
 import * as users from "../repositories/userRepo.js";
 import * as products from "../repositories/productRepo.js";
 import { hashPassword } from "../utils/password.js";
@@ -37,7 +37,12 @@ try {
       console.log("Admin created:", email);
     }
   }
-  for (const p of sample) await products.seedProduct(parseProduct(p));
+  const [best] = await query("SELECT id FROM sections WHERE slug = 'best-sellers'"); // created by migration 005
+  for (const p of sample) {
+    const parsed = parseProduct(p);
+    if (best) parsed.fields.section_id = best.id;
+    await products.seedProduct(parsed);
+  }
   console.log("Sample products ready");
 } catch (err) {
   console.error("Seed failed:", err.message);

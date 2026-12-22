@@ -1,0 +1,97 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+**Everyday wearers.** People buying a perfume for themselves to wear regularly. They want something that lasts, at a fair price.
+
+**Attar and oud lovers.** People who already know traditional fragrance and judge it on strength, quality and authenticity.
+
+These two groups buy most often today. Gift buyers are not a confirmed core audience, although the catalog has a `gift-set` category.
+
+The **store owner** is the secondary user. They run the catalog, homepage, photos and orders from the admin panel (`/#admin`).
+
+## Product Purpose
+
+Pathan Perfumes is an online store in India (pathanperfumes.com) selling perfumes, attars and oud: its own line alongside other brands. The site lets a customer browse, choose a size, and order with cash on delivery or pay online (Razorpay).
+
+## Positioning
+
+What the owner confirms sets the store apart from large marketplaces and local attar shops:
+
+- **Attar and oud expertise:** real knowledge of traditional fragrance.
+- **Personal guidance:** customers can message on WhatsApp for help choosing a scent.
+- **Better value:** comparable quality at a lower price.
+
+The combination matters: knowledgeable, personal help across both modern perfume and traditional attar, at a fair price. Exclusive blends were not confirmed as a reason to buy, so do not lead with them.
+
+## Operating Context
+
+- Prices are in Indian rupees, formatted `en-IN`. Delivery addresses use a state and 6-digit pincode.
+- Orders are cash on delivery or paid online through Razorpay, then confirmed by phone or WhatsApp.
+- Placing an order requires an account, verified by a code sent to email or mobile.
+- Homepage sections and hero banners are edited by the owner, so layouts must cope with any number of sections, perfumes and slides, names of any length, and missing photos.
+- Social channels linked from the site: WhatsApp, Instagram (`pathan_perfumes`) and Facebook.
+
+## Capabilities and Constraints
+
+**Works today**
+- Homepage sections, in the order the owner sets; perfumes with sizes, prices, stock and sold-out states.
+- Hero carousel with offers, optional live product price, and start/end dates. A default banner shows when there are no slides.
+- Newsletter sign-up, saved to the database. The owner can search, remove and download the list in the admin panel. The site does not send newsletters itself.
+- Cart, coupons, server-calculated totals, cash-on-delivery checkout.
+- Sign up, sign in and account deletion.
+- Admin panel for products, sections, hero slides, photos, orders, coupons and newsletter subscribers.
+
+**Not built yet (do not imply otherwise)**
+- Product detail pages. Product images are not links.
+- Privacy policy and terms pages. Drafts are in `docs/legal/` and need the owner's details and approval; link them from the footer once they exist.
+- Product reviews and forgot-password.
+
+**Constraints**
+- React 18 + Vite client, Express API, MySQL 8. The client builds to static files for shared hosting.
+- Free shipping threshold defaults to ₹999, with a ₹99 fee below it. The server can override both through environment settings, while the ₹999 shown on the site is fixed in `client/src/data/dummy.js`; keep them in step.
+- Product categories: men, women, unisex, attar, gift-set.
+
+**Undecided**
+- Which perfumes are the store's own and which are from other brands. The sample catalog does not settle it.
+
+## Brand Commitments
+
+- Name: **Pathan Perfumes**.
+- Logo: the owner asked for a redesign that relates to Pathan Perfumes. The mark is a pen-written P standing on the three dots of the Urdu letter پ, set beside the name (`client/src/components/Logo.jsx`, `client/public/favicon.svg`). Printed packaging may still carry the old logo.
+- The storefront follows the layout and look of a reference the owner supplied: `.impeccable/reference/user-reference.jpg`.
+- Animation must never delay browsing or buying, and the site must stay fast on budget phones.
+
+## Evidence on Hand
+
+**Claims the owner confirmed as true**
+- 100% authentic products.
+- Easy returns within 14 days.
+- 8-10 hours of wear.
+- Responsibly sourced naturals.
+
+No supporting documents are in the repository. Do not strengthen these claims, for example into certifications or lab-tested results.
+
+**Assets**
+- Product photos exist. They are not in the repository. Until one is uploaded, a perfume shows a rendered bottle marked "Illustration"; the admin panel stores uploaded photos in the database.
+
+**Missing: do not invent**
+- Customer reviews and ratings.
+- A brand story, founder history or founding date.
+- Press, awards, customer counts and sales figures.
+
+Product names, brands, prices and descriptions in the dummy data and `server/src/scripts/seed.js` are samples, not the confirmed catalog.
+
+## Product Principles
+
+1. **Guide the choice.** A customer cannot smell through a screen, so help them understand a scent and make it easy to ask a person.
+2. **Respect both buyers.** Be clear enough for everyday wearers and precise enough for people who know attar and oud.
+3. **Say only what is true.** No invented reviews, history, scarcity or figures.
+4. **Show the cost plainly.** Price, size, shipping and payment method should be clear before commitment.
+5. **The owner runs the store.** Whatever the admin panel can publish must look right without a developer.

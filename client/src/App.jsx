@@ -1,56 +1,109 @@
-import { useEffect, useState } from "react";
-import Header from "./components/Header.jsx";
-import { Hero, TrustStrip, BestSellers, Story, Newsletter, Footer } from "./components/Sections.jsx";
-import AuthModal from "./auth/AuthModal.jsx";
-import { DUMMY_PRODUCTS, FREE_SHIPPING_MIN } from "./data/dummy.js";
-import Maintenance from "./Maintenance";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { useAuth } from "./auth/AuthContext.jsx";
+import { StoreProvider, useStore } from "./store/Store.jsx";
+import { applySettings } from "./lib/storeSettings.js";
+import Maintenance from "./Maintenance.jsx";
+import { Header, Announcement, MobileTabs, Footer } from "./components/Chrome.jsx";
+import OrderStrip from "./components/OrderStrip.jsx";
+import Home from "./pages/Home.jsx";
+import Checkout from "./pages/Checkout.jsx";
+import OrderPlaced from "./pages/OrderPlaced.jsx";
+import { SignIn, SignUp, Verify, Forgot } from "./pages/Auth.jsx";
+import Account from "./pages/Account.jsx";
+import ProductDialog from "./components/ProductDialog.jsx";
+import BagDialog from "./components/BagDialog.jsx";
+import Toast from "./components/Toast.jsx";
+import { OfferPopupGate } from "./components/OfferPopup.jsx";
 
-const API = import.meta.env.VITE_API_URL || "";
+// Admin code is only downloaded when someone opens /#admin
+const AdminPanel = lazy(() => import("./admin/AdminPanel.jsx"));
 
-// Turn an API product into the shape the cards expect.
-// Bottle art is dummy until real photos exist: match by slug, else reuse by position.
-const fromApi = (p, i) => {
-  const base = DUMMY_PRODUCTS.find((d) => d.slug === p.slug) || DUMMY_PRODUCTS[i % DUMMY_PRODUCTS.length];
-  const prices = (p.variants || []).map((v) => v.price);
-  const [w1, w2 = ""] = p.name.toUpperCase().split(" ");
-  return {
-    id: p.id, slug: p.slug, name: p.name, brand: p.brand || p.category || base.brand,
-    rating: base.rating, reviews: base.reviews,
-    price: prices.length ? Math.min(...prices) : base.price,
-    art: { ...base.art, label: [(p.brand || base.brand).toUpperCase().slice(0, 12), w1, w2] },
-  };
-};
+/** Pages are hash routes. Anything else (#shop, #shop-attar, #notes, #about, #contact) is a place on the home page. */
+const PAGES = ["checkout", "order", "signin", "signup", "verify", "forgot", "account", "orders", "admin"];
+const pageOf = (hash) => { const h = hash.replace(/^#/, ""); return PAGES.includes(h) ? h : "home"; };
+const TITLES = { home: "Pathan Perfumes | Perfume, attar and oud", checkout: "Checkout", order: "Order placed", signin: "Sign in", signup: "Create account",
+  verify: "Enter your code", forgot: "Reset password", account: "Your account", orders: "Your orders" };
 
 export default function App() {
-  const [products, setProducts] = useState(DUMMY_PRODUCTS);
-  const [cart, setCart] = useState([]);
-  const maintenance = import.meta.env.VITE_MAINTENANCE_MODE === "true";
-
+  const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
-    fetch(`${API}/api/products?limit=4`)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => d.items?.length && setProducts(d.items.map(fromApi)))
-      .catch(() => {}); // API offline: keep dummy products
+    const on = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
   }, []);
+  const page = pageOf(hash);
+  const { user, checked, open } = useAuth();
+  const maintenance = import.meta.env.VITE_MAINTENANCE_MODE === "true";
+  const isAdmin = user?.role === "admin";
 
-  const addToCart = (p) => setCart((c) => [...c, p]);
+  // Only admins can stay on /#admin. While the store is hidden for maintenance, it is also the owner's way in.
+  useEffect(() => {
+    if (page !== "admin" || !checked || isAdmin) return;
+    if (!user) open("signin", "#admin");
+    else { history.replaceState(null, "", window.location.pathname + window.location.search); setHash(""); }
+  }, [page, checked, isAdmin, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (page === "admin") {
+    if (isAdmin) return <Suspense fallback={null}><AdminPanel user={user} /></Suspense>;
+    return null; // still confirming the session, or on the way to sign in
+  }
+  if (maintenance && !["signin", "verify", "forgot"].includes(page)) return <Maintenance />;
+
+  return (
+    <StoreProvider inAdmin={false}>
+      <Storefront page={page} hash={hash} maintenance={maintenance} />
+    </StoreProvider>
+  );
+}
+
+function Storefront({ page, hash, maintenance }) {
+  const { settings, ready, bagOpen, productId } = useStore();
+
+  useEffect(() => { applySettings(settings); return () => applySettings(null); }, [settings]);
+  useEffect(() => {
+    document.title = page === "home" ? TITLES.home : `${TITLES[page]} · Pathan Perfumes`;
+    document.body.dataset.view = page;
+    if (page !== "home") { document.body.classList.remove("dark"); window.scrollTo(0, 0); }
+  }, [page]);
+  // A place on the home page (#shop, #notes, …): go there once it exists. #shop-<slug> is handled by the shop, which also picks that filter.
+  useEffect(() => {
+    if (page !== "home" || !hash || hash === "#" || hash.startsWith("#shop-")) return;
+    const el = document.getElementById(hash.slice(1));
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+  }, [page, hash, ready]);
 
   if (maintenance) {
-    return <Maintenance />;
+    return <main className="auth-only">{page === "verify" ? <Verify /> : page === "forgot" ? <Forgot /> : <SignIn />}</main>;
   }
 
   return (
     <>
-      <Header cartCount={cart.length} shippingMin={FREE_SHIPPING_MIN} />
-      <main>
-        <Hero />
-        <TrustStrip />
-        <BestSellers products={products} onAdd={addToCart} />
-        <Story />
-        <Newsletter />
+      <a className="skip" href="#main" onClick={(e) => {
+        // The hash is the router here, so move focus instead of letting "#main" replace the page.
+        e.preventDefault();
+        const m = document.getElementById("main");
+        m?.focus({ preventScroll: true });
+        m?.scrollIntoView();
+      }}>Skip to content</a>
+      <Announcement />
+      <Header page={page} />
+      <OrderStrip />
+      <main id="main" tabIndex={-1} aria-busy={!ready}>
+        {page === "home" && <Home hash={hash} />}
+        {page === "checkout" && <Checkout />}
+        {page === "order" && <OrderPlaced />}
+        {page === "signin" && <SignIn />}
+        {page === "signup" && <SignUp />}
+        {page === "verify" && <Verify />}
+        {page === "forgot" && <Forgot />}
+        {(page === "account" || page === "orders") && <Account focusOrders={page === "orders"} />}
       </main>
       <Footer />
-      <AuthModal />
+      <MobileTabs page={page} />
+      <ProductDialog />
+      <BagDialog />
+      <Toast />
+      <OfferPopupGate popup={settings.popup} ready={ready && page === "home"} blocked={bagOpen || Boolean(productId) || page !== "home"} />
     </>
   );
 }

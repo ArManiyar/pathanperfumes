@@ -1,21 +1,17 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { encryptPassword } from "./encryptPassword.js";
+import { authFetch, forgetSession, restoreSession, signInWith, signOut, watchSession } from "./session.js";
 
 const API = import.meta.env.VITE_API_URL || "";
-const KEY = "pp_token";
-
-// localStorage can be unavailable (private mode, blocked cookies): the app still works, just without staying signed in.
-const readToken = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
-const writeToken = (t) => { try { t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY); } catch { /* ignore */ } };
 
 /** Calls /api/auth/*. Errors carry .message (safe to show), .code and .status. */
-async function request(path, { method = "GET", body, token } = {}) {
+async function request(path, { method = "GET", body, signedIn } = {}) {
   let res;
   try {
-    res = await fetch(`${API}/api/auth${path}`, {
-      method,
-      headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    const options = { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined };
+    res = signedIn
+      ? await authFetch(`/api/auth${path}`, options)
+      : await fetch(`${API}/api/auth${path}`, { ...options, credentials: "include" }); // signing in sets the refresh cookie
   } catch {
     throw Object.assign(new Error("Cannot reach the server. Check your connection and try again."), { code: "NETWORK" });
   }
@@ -24,41 +20,58 @@ async function request(path, { method = "GET", body, token } = {}) {
   return data;
 }
 
+/** POST a body whose `password` is replaced by `encryptedPassword`. */
+async function postWithPassword(path, { password, ...body }, signedIn) {
+  const encryptedPassword = await encryptPassword(password, await request("/password-key"));
+  return request(path, { method: "POST", body: { ...body, encryptedPassword }, signedIn });
+}
+
+/** Where to come back to after signing in (for example the checkout), kept for this tab only. */
+const RETURN_KEY = "pp_return";
+export const takeReturn = () => { try { const r = sessionStorage.getItem(RETURN_KEY); sessionStorage.removeItem(RETURN_KEY); return r; } catch { return null; } };
+function goTo(page, returnTo) {
+  try { if (returnTo && !/^#(signin|signup|forgot|verify)$/.test(returnTo)) sessionStorage.setItem(RETURN_KEY, returnTo); } catch { /* storage unavailable */ }
+  window.location.hash = page;
+}
+
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(readToken);
   const [user, setUser] = useState(null);
-  const [panel, setPanel] = useState(null); // null (closed) | "signin" | "signup" | "account"
+  const [checked, setChecked] = useState(false); // false while a saved session is still being confirmed
 
-  // Restore the session on page load; drop a token the server no longer accepts.
   useEffect(() => {
-    if (!token) { setUser(null); return; }
     let live = true;
-    request("/me", { token })
-      .then((d) => live && setUser(d.user))
-      .catch((e) => { if (live && e.status === 401) { writeToken(null); setToken(null); } });
-    return () => { live = false; };
-  }, [token]);
+    let restoring = true;
+    const stop = watchSession((next, reason) => {
+      setUser(next);
+      if (reason === "expired" && !restoring) goTo("signin", window.location.hash); // it ended while they were using the site
+    });
+    restoreSession().finally(() => { restoring = false; if (live) setChecked(true); });
+    return () => { live = false; stop(); };
+  }, []);
 
-  const value = useMemo(() => {
-    const accept = (d) => { writeToken(d.token); setToken(d.token); setUser(d.user); return d.user; };
-    const signOut = () => { writeToken(null); setToken(null); setUser(null); };
-    return {
-      user,
-      panel,
-      open: (p) => setPanel(p || (user ? "account" : "signin")),
-      close: () => setPanel(null),
-      signOut,
-      signIn: (identifier, password) => request("/login", { method: "POST", body: { identifier, password } }).then(accept),
-      signUp: (form) => request("/register", { method: "POST", body: form }),
-      verify: (identifier, code) => request("/verify", { method: "POST", body: { identifier, code } }).then(accept),
-      resend: (identifier) => request("/resend", { method: "POST", body: { identifier } }),
-      requestDelete: (password) => request("/delete/request", { method: "POST", body: { password }, token }),
-      confirmDelete: (code) => request("/me", { method: "DELETE", body: { code }, token }).then(signOut),
-    };
-  }, [user, panel, token]);
+  const value = useMemo(() => ({
+    user,
+    checked,
+    /** Opens an account page: signin | signup | forgot | account | orders. Pages that need an account send guests to sign in first. */
+    open: (p, returnTo) => {
+      const page = p || (user ? "account" : "signin");
+      if ((page === "account" || page === "orders") && !user) return goTo("signin", `#${page}`);
+      goTo(page, returnTo);
+    },
+    signOut,
+    signIn: (identifier, password) => signInWith(() => postWithPassword("/login", { identifier, password })),
+    signUp: (form) => postWithPassword("/register", form),
+    verify: (identifier, code) => signInWith(() => request("/verify", { method: "POST", body: { identifier, code } })),
+    resend: (identifier) => request("/resend", { method: "POST", body: { identifier } }),
+    forgot: (identifier) => request("/forgot", { method: "POST", body: { identifier } }),
+    forgotVerify: (identifier, code) => request("/forgot/verify", { method: "POST", body: { identifier, code } }),
+    resetPassword: (ticket, password) => postWithPassword("/forgot/reset", { ticket, password }),
+    requestDelete: (password) => postWithPassword("/delete/request", { password }, true),
+    confirmDelete: (code) => request("/me", { method: "DELETE", body: { code }, signedIn: true }).then(forgetSession),
+  }), [user, checked]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

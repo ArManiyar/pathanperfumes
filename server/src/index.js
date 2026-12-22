@@ -11,6 +11,17 @@ import { errorHandler } from "./utils/errors.js";
 import healthRoutes from "./routes/health.js";
 import authRoutes from "./routes/auth.js";
 import productRoutes from "./routes/products.js";
+import adminRoutes from "./routes/admin.js";
+import orderRoutes from "./routes/orders.js";
+import sectionRoutes from "./routes/sections.js";
+import mediaRoutes from "./routes/media.js";
+import heroRoutes from "./routes/hero.js";
+import subscribeRoutes from "./routes/subscribe.js";
+import settingsRoutes from "./routes/settings.js";
+import paymentRoutes from "./routes/payments.js";
+import pincodeRoutes from "./routes/pincode.js";
+import savedRoutes from "./routes/saved.js";
+import { sweepExpired } from "./services/paymentService.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -20,17 +31,41 @@ if (!process.env.JWT_SECRET) {
 }
 
 app.set("trust proxy", 1);
-app.use(helmet());
+app.use(
+  helmet({
+    // Razorpay Checkout loads its script and opens frames/popups (cards, netbanking, UPI) from its own domains.
+    contentSecurityPolicy: {
+      directives: {
+        "script-src": ["'self'", "https://checkout.razorpay.com"],
+        "frame-src": ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"],
+        "connect-src": ["'self'", "https://api.razorpay.com", "https://lumberjack.razorpay.com"],
+      },
+    },
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+  })
+);
 app.use(
   cors({
     origin: (process.env.CORS_ORIGIN || "http://localhost:3000").split(",").map((s) => s.trim()),
+    credentials: true, // the refresh token travels in a cookie
   })
 );
+// Before express.json(): the Razorpay webhook needs the raw body to check its signature.
+app.use("/api/payments", paymentRoutes);
 app.use(express.json({ limit: "1mb" }));
 
 app.use("/api", healthRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/orders", orderRoutes);
+app.use("/api/sections", sectionRoutes);
+app.use("/api/media", mediaRoutes);
+app.use("/api/hero", heroRoutes);
+app.use("/api/subscribe", subscribeRoutes);
+app.use("/api/settings", settingsRoutes);
+app.use("/api/pincode", pincodeRoutes);
+app.use("/api/saved", savedRoutes);
 
 // Optionally serve the built React app (single-deployment mode)
 if (process.env.SERVE_CLIENT === "true") {
@@ -45,7 +80,7 @@ app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
 
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 async function boot() {
   const connected = await connectDB();
   // Create/update tables on every start (no-op when already up to date).
@@ -58,6 +93,12 @@ async function boot() {
     }
   }
   const server = app.listen(PORT, () => console.log(`API running on port ${PORT}`));
+  // Release online orders that were never paid (their stock is held meanwhile).
+  if (connected) {
+    const sweep = () => sweepExpired().catch((err) => console.error("Payment sweep failed:", err.message));
+    setInterval(sweep, 5 * 60_000).unref();
+    sweep();
+  }
   const shutdown = () => server.close(async () => { await closeDB(); process.exit(0); });
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);

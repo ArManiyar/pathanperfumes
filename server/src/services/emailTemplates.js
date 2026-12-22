@@ -1,0 +1,226 @@
+import { fileURLToPath } from "url";
+
+/**
+ * The look of every customer email. Pure functions: facts in, { subject, text, html, attachments } out, nothing is sent here.
+ * Built from tables with inline styles because Gmail and Outlook ignore flexbox, grid, SVG and most <style> rules.
+ * The logo travels inside the email (cid:), so it shows even before the store has a public address.
+ */
+
+const C = { ink: "#1F1A17", muted: "#66594F", copper: "#9A5428", night: "#151210", silk: "#F6F1EC", line: "#E8E0D8", page: "#EDE7E1", tile: "#EADFD5", rail: "#D6C9BD" };
+const SERIF = "'Cormorant Garamond',Georgia,'Times New Roman',serif";
+const SANS = "'Hanken Grotesk',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+const asset = (name) => fileURLToPath(new URL(`../assets/${name}`, import.meta.url));
+const LOGO = { filename: "pathan-perfumes.png", path: asset("email-logo.png"), cid: "logo@pathanperfumes", contentDisposition: "inline" };
+const MARK = { filename: "pathan-mark.png", path: asset("email-mark.png"), cid: "mark@pathanperfumes", contentDisposition: "inline" };
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const inr = (n) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const indiaDate = (d) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }).format(new Date(d));
+/** A "YYYY-MM-DD" day as "Wednesday, 24 December": a calendar day, so no time zone moves it. */
+const dayName = (ymd) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${ymd}T00:00:00Z`));
+const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "there";
+const phoneText = (digits) => (/^91\d{10}$/.test(digits) ? `+91 ${digits.slice(2, 7)} ${digits.slice(7)}` : `+${digits}`);
+const waUrl = (ctx, message) => `https://wa.me/${ctx.whatsapp}?text=${encodeURIComponent(message)}`;
+
+// ---------- building blocks ----------
+const table = (inner, { style = "", width = "100%", attrs = "" } = {}) =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${width}" ${attrs} style="border-collapse:separate;${style}">${inner}</table>`;
+const row = (inner, style = "") => `<tr><td style="${style}">${inner}</td></tr>`;
+const p = (html, color = C.ink) => `<p style="margin:0;font:400 16px/1.6 ${SANS};color:${color}">${html}</p>`;
+const label = (t, color = C.muted) => `<div style="font:600 12px/1.4 ${SANS};letter-spacing:.12em;text-transform:uppercase;color:${color}">${esc(t)}</div>`;
+const h1 = (t) => `<h1 class="h1" style="margin:12px 0;font:600 38px/1.1 ${SERIF};color:${C.ink}">${esc(t)}</h1>`;
+const link = (href, t, style = "") => `<a href="${esc(href)}" style="color:${C.copper};${style}">${esc(t)}</a>`;
+const button = (href, t) =>
+  table(`<tr><td bgcolor="${C.copper}" style="border-radius:999px;background:${C.copper}"><a href="${esc(href)}" style="display:inline-block;padding:14px 28px;font:600 16px/1.2 ${SANS};color:#ffffff;text-decoration:none;border-radius:999px">${esc(t)}</a></td></tr>`, { width: "auto" });
+const box = (inner, { fill = C.silk, border = "", pad = "18px 20px", radius = 14, width } = {}) =>
+  table(`<tr><td ${fill ? `bgcolor="${fill}"` : ""} style="${fill ? `background:${fill};` : ""}${border ? `border:1px solid ${border};` : ""}border-radius:${radius}px;padding:${pad}">${inner}</td></tr>`, { width });
+const stack = (parts) => parts.filter(Boolean).map((x, i) => `<div style="${i ? "padding-top:24px" : ""}">${x}</div>`).join("");
+const facts = (rows) => table(rows.map(([k, v, strong]) =>
+  `<tr><td style="padding:4px 12px 4px 0;font:${strong ? 700 : 400} ${strong ? 16 : 15}px/1.5 ${SANS};color:${strong ? C.ink : C.muted}">${esc(k)}</td><td align="right" style="padding:4px 0;font:${strong ? 700 : 400} ${strong ? 16 : 15}px/1.5 ${SANS};color:${C.ink}">${esc(v)}</td></tr>`).join(""));
+
+/** Two or three tiles side by side; they stack on phones that honour the media query. */
+const columns = (cells) => table(`<tr>${cells.map((c, i) =>
+  `<td class="col" valign="top" width="${Math.floor(100 / cells.length)}%" style="padding-left:${i ? 12 : 0}px">${c}</td>`).join("")}</tr>`);
+
+function shell({ title, preview, body, why, ctx }) {
+  const nav = [...ctx.collections, ...(ctx.collections.length ? [] : [{ name: "Shop", url: `${ctx.storeUrl}/#shop` }]), { name: "My orders", url: `${ctx.storeUrl}/#orders` }];
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title>
+<!--[if !mso]><!--><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&amp;family=Hanken+Grotesk:wght@400;500;600;700&amp;display=swap"><!--<![endif]-->
+<style>@media (max-width:620px){.outer{padding:0!important}.card{border-radius:0!important}.pad{padding-left:22px!important;padding-right:22px!important}.h1{font-size:32px!important}.col{display:block!important;width:100%!important;box-sizing:border-box;padding:0 0 12px!important}.step{font-size:11px!important}}</style>
+</head><body style="margin:0;padding:0;background:${C.page}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preview)}</div>
+${table(`<tr><td class="outer" align="center" style="padding:40px 16px">
+${table(`
+${`<tr><td align="center" bgcolor="${C.night}" style="background:${C.night};padding:30px 24px 22px;border-radius:20px 20px 0 0" class="card"><a href="${esc(ctx.storeUrl)}" style="text-decoration:none;color:#ffffff;font:600 28px/1.2 ${SERIF}"><img src="cid:${LOGO.cid}" width="264" height="100" alt="Pathan Perfumes" style="display:block;border:0;width:264px;height:auto"></a></td></tr>`}
+<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:40px 40px 36px">${body}</td></tr>
+<tr><td align="center" bgcolor="${C.silk}" style="background:${C.silk};padding:28px 32px 32px;border-radius:0 0 20px 20px" class="card pad">
+<p style="margin:0;font:400 14px/1.5 ${SANS};color:${C.ink}">Questions? Reply to this email or WhatsApp us at ${link(waUrl(ctx, "Hello Pathan Perfumes"), phoneText(ctx.whatsapp), "white-space:nowrap")}.</p>
+<p style="margin:14px 0 0;font:400 14px/1.8 ${SANS}">${nav.map((n) => link(n.url, n.name, "margin:0 10px;white-space:nowrap")).join(" ")}</p>
+<div style="width:48px;height:1px;line-height:1px;font-size:1px;background:${C.line};margin:14px auto">&nbsp;</div>
+<p style="margin:0;font:400 12px/1.6 ${SANS};color:${C.muted}">${esc(["Pathan Perfumes", ctx.address].filter(Boolean).join(" · "))}<br>${esc(why)}</p>
+</td></tr>`, { width: 600, style: "width:100%;max-width:600px" })}
+</td></tr>`, { attrs: `bgcolor="${C.page}"`, style: `background:${C.page}` })}
+</body></html>`;
+}
+
+const footerText = (ctx, why) => ["", `Questions? Reply to this email or WhatsApp us at ${phoneText(ctx.whatsapp)}.`, "", ["Pathan Perfumes", ctx.address].filter(Boolean).join(" · "), why];
+
+// ---------- one-time codes ----------
+const codeBox = (code) => box(
+  `${label("Your code")}<div style="padding-top:6px;font:700 34px/1.1 ${SANS};letter-spacing:.2em;color:${C.copper}">${esc(code)}</div>`,
+  { pad: "18px 28px", radius: 16, width: "auto" });
+
+/** Sign-up: the welcome email carries the code that confirms the address. */
+export function welcomeEmail({ name, code, ttlMinutes, ctx }) {
+  const title = "Welcome to Pathan Perfumes";
+  const why = "You are getting this email because this address was used to create an account.";
+  const lead = `Hi ${firstName(name)}, your account is ready. Enter this code on the sign-up screen to confirm your email, so we can send you order updates.`;
+  const small = `This code expires in ${ttlMinutes} minutes. Do not share it with anyone. If you did not sign up, you can ignore this email.`;
+  const ask = waUrl(ctx, "Hello Pathan Perfumes, please help me choose a scent. I like ");
+  const tiles = ctx.collections.length ? ctx.collections : [{ name: "All perfumes", url: `${ctx.storeUrl}/#shop` }];
+  const body = stack([
+    `${label("Welcome", C.copper)}${h1(title)}${p(esc(lead))}`,
+    codeBox(code),
+    p(esc(small), C.muted),
+    `<div style="border-top:1px solid ${C.line};padding-top:24px">${label("Start exploring")}<div style="padding-top:14px">${columns(tiles.map((t) =>
+      box(`<a href="${esc(t.url)}" style="text-decoration:none;display:block"><span style="display:block;font:600 24px/1.1 ${SERIF};color:${C.ink}">${esc(t.name)}</span><span style="display:block;padding-top:6px;font:500 14px/1.4 ${SANS};color:${C.copper}">Browse</span></a>`, { pad: "18px" })))}</div></div>`,
+    box(table(`<tr><td width="52" valign="middle"><img src="cid:${MARK.cid}" width="34" height="52" alt="" style="display:block;border:0"></td><td valign="middle"><div style="font:400 16px/1.5 ${SANS};color:#ffffff">Tell us what you like to wear and we will suggest an attar.</div><div style="padding-top:8px"><a href="${esc(ask)}" style="font:600 15px/1.4 ${SANS};color:#E3A77A">Chat with us on WhatsApp</a></div></td></tr>`), { fill: C.night, pad: "24px", radius: 16 }),
+  ]);
+  return {
+    subject: "Welcome to Pathan Perfumes: confirm your email",
+    text: [lead, "", `Your code: ${code}`, "", small, "", `Start exploring: ${ctx.storeUrl}/#shop`, ...footerText(ctx, why)].join("\n"),
+    html: shell({ title, preview: `Your code is inside. It expires in ${ttlMinutes} minutes.`, body, why, ctx }),
+    attachments: [LOGO, MARK],
+  };
+}
+
+export function deleteCodeEmail({ name, code, ttlMinutes, ctx }) {
+  const title = "Confirm deleting your account";
+  const why = "You are getting this email because someone signed in to your account asked to delete it.";
+  const lead = `Hi ${firstName(name)}, enter this code to confirm. Your account will then be deleted for good.`;
+  const small = `This code expires in ${ttlMinutes} minutes. If you did not ask for this, do not share the code and change your password.`;
+  return {
+    subject: "Confirm deleting your Pathan Perfumes account",
+    text: [lead, "", `Your code: ${code}`, "", small, ...footerText(ctx, why)].join("\n"),
+    html: shell({ title, preview: `Your code is inside. It expires in ${ttlMinutes} minutes.`, why, ctx,
+      body: stack([`${label("Your account", C.copper)}${h1(title)}${p(esc(lead))}`, codeBox(code), p(esc(small), C.muted)]) }),
+    attachments: [LOGO],
+  };
+}
+
+export function resetCodeEmail({ name, code, ttlMinutes, ctx }) {
+  const title = "Reset your password";
+  const why = "You are getting this email because someone asked to reset the password of the account that uses this address.";
+  const lead = `Hi ${firstName(name)}, enter this code on the website to choose a new password.`;
+  const small = `This code expires in ${ttlMinutes} minutes. If you did not ask for this, you can ignore this email: your password stays the same. Do not share the code with anyone.`;
+  return {
+    subject: "Your Pathan Perfumes password reset code",
+    text: [lead, "", `Your code: ${code}`, "", small, ...footerText(ctx, why)].join("\n"),
+    html: shell({ title, preview: `Your code is inside. It expires in ${ttlMinutes} minutes.`, why, ctx,
+      body: stack([`${label("Your account", C.copper)}${h1(title)}${p(esc(lead))}`, codeBox(code), p(esc(small), C.muted)]) }),
+    attachments: [LOGO],
+  };
+}
+
+// ---------- orders ----------
+const itemRows = (items, struck) => table(items.map((i) => {
+  const photo = i.photo
+    ? `<img src="${esc(i.photo)}" width="64" height="64" alt="" style="display:block;border:0;width:64px;height:64px;border-radius:12px;object-fit:contain;background:${C.tile}">`
+    : `<div style="width:64px;height:64px;border-radius:12px;background:${C.tile};text-align:center;font:600 28px/64px ${SERIF};color:${C.copper}">${esc(String(i.name).trim().charAt(0).toUpperCase())}</div>`;
+  const cell = `border-top:1px solid ${C.line};padding:14px 0`;
+  return `<tr><td width="80" valign="middle" style="${cell}">${photo}</td><td valign="middle" style="${cell}"><div style="font:600 16px/1.4 ${SANS};color:${C.ink};${struck ? "text-decoration:line-through" : ""}">${esc(i.name)}</div><div style="font:400 14px/1.5 ${SANS};color:${C.muted}">${esc(i.sizeMl)} ml · Qty ${esc(i.qty)}</div></td><td align="right" valign="middle" style="${cell};padding-left:12px;white-space:nowrap;font:400 16px/1.4 ${SANS};color:${C.ink}">${esc(inr(i.unitPrice * i.qty))}</td></tr>`;
+}).join(""));
+
+const STEPS = [["confirmed", "Confirmed"], ["packed", "Packed"], ["shipped", "Shipped"], ["delivered", "Delivered"]];
+function progress(status) {
+  const at = STEPS.findIndex(([s]) => s === status);
+  const last = STEPS.length - 1;
+  const rail = (show, done) => `<td valign="middle"><div style="height:3px;line-height:3px;font-size:1px;background:${show ? (done ? C.copper : C.rail) : C.silk}">&nbsp;</div></td>`;
+  const cells = STEPS.map(([, name], i) => {
+    const done = i < at || at === last, now = i === at && !done;
+    const dot = `<td width="32"><div style="width:32px;height:32px;box-sizing:border-box;border-radius:32px;text-align:center;${done
+      ? `background:${C.copper};color:#ffffff;font:700 16px/32px ${SANS}">&#10003;`
+      : now ? `background:#ffffff;border:3px solid ${C.copper};color:${C.copper};font:700 20px/25px ${SANS}">&#9679;`
+      : `background:#ffffff;border:2px solid ${C.rail};font-size:1px">&nbsp;`}</div></td>`;
+    return `<td width="25%" valign="top">${table(`<tr>${rail(i > 0, i <= at)}${dot}${rail(i < last, i < at)}</tr>`)}<div class="step" style="padding-top:8px;text-align:center;font:${now ? 700 : 500} 13px/1.3 ${SANS};color:${i <= at ? C.ink : C.muted}">${name}</div></td>`;
+  });
+  return box(table(`<tr>${cells.join("")}</tr>`), { pad: "22px 8px 18px", radius: 16 });
+}
+
+const ORDER = {
+  confirmed: { subject: "Your order is confirmed", title: "Thank you, your order is confirmed", lead: "we have your order and are getting it ready. We will call or WhatsApp you to confirm delivery.", cta: "View your order" },
+  packed: { subject: "Your order is packed", title: "Your order is packed", lead: "your order is packed and will be handed to the courier soon.", cta: "View your order", list: "In this parcel" },
+  shipped: { subject: "Your order is on its way", title: "Your order is on its way", lead: "your parcel has left us and is with the courier.", cta: "Track your order", list: "In this parcel" },
+  delivered: { subject: "Your order has been delivered", title: "Your order has been delivered", lead: "your parcel has arrived. We hope you enjoy your fragrance.", cta: "View your order", list: "In this parcel" },
+  cancelled: { subject: "Your order has been cancelled", title: "Your order has been cancelled", list: "Cancelled items" },
+  returned: { subject: "Your return has been received", title: "We have received your return", lead: "your returned order has reached us.", cta: "View your order", list: "Returned items" },
+};
+
+/** `order` is the admin view of the order, its items carrying `photo`. Null when a status has no email. */
+export function orderEmail({ order, note, ctx }) {
+  const m = ORDER[order.status];
+  if (!m) return null;
+  const { status, orderNo, address: a, payment } = order;
+  const hi = `Hi ${firstName(order.customer.name)}, `;
+  const reason = String(note || "").trim().replace(/[.\s]+$/, "");
+  const ordersUrl = `${ctx.storeUrl}/#orders`;
+  const why = "You are getting this email about your order with Pathan Perfumes.";
+  const paid = payment.status === "paid";
+  const payText = payment.method === "cod" ? "Cash on delivery" : "Paid online";
+  const totals = [["Subtotal", inr(order.subtotal)], ...(Number(order.discount) > 0 ? [[`Discount${order.couponCode ? ` (${order.couponCode})` : ""}`, `-${inr(order.discount)}`]] : []),
+    ...(order.giftWrap ? [["Gift wrapping", inr(order.giftFee)]] : []),
+    [order.delivery === "express" ? "Express delivery" : "Delivery", Number(order.shippingFee) > 0 ? inr(order.shippingFee) : "Free"], ["Total", inr(order.total), true], ["Payment", payText]];
+  const itemsText = order.items.map((i) => `${i.name} ${i.sizeMl} ml x ${i.qty}: ${inr(i.unitPrice * i.qty)}`);
+  const list = (name, extra = "", struck = false) => `${label(name)}<div style="padding-top:6px">${itemRows(order.items, struck)}${extra}</div>`;
+  let lead, body, extraText = [];
+
+  if (status === "cancelled") {
+    lead = `${hi}order ${orderNo} has been cancelled.${reason ? ` Reason: ${reason}.` : ""}`;
+    const refund = paid
+      ? `<div style="padding:10px 0;font:600 28px/1.1 ${SERIF};color:${C.ink}">${esc(inr(order.total))}</div>${p("As you paid online, this will go back to the account you paid from.")}`
+      : `<div style="padding-top:10px">${p("Nothing was charged for this order, so there is nothing to refund.")}</div>`;
+    extraText = [paid ? `Your refund: ${inr(order.total)}. As you paid online, this will go back to the account you paid from.` : "Nothing was charged for this order, so there is nothing to refund."];
+    const help = waUrl(ctx, `Hello Pathan Perfumes, I did not cancel order ${orderNo}. `);
+    body = stack([
+      `<span style="display:inline-block;background:#F3E4E1;color:#8A2E22;font:600 13px/1.3 ${SANS};padding:6px 12px;border-radius:999px">Cancelled</span>${h1(m.title)}${p(esc(lead))}`,
+      box(`${label("Your refund")}${refund}`, { fill: "", border: C.line, pad: "20px 22px", radius: 16 }),
+      list(m.list, "", true),
+      table(`<tr><td class="col">${button(`${ctx.storeUrl}/#shop`, "Shop again")}</td><td class="col" style="padding-left:20px">${link(help, "Did not cancel this? Contact us", `font:500 15px/1.4 ${SANS}`)}</td></tr>`, { width: "auto" }),
+    ]);
+  } else if (status === "confirmed") {
+    lead = hi + m.lead;
+    extraText = totals.map(([k, v]) => `${k}: ${v}`);
+    const lines = (parts) => `<div style="padding-top:6px;font:400 15px/1.5 ${SANS};color:${C.ink}">${parts.map(esc).join("<br>")}</div>`;
+    body = stack([
+      `${label(`Order ${orderNo}`, C.copper)}${h1(m.title)}${p(esc(lead))}`,
+      button(ordersUrl, m.cta),
+      list("Your order", `<div style="border-top:1px solid ${C.line};padding-top:10px">${facts(totals)}</div>`),
+      columns([
+        box(`${label("Delivering to")}${lines([order.customer.name, a.line1, `${a.city}, ${a.state} ${a.pincode}`, order.customer.phone])}`),
+        box(`${label("Ordered on")}${lines([indiaDate(order.createdAt)])}`),
+      ]),
+    ]);
+  } else {
+    lead = hi + m.lead + (status === "returned" && reason ? ` Reason: ${reason}.` : "");
+    const expected = status === "shipped" && order.expectedDelivery ? [["Expected delivery", dayName(order.expectedDelivery)]] : [];
+    const parcel = [...expected, ...(order.courier ? [["Courier", order.courier], ["Tracking number", order.trackingNo]] : []), ["Delivering to", a.city]];
+    const showParcel = status === "shipped" || status === "packed";
+    extraText = showParcel ? parcel.map(([k, v]) => `${k}: ${v}`) : [];
+    body = stack([
+      `${label(`Order ${orderNo} · update`, C.copper)}${h1(m.title)}${p(esc(lead))}`,
+      status !== "returned" && progress(status),
+      showParcel && box(facts(parcel), { fill: "", border: C.line, pad: "14px 22px", radius: 16 }),
+      button(ordersUrl, m.cta),
+      list(m.list),
+    ]);
+  }
+
+  return {
+    subject: `${m.subject} (${orderNo})`,
+    text: [lead, "", `Order ${orderNo}`, ...itemsText, ...(extraText.length ? ["", ...extraText] : []), "", `See your order any time in My orders: ${ordersUrl}`, ...footerText(ctx, why)].join("\n"),
+    html: shell({ title: m.title, preview: lead, body, why, ctx }),
+    attachments: [LOGO],
+  };
+}

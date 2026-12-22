@@ -1,6 +1,9 @@
 node_modules/
 .env
-.env.*
+.env.example
 !.env.example
 client/dist/
 .DS_Store
+.claude/
+server.txt
+client.txt

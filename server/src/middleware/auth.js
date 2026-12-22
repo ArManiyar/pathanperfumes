@@ -4,19 +4,22 @@ import { asyncHandler } from "../utils/errors.js";
 
 export { asyncHandler };
 
+// The app refreshes its access token when it sees this code. Other 401s (e.g. a wrong password) must not carry it.
+const unauthenticated = (res, error) => res.status(401).json({ error, code: "UNAUTHENTICATED" });
+
 export const protect = asyncHandler(async (req, res, next) => {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
-  if (!token) return res.status(401).json({ error: "Not signed in" });
+  if (!token) return unauthenticated(res, "Not signed in");
 
-  let id;
+  let id, sid;
   try {
-    ({ id } = jwt.verify(token, process.env.JWT_SECRET));
+    ({ id, sid } = jwt.verify(token, process.env.JWT_SECRET));
   } catch {
-    return res.status(401).json({ error: "Invalid or expired token" });
+    return unauthenticated(res, "Invalid or expired token");
   }
-  const user = await users.findById(id);
-  if (!user) return res.status(401).json({ error: "User no longer exists" });
+  const user = sid && (await users.findBySession(id, sid));
+  if (!user) return unauthenticated(res, "Your session has ended. Please sign in again");
   req.user = user;
   next();
 });

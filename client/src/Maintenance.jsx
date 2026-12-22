@@ -1,49 +1,15 @@
-
 import "./Maintenance.css";
+import { Mark, UrduName } from "./components/Logo.jsx";
 
 export default function Maintenance() {
   return (
-    <main className="maintenance">
-      <div className="maintenance-grain" />
-      <div className="maintenance-glow" />
-
-      <div className="maintenance-content">
-
-        <div className="maintenance-logo">
-          <span className="logo-symbol">P</span>
-          <span className="logo-name">PATHAN</span>
-          <span className="logo-subtitle">PERFUMES</span>
-        </div>
-
-        <div className="maintenance-divider">
-          <span />
-          ✦
-          <span />
-        </div>
-
-        <p className="eyebrow">A NEW SIGNATURE IS TAKING SHAPE</p>
-
-        <h1>
-          Beyond <br />
-          <em>Ordinary.</em>
-        </h1>
-
-        <p className="maintenance-description">
-          Something extraordinary is being crafted.
-          A world of timeless fragrances, distinctive
-          character and unforgettable impressions.
-        </p>
-
-        <div className="launch-status">
-          <span className="status-dot" />
-          SOMETHING SPECIAL IS ON ITS WAY
-        </div>
-
-        <div className="maintenance-footer">
-          <span>CRAFTED WITH CHARACTER</span>
-          <span>PATHAN PERFUMES © 2026</span>
-        </div>
-
+    <main className="maint">
+      <div className="maint-in">
+        <Mark className="maint-mark" />
+        <UrduName className="maint-urdu" />
+        <p className="maint-eye">Pathan Perfumes</p>
+        <h1>Something beyond ordinary is on its way</h1>
+        <p className="maint-line">We are working on the store and will be back soon.</p>
       </div>
     </main>
   );

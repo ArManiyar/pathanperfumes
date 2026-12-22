@@ -12,13 +12,13 @@ server/src/
   db/migrations/      numbered .sql files (the schema lives here)
   db/migrate.js       applies pending migrations (npm run migrate)
   repositories/       all SQL (userRepo, productRepo, otpRepo)
-  services/           otpService (code rules), notify (email via SMTP, SMS via Twilio/MSG91)
+  services/           otpService (code rules), sessionService (sign-in session rules), notify (email via SMTP, SMS via Twilio/MSG91)
   routes/             HTTP endpoints (health, auth, products)
   middleware/         JWT auth + admin check
   utils/              validation, error handling, password hashing
   scripts/seed.js     admin user + sample perfumes (safe to re-run)
 client/src/           storefront UI (components/, data/dummy.js)
-  auth/               AuthContext (session + API calls), AuthModal (sign in / sign up / verify / delete)
+  auth/               AuthContext (sign-in state + account calls), session.js (tokens, authFetch), AuthModal (sign in / sign up / verify / delete)
 ```
 
 ## API
@@ -26,17 +26,75 @@ client/src/           storefront UI (components/, data/dummy.js)
 - GET  /api/products             list (?q=, ?category=, ?page=, ?limit=)
 - GET  /api/products/:slug       one product
 - POST/PUT/DELETE /api/products  admin only (PUT with `variants` replaces the variant list)
+- GET  /api/sections             the homepage: `{ sections: [{ id, slug, name, products: [...] }] }`, in display order.
+                                 Only live perfumes; sections with none are left out; perfumes with no section come last under "More Perfumes"
+- GET  /api/hero                the homepage hero carousel: `{ slides: [...] }`, only slides that are switched on and inside their dates, in order.
+                                 Empty list = the site shows the first five perfumes in the shop
+- POST /api/subscribe           newsletter sign-up (`{ email }`), saved in the `newsletter_subscribers` table
+- GET  /api/media/:id            a photo uploaded from the admin panel (public, cached for a year)
+- GET  /api/settings             how the store looks and moves, plus `announce` (the bar above the header), `sale` (the countdown slide) and
+                                 `checkout: { standard: { fee, freeOver, days }, express: { price, days } | null, giftWrap: { price } | null }`.
+                                 A part that is switched off comes back as `null`
+- GET/POST /api/saved           signed in: the perfumes saved with the heart (`{ ids }`, product ids). POST `{ ids: [...] }` adds them;
+  DELETE /api/saved/:id          removes one. All three answer with the whole list
+
+Admin only, under `/api/admin`: `GET/POST /sections`, `PATCH/DELETE /sections/:id`, `PUT /sections/order` (`{ ids: [...] }`),
+`GET/POST /media` (POST the raw image bytes, `Content-Type: image/jpeg|png|webp|gif`, 6 MB max, `?name=` for the file name), `DELETE /media/:id`.
+Hero slides, admin only: `GET/POST /hero-slides`, `PATCH/DELETE /hero-slides/:id`, `PUT /hero-slides/order` (`{ ids: [...] }`), 12 slides at most.
+Newsletter, admin only: `GET /subscribers` (`?q=`, `?page=`, `?limit=`), `GET /subscribers.csv` (the whole list), `DELETE /subscribers/:id`.
+Perfumes take a `sectionId` (or `null`) on `POST/PUT /api/admin/products`.
+
+Orders and payments (under `/api/orders`, see "Online payments (Razorpay)" below):
+- POST   /quote                  price a cart (`{ items, couponCode, delivery, giftWrap }`); also returns `paymentMethods` (`["cod"]` or `["cod","online"]`)
+- POST   /                       signed in: place an order (`{ items, address, couponCode, paymentMethod: "cod" | "online", delivery, giftWrap, giftNote }`).
+                                 `delivery` is `"standard"` (default) or `"express"`; `giftWrap` is `true`/`false`; `giftNote` is the card message (200 characters).
+                                 Their prices come from the store settings. Asking for an extra that is switched off answers 409 `EXTRA_UNAVAILABLE`.
+                                 Online orders come back with `razorpay: { keyId, orderId, amount, currency, expiresInMinutes }`
+- POST   /:orderNo/verify        signed in: Razorpay Checkout's result (`{ razorpayOrderId, razorpayPaymentId, razorpaySignature }`) -> marks it paid
+- POST   /:orderNo/pay           signed in: reopen payment for an order still awaiting it
+- POST   /:orderNo/abandon       signed in: give up on paying and release the stock now
+- POST   /api/payments/razorpay/webhook   Razorpay webhook (signed with `RAZORPAY_WEBHOOK_SECRET`)
 
 Accounts (all under `/api/auth`, see "Accounts and verification" below):
+- GET    /password-key           public key for encrypting passwords (fetch before each request that sends one)
 - POST   /register               create an unverified account and send a code (email or SMS)
-- POST   /verify                 check the code, mark the contact verified, return a JWT
+- POST   /verify                 check the code, mark the contact verified, sign in (same answer as /login)
 - POST   /resend                 send a new code (60 s apart, 5 per hour)
-- POST   /login                  email or mobile + password, returns a JWT
-- GET    /me                     current user (Bearer token)
+- POST   /login                  email or mobile + password: access token in the body, refresh token in a cookie
+- POST   /refresh                refresh cookie -> new access token and new refresh cookie
+- POST   /logout                 end this browser's session and clear the cookie
+- GET    /me                     current user (Bearer access token)
+- POST   /forgot                 email or mobile -> sends a reset code (same answer whether or not the account exists)
+- POST   /forgot/verify          identifier + code -> a reset ticket valid for 10 minutes
+- POST   /forgot/reset           ticket + new password -> password changed, signed out on every device
 - POST   /delete/request         signed in: password -> sends a confirmation code
 - DELETE /me                     signed in: code -> permanently deletes the account
 
 Products come back as `{ id, slug, name, brand, description, category, image, notes:{top,heart,base}, variants:[{id,sizeMl,price,stock,sku}] }`. Prices are in rupees.
+
+## Managing the store from the admin panel (`/#admin`)
+
+Sign in with an admin account and press **Admin panel**: it sits in the header next to your name on a computer, and at the top of **Account** on a phone. Only admins see it. Anyone else who
+opens `/#admin` is sent back to the store, and the API refuses their requests. While the maintenance page is on, open `/#admin` to sign in.
+
+- **Products**: add or edit a perfume, its sizes, prices and stock. A perfume with "Show in the store" ticked is on the website straight away.
+  **Orders confirm themselves**: a cash-on-delivery order is confirmed the moment it is placed, and an online order as soon as its payment
+  is verified; the customer gets the "order confirmed" email. Tick **"I confirm orders for this perfume myself"** on a perfume to stop that:
+  any order containing it waits under **New** until you confirm it (migration `014`, column `products.manual_confirm`).
+- **Sections**: the headings on the homepage ("Best Sellers", "Attars", ...). Create, rename, reorder and delete them, and put perfumes in them
+  (move an existing one, or "Add new perfume here"). Deleting a section never deletes its perfumes; they move to "More Perfumes".
+- **Hero banner**: the rotating banner at the top of the homepage. Add a slide for each discount offer or premium perfume (badge such as "20% OFF", headline,
+  description, photo, button text and link), optionally linked to a perfume so it shows the live price. Reorder slides, switch them off, or give a
+  start/end date so a sale banner appears and disappears by itself. With no slides showing, the first five perfumes in the shop are shown.
+- **Photos**: upload pictures of the bottles (several at once), then choose one when adding or editing a perfume. Photos are shrunk in the
+  browser first and stored in the database (table `media`), so they survive redeploys on any host. Perfumes without a photo show a stand-in bottle marked "Illustration".
+- **Store design**: motion and hover effects, which homepage sections show, and four switches that each start off:
+  the **announcement bar** (one line above the header, with an optional link), **checkout extras** (gift wrapping with a card message, and
+  express delivery with its price and delivery time; express replaces the standard fee), the **sale countdown** (a banner slide counting down
+  to the start time, with an "Add to my calendar" button, gone by itself once the sale starts) and the **offer popup**. Gift wrap and express
+  orders are marked on the order and in its email.
+- **Subscribers**: everyone who joined the newsletter from the homepage. Search, remove someone who opts out, or download the whole list as a CSV
+  for your email tool. The website does not send newsletters itself.
 
 ## 1. Database
 
@@ -107,6 +165,23 @@ If someone abandons sign-up, the same email/number can sign up again later (nobo
 
 **Sign in.** Email *or* mobile number plus password. A mobile number works with or without `+91`.
 
+**Staying signed in.** Rules are in `server/src/services/sessionService.js`.
+- The *access token* is a JWT that lasts 15 minutes. The browser keeps it in memory only and renews it automatically.
+- The *refresh token* is in an httpOnly cookie and is replaced each time it is used. It lasts 30 days from the last use,
+  so people who visit at least once a month stay signed in. If an already replaced token is used again (after a
+  60-second allowance for several tabs), it was probably copied, and that session is ended.
+- Each signed-in browser is a row in the `sessions` table. Signing out deletes the row, which also stops its access token at once.
+  To sign someone out everywhere: `DELETE FROM sessions WHERE user_id = '...'`.
+- In client code, use `authFetch` (`client/src/auth/session.js`) for every request that needs a signed-in user.
+- The cookie only works if the site and API share a domain (`pathanperfumes.com` and `api.pathanperfumes.com`) and use HTTPS.
+  An API left on a host's own address (`something.onrender.com`) cannot keep people signed in: give it a subdomain.
+
+**Forgot password.** From the sign-in screen, *Forgot password?* asks for the email or mobile number the person
+signs in with. A code goes to that contact, but only if it is a verified contact of an account. The answer is the
+same either way, so the form can't be used to find out who is a customer. The right code is swapped for a reset
+ticket (10 minutes, `services/passwordResetService.js`) that works once: it is tied to the current password, so it
+stops working as soon as the password changes. Saving the new password ends every session of that account.
+
 **Delete account.** Signed-in customer enters their password, receives a code on their verified email (or
 mobile), enters it, and the account is permanently deleted. The only admin account cannot be deleted.
 
@@ -117,6 +192,10 @@ a keyed hash is stored. Per-IP limits sit on top (`middleware/rateLimit.js`).
 **Where codes go** (set in `server/.env`, see `.env.example`):
 - *Email*: any SMTP mailbox. On Hostinger create a mailbox (Emails in hPanel, e.g. `no-reply@pathanperfumes.com`)
   and set `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`.
+- *Look of the emails*: `server/src/services/emailTemplates.js` holds the welcome (sign-up code), delete-account code and order emails
+  (confirmed, packed, shipped, delivered, cancelled, returned). Set these on the live server: `STORE_URL=https://pathanperfumes.com` (every button
+  and link), `API_URL=https://api.pathanperfumes.com` if the API has its own address (product photos), and `BUSINESS_ADDRESS` (printed at the foot;
+  left out while empty). `WHATSAPP_NUMBER` overrides the number, which otherwise matches the website.
 - *SMS*: `SMS_PROVIDER=twilio` (Twilio keys) or `msg91` (auth key + template id). In India, SMS needs a registered
   sender and an approved message template (DLT); MSG91 walks you through it. The template must contain the `##OTP##` variable.
 - *Development*: with nothing configured, the code is **printed in the server terminal**, so you can test everything locally.
@@ -124,12 +203,46 @@ a keyed hash is stored. Per-IP limits sit on top (`middleware/rateLimit.js`).
 
 Existing accounts (such as the seeded admin) are treated as verified by migration `002`.
 
+## Online payments (Razorpay)
+Checkout offers **Pay online** (UPI, cards, netbanking, wallets) next to cash on delivery once these are set in `server/.env`:
+
+```
+RAZORPAY_KEY_ID=rzp_test_xxxxxxxx         # Dashboard > Account & Settings > API Keys (test keys first, live keys when you go live)
+RAZORPAY_KEY_SECRET=xxxxxxxxxxxxxxxx      # server only, never in client/.env
+RAZORPAY_WEBHOOK_SECRET=any-long-random   # the secret you type when creating the webhook
+# RAZORPAY_HOLD_MINUTES=30                # how long an unpaid online order holds its stock (10 minimum)
+```
+
+With the keys missing, the site keeps working with cash on delivery only.
+
+**How it works.** The customer places the order with "Pay online". The server prices the cart, takes the stock and creates
+the order with status `awaiting` (shown as "Awaiting payment" in the admin panel), then creates a Razorpay order for the exact total.
+Razorpay Checkout opens in the browser. When it reports success, the server checks Razorpay's signature (HMAC with the key secret)
+before marking the order `paid`, and the order moves to `pending` ("New") like any other. The browser's word is never trusted on its own.
+
+- **Webhook (recommended).** In Dashboard > Webhooks, add `https://<your API>/api/payments/razorpay/webhook` with the
+  `payment.captured` and `order.paid` events and your `RAZORPAY_WEBHOOK_SECRET`. This confirms payments even if the customer closes the tab first.
+- **Capture.** Keep automatic capture on (Dashboard > Account & Settings > Payment capture), so authorised payments are captured.
+- **Unpaid orders.** Every 5 minutes the server checks orders still awaiting payment after `RAZORPAY_HOLD_MINUTES`. It asks Razorpay
+  first: paid ones are confirmed, and the rest are cancelled with their stock and coupon use given back.
+- **Late payments.** If money arrives for an order that was already cancelled, the order is marked paid and its history says to refund it.
+  Refund from the Razorpay dashboard, then press "Record refund" in the admin panel. Refunds are not issued automatically.
+- **Single-deployment mode** (`SERVE_CLIENT=true`): the server's Content-Security-Policy already allows `checkout.razorpay.com`. If another
+  host or CDN serves the site, allow `https://checkout.razorpay.com` (scripts) and `https://api.razorpay.com` (frames) there too.
+- **UPI or card.** At checkout the customer picks UPI, card or "other" (netbanking and wallets). The choice only narrows the methods shown in
+  Razorpay Checkout; the order is still `paymentMethod: "online"`, and the server confirms it the same way.
+- **Testing.** With test keys, use Razorpay's test cards or UPI ID `success@razorpay`. No real money moves.
+
 ## Security notes
 - This app reads and writes the database only through the Express server. Use a dedicated MySQL user with
   rights on this one database only (not root), and never expose port 3306 to the whole internet.
 - Passwords are bcrypt-hashed (8 to 72 characters); new accounts are always `customer`; admins are created by the seed script.
+- The browser encrypts passwords (RSA-OAEP) before sending them, as `encryptedPassword`; `/register`, `/login` and `/delete/request`
+  refuse plain-text ones. This keeps passwords out of request bodies and logs but does not replace HTTPS, which is still required
+  (browsers only allow the encryption on `https://` or `localhost`). Deploy the client and server together.
+  The key is created at each server start; if you run several API processes, set the same `PASSWORD_PRIVATE_KEY` (RSA 2048 PEM, `\n` for line breaks) on all.
 - Login gives the same error for an unknown account and a wrong password, and verification endpoints don't reveal who has an account.
-- The JWT is kept in the browser's localStorage, which is fine for this site but means any XSS bug could read it. Keep the site free of untrusted HTML.
+- No token is stored where page scripts can read it later (see "Staying signed in"). An XSS bug could still act as the user while the page is open, so keep the site free of untrusted HTML.
 - Keep `DATABASE_URL` and `JWT_SECRET` on the server only. Do not put them in `client/.env`.
 - All SQL uses `?` placeholders (values are never concatenated into queries).
 
@@ -140,5 +253,4 @@ Existing accounts (such as the seeded admin) are treated as verified by migratio
 - Existing data: export from Postgres and import through the seed/admin API, or write a one-off script. Nothing is migrated automatically.
 
 ## Next steps
-Forgot-password (reuses the same code system), cart and orders (copy the price onto each order line at purchase time; when orders exist, change account deletion to anonymise the user instead of removing the row), Razorpay payments with
-server-side verification, an admin screen for products, and image uploads (Cloudinary or S3).
+Forgot-password (reuses the same code system), cart and orders (copy the price onto each order line at purchase time; when orders exist, change account deletion to anonymise the user instead of removing the row), automatic refunds from the admin panel through the Razorpay API, an admin screen for products, and image uploads (Cloudinary or S3).
