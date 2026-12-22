@@ -110,6 +110,20 @@ export function deleteCodeEmail({ name, code, ttlMinutes, ctx }) {
   };
 }
 
+export function resetCodeEmail({ name, code, ttlMinutes, ctx }) {
+  const title = "Reset your password";
+  const why = "You are getting this email because someone asked to reset the password of the account that uses this address.";
+  const lead = `Hi ${firstName(name)}, enter this code on the website to choose a new password.`;
+  const small = `This code expires in ${ttlMinutes} minutes. If you did not ask for this, you can ignore this email: your password stays the same. Do not share the code with anyone.`;
+  return {
+    subject: "Your Pathan Perfumes password reset code",
+    text: [lead, "", `Your code: ${code}`, "", small, ...footerText(ctx, why)].join("\n"),
+    html: shell({ title, preview: `Your code is inside. It expires in ${ttlMinutes} minutes.`, why, ctx,
+      body: stack([`${label("Your account", C.copper)}${h1(title)}${p(esc(lead))}`, codeBox(code), p(esc(small), C.muted)]) }),
+    attachments: [LOGO],
+  };
+}
+
 // ---------- orders ----------
 const itemRows = (items, struck) => table(items.map((i) => {
   const photo = i.photo

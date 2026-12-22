@@ -57,6 +57,9 @@ Accounts (all under `/api/auth`, see "Accounts and verification" below):
 - POST   /refresh                refresh cookie -> new access token and new refresh cookie
 - POST   /logout                 end this browser's session and clear the cookie
 - GET    /me                     current user (Bearer access token)
+- POST   /forgot                 email or mobile -> sends a reset code (same answer whether or not the account exists)
+- POST   /forgot/verify          identifier + code -> a reset ticket valid for 10 minutes
+- POST   /forgot/reset           ticket + new password -> password changed, signed out on every device
 - POST   /delete/request         signed in: password -> sends a confirmation code
 - DELETE /me                     signed in: code -> permanently deletes the account
 
@@ -157,6 +160,12 @@ If someone abandons sign-up, the same email/number can sign up again later (nobo
 - In client code, use `authFetch` (`client/src/auth/session.js`) for every request that needs a signed-in user.
 - The cookie only works if the site and API share a domain (`pathanperfumes.com` and `api.pathanperfumes.com`) and use HTTPS.
   An API left on a host's own address (`something.onrender.com`) cannot keep people signed in: give it a subdomain.
+
+**Forgot password.** From the sign-in screen, *Forgot password?* asks for the email or mobile number the person
+signs in with. A code goes to that contact, but only if it is a verified contact of an account. The answer is the
+same either way, so the form can't be used to find out who is a customer. The right code is swapped for a reset
+ticket (10 minutes, `services/passwordResetService.js`) that works once: it is tied to the current password, so it
+stops working as soon as the password changes. Saving the new password ends every session of that account.
 
 **Delete account.** Signed-in customer enters their password, receives a code on their verified email (or
 mobile), enters it, and the account is permanently deleted. The only admin account cannot be deleted.

@@ -32,7 +32,7 @@ export const useAuth = () => useContext(AuthContext);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [checked, setChecked] = useState(false); // false while a saved session is still being confirmed
-  const [panel, setPanel] = useState(null); // null (closed) | "signin" | "signup" | "account" | "orders"
+  const [panel, setPanel] = useState(null); // null (closed) | "signin" | "signup" | "forgot" | "account" | "orders"
 
   useEffect(() => {
     let live = true;
@@ -56,6 +56,9 @@ export function AuthProvider({ children }) {
     signUp: (form) => postWithPassword("/register", form),
     verify: (identifier, code) => signInWith(() => request("/verify", { method: "POST", body: { identifier, code } })),
     resend: (identifier) => request("/resend", { method: "POST", body: { identifier } }),
+    forgot: (identifier) => request("/forgot", { method: "POST", body: { identifier } }),
+    forgotVerify: (identifier, code) => request("/forgot/verify", { method: "POST", body: { identifier, code } }),
+    resetPassword: (ticket, password) => postWithPassword("/forgot/reset", { ticket, password }),
     requestDelete: (password) => postWithPassword("/delete/request", { password }, true),
     confirmDelete: (code) => request("/me", { method: "DELETE", body: { code }, signedIn: true }).then(forgetSession),
   }), [user, checked, panel]);
