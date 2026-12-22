@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import { query } from "../config/db.js";
 import { HttpError } from "../utils/errors.js";
+import { isSafeLink } from "../utils/validate.js";
 
 export const MOTIONS = ["full", "gentle", "off"];
 export const SECTIONS = ["trust", "notes", "house", "newsletter"];
@@ -109,7 +110,7 @@ export async function update(b = {}) {
     if (!Number.isInteger(d) || d < 0 || d > 120) throw new HttpError(400, "The delay must be a whole number of seconds, 0 to 120");
     popup.delay = d;
   }
-  if (popup.ctaLink && !/^(#|\/|https?:\/\/)/i.test(popup.ctaLink)) throw new HttpError(400, "The button link must start with #, / or https://");
+  if (popup.ctaLink && !isSafeLink(popup.ctaLink)) throw new HttpError(400, "The button link must start with #, / or https://");
   if (popup.image && !/^(\/api\/media\/|https?:\/\/)/i.test(popup.image)) throw new HttpError(400, "Choose a photo from the library or use an https:// link");
   if (popup.enabled && !popup.title) throw new HttpError(400, "Enter a headline before switching the popup on");
 
@@ -117,7 +118,7 @@ export async function update(b = {}) {
   const announce = { ...cur.announce, ...defined({
     enabled: bool(an.enabled, "The announcement bar"), text: text(an.text, "The announcement", 140), link: text(an.link, "The announcement link", 300),
   }) };
-  if (announce.link && !/^(#|\/|https?:\/\/)/i.test(announce.link)) throw new HttpError(400, "The announcement link must start with #, / or https://");
+  if (announce.link && !isSafeLink(announce.link)) throw new HttpError(400, "The announcement link must start with #, / or https://");
   if (announce.enabled && !announce.text) throw new HttpError(400, "Write the announcement before switching the bar on");
 
   const ck = b.checkout || {};
