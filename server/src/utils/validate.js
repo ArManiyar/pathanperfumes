@@ -1,6 +1,12 @@
 import { HttpError } from "./errors.js";
 import { isEmail, normalizePhone } from "./contact.js";
 
+/**
+ * A link the owner may put on a button or the announcement bar: a part of the store (#shop), a page of this site (/path)
+ * or a full https:// address. "//host" and "/\host" are refused: browsers read both as a link to another site.
+ */
+export const isSafeLink = (link) => /^(#|\/(?![/\\])|https?:\/\/)/i.test(link);
+
 export const CATEGORIES = ["men", "women", "unisex", "attar", "gift-set"];
 
 export const slugify = (s) =>

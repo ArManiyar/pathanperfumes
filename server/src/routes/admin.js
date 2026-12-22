@@ -7,7 +7,7 @@ import * as subscribers from "../repositories/subscriberRepo.js";
 import * as settings from "../repositories/settingsRepo.js";
 import { asyncHandler, protect, adminOnly } from "../middleware/auth.js";
 import { HttpError } from "../utils/errors.js";
-import { parseProduct } from "../utils/validate.js";
+import { parseProduct, isSafeLink } from "../utils/validate.js";
 import { sendStatusEmail } from "../services/orderMail.js";
 
 const router = Router();
@@ -171,7 +171,7 @@ function parseSlide(b = {}, isEdit) {
   };
   if (!isEdit && f.title === undefined) throw new HttpError(400, "Enter the headline");
   if (f.kind !== undefined && !hero.KINDS.includes(f.kind)) throw new HttpError(400, "Choose offer, premium or custom");
-  if (f.ctaLink && !/^(#|\/|https?:\/\/)/i.test(f.ctaLink)) throw new HttpError(400, "The button link must start with #, / or https://");
+  if (f.ctaLink && !isSafeLink(f.ctaLink)) throw new HttpError(400, "The button link must start with #, / or https://");
   if (f.image && !/^(\/api\/media\/|https?:\/\/)/i.test(f.image)) throw new HttpError(400, "Choose a photo from the library or use an https:// link");
   if (b.productId !== undefined) {
     if (b.productId !== null && b.productId !== "" && typeof b.productId !== "string") throw new HttpError(400, "Pick a perfume from the list");
