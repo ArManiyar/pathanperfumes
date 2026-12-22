@@ -97,8 +97,12 @@ function parseSizes(list) {
 }
 
 function parseProductBody(body = {}, isEdit) {
-  const { variants, slug, sectionId, ...rest } = body; // slug is never changed after creation, so links keep working
+  const { variants, slug, sectionId, manualConfirm, ...rest } = body; // slug is never changed after creation, so links keep working
   const { fields } = parseProduct(isEdit ? rest : { ...rest, slug }, { partial: isEdit });
+  if (manualConfirm !== undefined) {
+    if (typeof manualConfirm !== "boolean") throw new HttpError(400, "manualConfirm must be true or false");
+    fields.manual_confirm = manualConfirm;
+  }
   if (sectionId !== undefined) {
     if (sectionId !== null && typeof sectionId !== "string") throw new HttpError(400, "Pick a section from the list");
     fields.section_id = sectionId || null; // null/"" = not in any section

@@ -170,7 +170,8 @@ export function orderEmail({ order, note, ctx }) {
   const paid = payment.status === "paid";
   const payText = payment.method === "cod" ? "Cash on delivery" : "Paid online";
   const totals = [["Subtotal", inr(order.subtotal)], ...(Number(order.discount) > 0 ? [[`Discount${order.couponCode ? ` (${order.couponCode})` : ""}`, `-${inr(order.discount)}`]] : []),
-    ["Delivery", Number(order.shippingFee) > 0 ? inr(order.shippingFee) : "Free"], ["Total", inr(order.total), true], ["Payment", payText]];
+    ...(order.giftWrap ? [["Gift wrapping", inr(order.giftFee)]] : []),
+    [order.delivery === "express" ? "Express delivery" : "Delivery", Number(order.shippingFee) > 0 ? inr(order.shippingFee) : "Free"], ["Total", inr(order.total), true], ["Payment", payText]];
   const itemsText = order.items.map((i) => `${i.name} ${i.sizeMl} ml x ${i.qty}: ${inr(i.unitPrice * i.qty)}`);
   const list = (name, extra = "", struck = false) => `${label(name)}<div style="padding-top:6px">${itemRows(order.items, struck)}${extra}</div>`;
   let lead, body, extraText = [];

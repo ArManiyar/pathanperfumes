@@ -32,6 +32,11 @@ client/src/           storefront UI (components/, data/dummy.js)
                                  Empty list = the site shows the first five perfumes in the shop
 - POST /api/subscribe           newsletter sign-up (`{ email }`), saved in the `newsletter_subscribers` table
 - GET  /api/media/:id            a photo uploaded from the admin panel (public, cached for a year)
+- GET  /api/settings             how the store looks and moves, plus `announce` (the bar above the header), `sale` (the countdown slide) and
+                                 `checkout: { standard: { fee, freeOver, days }, express: { price, days } | null, giftWrap: { price } | null }`.
+                                 A part that is switched off comes back as `null`
+- GET/POST /api/saved           signed in: the perfumes saved with the heart (`{ ids }`, product ids). POST `{ ids: [...] }` adds them;
+  DELETE /api/saved/:id          removes one. All three answer with the whole list
 
 Admin only, under `/api/admin`: `GET/POST /sections`, `PATCH/DELETE /sections/:id`, `PUT /sections/order` (`{ ids: [...] }`),
 `GET/POST /media` (POST the raw image bytes, `Content-Type: image/jpeg|png|webp|gif`, 6 MB max, `?name=` for the file name), `DELETE /media/:id`.
@@ -40,8 +45,10 @@ Newsletter, admin only: `GET /subscribers` (`?q=`, `?page=`, `?limit=`), `GET /s
 Perfumes take a `sectionId` (or `null`) on `POST/PUT /api/admin/products`.
 
 Orders and payments (under `/api/orders`, see "Online payments (Razorpay)" below):
-- POST   /quote                  price a cart (`{ items, couponCode }`); also returns `paymentMethods` (`["cod"]` or `["cod","online"]`)
-- POST   /                       signed in: place an order (`{ items, address, couponCode, paymentMethod: "cod" | "online" }`).
+- POST   /quote                  price a cart (`{ items, couponCode, delivery, giftWrap }`); also returns `paymentMethods` (`["cod"]` or `["cod","online"]`)
+- POST   /                       signed in: place an order (`{ items, address, couponCode, paymentMethod: "cod" | "online", delivery, giftWrap, giftNote }`).
+                                 `delivery` is `"standard"` (default) or `"express"`; `giftWrap` is `true`/`false`; `giftNote` is the card message (200 characters).
+                                 Their prices come from the store settings. Asking for an extra that is switched off answers 409 `EXTRA_UNAVAILABLE`.
                                  Online orders come back with `razorpay: { keyId, orderId, amount, currency, expiresInMinutes }`
 - POST   /:orderNo/verify        signed in: Razorpay Checkout's result (`{ razorpayOrderId, razorpayPaymentId, razorpaySignature }`) -> marks it paid
 - POST   /:orderNo/pay           signed in: reopen payment for an order still awaiting it
@@ -67,10 +74,13 @@ Products come back as `{ id, slug, name, brand, description, category, image, no
 
 ## Managing the store from the admin panel (`/#admin`)
 
-Sign in with an admin account, open **Account**, then press **Admin panel** (next to Sign out). Only admins see this button. Anyone else who
+Sign in with an admin account and press **Admin panel**: it sits in the header next to your name on a computer, and at the top of **Account** on a phone. Only admins see it. Anyone else who
 opens `/#admin` is sent back to the store, and the API refuses their requests. While the maintenance page is on, open `/#admin` to sign in.
 
 - **Products**: add or edit a perfume, its sizes, prices and stock. A perfume with "Show in the store" ticked is on the website straight away.
+  **Orders confirm themselves**: a cash-on-delivery order is confirmed the moment it is placed, and an online order as soon as its payment
+  is verified; the customer gets the "order confirmed" email. Tick **"I confirm orders for this perfume myself"** on a perfume to stop that:
+  any order containing it waits under **New** until you confirm it (migration `014`, column `products.manual_confirm`).
 - **Sections**: the headings on the homepage ("Best Sellers", "Attars", ...). Create, rename, reorder and delete them, and put perfumes in them
   (move an existing one, or "Add new perfume here"). Deleting a section never deletes its perfumes; they move to "More Perfumes".
 - **Hero banner**: the rotating banner at the top of the homepage. Add a slide for each discount offer or premium perfume (badge such as "20% OFF", headline,
@@ -78,6 +88,11 @@ opens `/#admin` is sent back to the store, and the API refuses their requests. W
   start/end date so a sale banner appears and disappears by itself. With no slides showing, the first five perfumes in the shop are shown.
 - **Photos**: upload pictures of the bottles (several at once), then choose one when adding or editing a perfume. Photos are shrunk in the
   browser first and stored in the database (table `media`), so they survive redeploys on any host. Perfumes without a photo show a stand-in bottle marked "Illustration".
+- **Store design**: motion and hover effects, which homepage sections show, and four switches that each start off:
+  the **announcement bar** (one line above the header, with an optional link), **checkout extras** (gift wrapping with a card message, and
+  express delivery with its price and delivery time; express replaces the standard fee), the **sale countdown** (a banner slide counting down
+  to the start time, with an "Add to my calendar" button, gone by itself once the sale starts) and the **offer popup**. Gift wrap and express
+  orders are marked on the order and in its email.
 - **Subscribers**: everyone who joined the newsletter from the homepage. Search, remove someone who opts out, or download the whole list as a CSV
   for your email tool. The website does not send newsletters itself.
 
@@ -214,6 +229,8 @@ before marking the order `paid`, and the order moves to `pending` ("New") like a
   Refund from the Razorpay dashboard, then press "Record refund" in the admin panel. Refunds are not issued automatically.
 - **Single-deployment mode** (`SERVE_CLIENT=true`): the server's Content-Security-Policy already allows `checkout.razorpay.com`. If another
   host or CDN serves the site, allow `https://checkout.razorpay.com` (scripts) and `https://api.razorpay.com` (frames) there too.
+- **UPI or card.** At checkout the customer picks UPI, card or "other" (netbanking and wallets). The choice only narrows the methods shown in
+  Razorpay Checkout; the order is still `paymentMethod: "online"`, and the server confirms it the same way.
 - **Testing.** With test keys, use Razorpay's test cards or UPI ID `success@razorpay`. No real money moves.
 
 ## Security notes
