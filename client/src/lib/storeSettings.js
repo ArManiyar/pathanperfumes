@@ -7,6 +7,8 @@ export const DEFAULT_SETTINGS = {
   announce: null,
   checkout: { standard: { fee: 99, freeOver: 999, days: "3–5 working days" }, express: null, giftWrap: null },
   sale: null,
+  business: null,
+  legalReady: false,
 };
 
 const KEY = "pp_design";

@@ -21,7 +21,26 @@ export const DEFAULTS = Object.freeze({
   },
   // "Sale starts in" slide in the hero carousel, counting down to startsAt (an ISO date-time in India time).
   sale: { enabled: false, name: "", line: "", startsAt: "", productId: "" },
+  // Who runs the store and its rules, filled into the privacy, terms and returns pages. All of it is public.
+  business: {
+    legalName: "", address: "", gstin: "", email: "", phone: "",
+    returnDays: 14, returnCondition: "", nonReturnable: "", returnShipping: "",
+    refundMethod: "", refundDays: 7, damageReportDays: 2, deliveryAreas: "", minAge: 18, updatedOn: "",
+  },
 });
+
+/** Text fields of the business block and their longest length. */
+const BUSINESS_TEXT = {
+  legalName: [160, "The registered business name"], address: [400, "The registered address"], gstin: [20, "The GSTIN"],
+  email: [254, "The business email"], phone: [30, "The business phone"], returnCondition: [400, "The return condition"],
+  nonReturnable: [300, "The items that cannot be returned"], returnShipping: [300, "Who arranges return delivery"],
+  refundMethod: [80, "The refund method"], deliveryAreas: [200, "Where you deliver"], updatedOn: [10, "The last updated date"],
+};
+/** Number fields and their limits. */
+const BUSINESS_NUM = {
+  returnDays: [0, 90, "The return window"], refundDays: [1, 60, "The refund time"],
+  damageReportDays: [1, 30, "The time to report damage"], minAge: [13, 21, "The minimum age"],
+};
 
 /** Stored data merged over the defaults, so a setting added later never comes back missing. */
 const merge = (d = {}) => ({
@@ -36,6 +55,7 @@ const merge = (d = {}) => ({
     standardDays: typeof d.checkout?.standardDays === "string" ? d.checkout.standardDays : DEFAULTS.checkout.standardDays,
   },
   sale: { ...DEFAULTS.sale, ...(d.sale || {}) },
+  business: { ...DEFAULTS.business, ...(d.business || {}) },
 });
 
 /** Standard delivery is priced from the server's environment (see orderRepo), so the storefront is told the same numbers. */
@@ -67,6 +87,8 @@ export async function storefront() {
       giftWrap: c.giftWrap.enabled ? { price: c.giftWrap.price } : null,
     },
     sale: saleOn ? { name: sale.name, line: sale.line, startsAt: sale.startsAt, productId: sale.productId || null } : null,
+    business: s.business,
+    legalReady: Boolean(s.business.legalName && s.business.address && s.business.email),
   };
 }
 
@@ -138,7 +160,19 @@ export async function update(b = {}) {
   if (sale.startsAt && Number.isNaN(new Date(sale.startsAt).getTime())) throw new HttpError(400, "Choose when the sale starts");
   if (sale.enabled && (!sale.name || !sale.startsAt)) throw new HttpError(400, "Give the sale a name and a start time before switching the countdown on");
 
-  const next = { motion: b.motion ?? cur.motion, hover: bool(b.hover, "Hover effects") ?? cur.hover, sections, popup, announce, checkout, sale };
+  const bz = b.business || {};
+  const business = { ...cur.business };
+  for (const [k, [max, label]] of Object.entries(BUSINESS_TEXT)) { const v = text(bz[k], label, max); if (v !== undefined) business[k] = v; }
+  for (const [k, [lo, hi, label]] of Object.entries(BUSINESS_NUM)) {
+    if (bz[k] === undefined) continue;
+    const n = Number(bz[k]);
+    if (!Number.isInteger(n) || n < lo || n > hi) throw new HttpError(400, `${label} must be a whole number, ${lo} to ${hi}`);
+    business[k] = n;
+  }
+  if (business.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(business.email)) throw new HttpError(400, "Enter a valid business email");
+  if (business.updatedOn && !/^\d{4}-\d{2}-\d{2}$/.test(business.updatedOn)) throw new HttpError(400, "Choose the date the policies were last updated");
+
+  const next = { motion: b.motion ?? cur.motion, hover: bool(b.hover, "Hover effects") ?? cur.hover, sections, popup, announce, checkout, sale, business };
   await query("INSERT INTO store_settings (id, data) VALUES (1, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)", [JSON.stringify(next)]);
   return get();
 }

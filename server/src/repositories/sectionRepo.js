@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { summaries as reviewSummaries } from "./reviewRepo.js";
 import { query, withTransaction } from "../config/db.js";
 import { HttpError } from "../utils/errors.js";
 import { slugify } from "../utils/validate.js";
@@ -62,10 +63,12 @@ export const remove = async (id) => (await query("DELETE FROM sections WHERE id 
  * then any live perfumes with no section, so nothing an admin adds can go missing.
  */
 export async function storefront() {
-  const [sections, products] = await Promise.all([
+  const [sections, all, ratings] = await Promise.all([
     query("SELECT id, slug, name FROM sections ORDER BY sort_order, name"),
     listAllActive(),
+    reviewSummaries(),
   ]);
+  const products = all.map((p) => ({ ...p, rating: ratings.get(p.id) || null }));
   const out = sections
     .map((s) => ({ id: s.id, slug: s.slug, name: s.name, products: products.filter((p) => p.sectionId === s.id) }))
     .filter((s) => s.products.length);

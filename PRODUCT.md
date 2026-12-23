@@ -42,16 +42,17 @@ The combination matters: knowledgeable, personal help across both modern perfume
 
 **Works today**
 - Homepage sections, in the order the owner sets; perfumes with sizes, prices, stock and sold-out states.
+- Product reviews: customers review perfumes from delivered orders in My Orders; the owner approves them under Admin › Reviews before they show (stars on the card, reviews in the perfume window). A "Ask us about this perfume on WhatsApp" link in the perfume window names the perfume and size.
+- Shop search (name, brand, kind or note), type chips, in-stock toggle and price/name sort, all in the browser. The state lives in the hash (`#shop-<section>?q=oud&type=attar&sort=price&stock=1`), so a shared link opens the same results.
 - Hero carousel with offers, optional live product price, and start/end dates. A default banner shows when there are no slides.
 - Newsletter sign-up, saved to the database. The owner can search, remove and download the list in the admin panel. The site does not send newsletters itself.
 - Cart, coupons, server-calculated totals, cash-on-delivery checkout.
 - Sign up, sign in and account deletion.
 - Admin panel for products, sections, hero slides, photos, orders, coupons and newsletter subscribers.
+- Privacy policy, terms and shipping & returns pages (`#privacy`, `#terms`, `#returns`). The owner fills in the business details and return rules under Admin › Store design › Business & policies; the footer links appear once the name, address and email are saved. The source wording is in `docs/legal/`.
 
 **Not built yet (do not imply otherwise)**
 - Product detail pages. Product images are not links.
-- Privacy policy and terms pages. Drafts are in `docs/legal/` and need the owner's details and approval; link them from the footer once they exist.
-- Product reviews and forgot-password.
 
 **Constraints**
 - React 18 + Vite client, Express API, MySQL 8. The client builds to static files for shared hosting.

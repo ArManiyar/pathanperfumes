@@ -42,6 +42,7 @@ export function toProduct(p) {
     image: imgUrl(p.image), variants,
     price: prices.length ? Math.min(...prices) : 0,
     notes: { Top: split(p.notes?.top), Heart: split(p.notes?.heart), Base: split(p.notes?.base) },
+    rating: p.rating?.count > 0 ? { avg: Number(p.rating.avg), count: Number(p.rating.count) } : null,
   };
 }
 

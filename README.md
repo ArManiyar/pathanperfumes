@@ -34,14 +34,22 @@ client/src/           storefront UI (components/, data/dummy.js)
 - GET  /api/media/:id            a photo uploaded from the admin panel (public, cached for a year)
 - GET  /api/settings             how the store looks and moves, plus `announce` (the bar above the header), `sale` (the countdown slide) and
                                  `checkout: { standard: { fee, freeOver, days }, express: { price, days } | null, giftWrap: { price } | null }`.
-                                 A part that is switched off comes back as `null`
+                                 A part that is switched off comes back as `null`. Also `business` (registered name, address, contact and return rules for the
+                                 policy pages) and `legalReady` (true once name, address and email are set; the footer links to `#privacy`, `#terms`, `#returns`)
 - GET/POST /api/saved           signed in: the perfumes saved with the heart (`{ ids }`, product ids). POST `{ ids: [...] }` adds them;
   DELETE /api/saved/:id          removes one. All three answer with the whole list
+- GET  /api/reviews/product/:id  approved reviews of a perfume: `{ rating: { avg, count }, items: [{ id, rating, body, author, createdAt }] }`.
+                                 `author` is first name and last initial only
+- GET  /api/reviews/eligible     signed in: perfumes from the customer's delivered orders not reviewed yet (`{ items: [{ productId, name, slug, orderNo }], reviewed: [ids] }`)
+- POST /api/reviews              signed in: `{ productId, rating: 1-5, body }` (1000 characters). 403 if no delivered order holds the perfume,
+                                 409 if already reviewed. Saved as `pending` until the owner approves it
 
 Admin only, under `/api/admin`: `GET/POST /sections`, `PATCH/DELETE /sections/:id`, `PUT /sections/order` (`{ ids: [...] }`),
 `GET/POST /media` (POST the raw image bytes, `Content-Type: image/jpeg|png|webp|gif`, 6 MB max, `?name=` for the file name), `DELETE /media/:id`.
 Hero slides, admin only: `GET/POST /hero-slides`, `PATCH/DELETE /hero-slides/:id`, `PUT /hero-slides/order` (`{ ids: [...] }`), 12 slides at most.
 Newsletter, admin only: `GET /subscribers` (`?q=`, `?page=`, `?limit=`), `GET /subscribers.csv` (the whole list), `DELETE /subscribers/:id`.
+Reviews, admin only: `GET /reviews?status=pending|approved|hidden` (with `counts`), `PATCH /reviews/:id` (`{ status: "approved" | "hidden" }`).
+`GET /stats` also returns `reviewsPending`.
 Perfumes take a `sectionId` (or `null`) on `POST/PUT /api/admin/products`.
 
 Orders and payments (under `/api/orders`, see "Online payments (Razorpay)" below):
@@ -71,6 +79,7 @@ Accounts (all under `/api/auth`, see "Accounts and verification" below):
 - DELETE /me                     signed in: code -> permanently deletes the account
 
 Products come back as `{ id, slug, name, brand, description, category, image, notes:{top,heart,base}, variants:[{id,sizeMl,price,stock,sku}] }`. Prices are in rupees.
+In `/api/sections` each product also has `rating: { avg, count }` from approved reviews, or `null`.
 
 ## Managing the store from the admin panel (`/#admin`)
 
@@ -93,6 +102,12 @@ opens `/#admin` is sent back to the store, and the API refuses their requests. W
   express delivery with its price and delivery time; express replaces the standard fee), the **sale countdown** (a banner slide counting down
   to the start time, with an "Add to my calendar" button, gone by itself once the sale starts) and the **offer popup**. Gift wrap and express
   orders are marked on the order and in its email.
+- **Store design › Business & policies**: the registered business name, address, contact, GSTIN and your delivery, return and refund rules.
+  They fill in the Privacy policy, Terms of service and Shipping and returns pages, which the footer links to once the name, address and email are saved.
+  The source wording is in `docs/legal/`; have it checked before relying on it.
+- **Reviews**: customers can review a perfume once an order holding it is marked **Delivered** (from My Orders, once per perfume).
+  Reviews wait under **Waiting** until you approve them; then the stars show on the perfume's card and its reviews in the perfume window.
+  Hide abusive or off-topic ones, or take an approved one down later (migration `015`, table `reviews`).
 - **Subscribers**: everyone who joined the newsletter from the homepage. Search, remove someone who opts out, or download the whole list as a CSV
   for your email tool. The website does not send newsletters itself.
 

@@ -2,12 +2,55 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./Icons.jsx";
 import { Picture } from "./Bottle.jsx";
 import { Mark } from "./Logo.jsx";
+import { avgText, ratingText } from "./Stars.jsx";
 import { useStore } from "../store/Store.jsx";
-import { askUrl, bagCap, bagKey, firstVariant, inr, kindOf, panelOf, soldOut, sizesText } from "../lib/catalog.js";
+import { askUrl, bagCap, bagKey, firstVariant, inr, KIND, kindOf, panelOf, soldOut, sizesText } from "../lib/catalog.js";
 import { motionLevel } from "../lib/storeSettings.js";
 
 const EASE = "cubic-bezier(.22,1,.36,1)";
 const moving = () => motionLevel() === "full";
+
+/** Type chips, in this order, for the categories present. */
+const TYPES = [["men", "Men"], ["women", "Women"], ["unisex", "Unisex"], ["attar", "Attar"], ["gift-set", "Gift sets"]];
+const SORTS = [["featured", "Featured"], ["price", "Price: low to high"], ["-price", "Price: high to low"], ["name", "Name: A to Z"]];
+/** Search box and controls only appear once there are enough perfumes to need them. */
+const TOOLS_FROM = 4;
+
+/** Lower case with accents removed, so "Oud" finds "oūd" and "OUD". */
+const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const haystack = (p) => fold([p.name, p.brand, KIND[p.category], p.category, ...p.notes.Top, ...p.notes.Heart, ...p.notes.Base].join(" "));
+/** Every word typed must appear somewhere in the perfume's name, brand, kind or notes. */
+const matches = (p, words) => { if (!words.length) return true; const h = haystack(p); return words.every((w) => h.includes(w)); };
+const sorters = {
+  price: (a, b) => a.price - b.price,
+  "-price": (a, b) => b.price - a.price,
+  name: (a, b) => a.name.localeCompare(b.name, "en-IN"),
+};
+
+/** "#shop", "#shop-attar", "#shop?q=oud&type=attar&sort=price&stock=1" -> the shop's state, or null for other hashes. */
+export function parseShopHash(hash) {
+  const [path, qs = ""] = String(hash || "").replace(/^#/, "").split("?");
+  if (path !== "shop" && !path.startsWith("shop-")) return null;
+  const prm = new URLSearchParams(qs);
+  const type = prm.get("type") || "", sort = prm.get("sort") || "";
+  return {
+    slug: path.startsWith("shop-") ? path.slice(5) : "",
+    q: (prm.get("q") || "").slice(0, 60),
+    type: KIND[type] ? type : "",
+    sort: SORTS.some(([k]) => k === sort) ? sort : "featured",
+    stock: prm.get("stock") === "1",
+    hasQuery: Boolean(qs),
+  };
+}
+const shopHash = ({ slug, q, type, sort, stock }) => {
+  const prm = new URLSearchParams();
+  if (q.trim()) prm.set("q", q.trim());
+  if (type) prm.set("type", type);
+  if (sort !== "featured") prm.set("sort", sort);
+  if (stock) prm.set("stock", "1");
+  const qs = prm.toString();
+  return `#shop${slug ? `-${slug}` : ""}${qs ? `?${qs}` : ""}`;
+};
 
 /** The page turns to night while the collection fills the middle of the screen, and back to cream after it. */
 function useNightTone(ref) {
@@ -42,7 +85,7 @@ function Card({ p, featured }) {
       </div>
       <div className="info">
         <div className="meta">
-          <span className="kicker">{kindOf(p)}</span>
+          <span className="kicker">{kindOf(p)}{p.rating && <span className="rate" aria-label={`, rated ${ratingText(p.rating)}`}><span aria-hidden="true"> · ★ {avgText(p.rating.avg)} ({p.rating.count})</span></span>}</span>
           <h3 title={p.name}>{p.name}</h3>
           <span className="sub">{[p.brand, sizesText(p)].filter(Boolean).join(" · ")}</span>
           <span className="price">{many && "from "}{inr(p.price)}</span>
@@ -113,26 +156,54 @@ export default function Shop({ hash }) {
   useNightTone(shop);
   useTilt(grid);
 
-  // Filters are the owner's sections ("Best Sellers", "Attars", …). #shop-<slug> in a link opens on that one.
+  // Filters are the owner's sections ("Best Sellers", "Attars", …), plus search, type, sort and in-stock.
+  // The hash carries them all (#shop-attar?q=oud&sort=price), so a link opens on the same results.
   const filters = sections.length > 1 ? [{ slug: "", name: "All" }, ...sections] : [];
   const [filter, setFilter] = useState("");
+  const [q, setQ] = useState("");
+  const [qDeb, setQDeb] = useState("");
+  const [type, setType] = useState("");
+  const [sort, setSort] = useState("featured");
+  const [stockOnly, setStockOnly] = useState(false);
+  const touched = useRef(false);
   useEffect(() => {
-    if (!hash?.startsWith("#shop-") || !ready) return;
-    const slug = hash.slice(6);
-    if (sections.some((s) => s.slug === slug)) { setFilter(slug); requestAnimationFrame(() => shop.current?.scrollIntoView()); }
+    const st = parseShopHash(hash);
+    if (!st || !ready || (!st.slug && !st.hasQuery)) return; // plain #shop just scrolls (App does that)
+    const slug = sections.some((s) => s.slug === st.slug) ? st.slug : "";
+    setFilter(slug); setQ(st.q); setQDeb(st.q); setType(st.type); setSort(st.sort); setStockOnly(st.stock);
+    requestAnimationFrame(() => shop.current?.scrollIntoView());
   }, [hash, ready, sections]);
+
+  // Remember where every card is, so they can glide to their new places (see the layout effect below).
+  const flip = () => { touched.current = true; if (moving() && grid.current) grid.current._before = new Map([...grid.current.children].map((c) => [c.dataset.key, c.getBoundingClientRect()])); };
+  useEffect(() => {
+    if (q === qDeb) return undefined;
+    const t = setTimeout(() => { flip(); setQDeb(q); }, 150);
+    return () => clearTimeout(t);
+  }, [q, qDeb]);
+  useEffect(() => {
+    if (!touched.current) return;
+    history.replaceState(null, "", window.location.pathname + window.location.search + shopHash({ slug: filter, q: qDeb, type, sort, stock: stockOnly }));
+  }, [filter, qDeb, type, sort, stockOnly]);
+
   const current = filter && sections.find((s) => s.slug === filter);
-  const list = current ? current.products : products;
-  const featuredId = !current && list.length >= 5 ? list[0].id : null;
-  const items = [...list.map((p) => ({ key: p.id, p })), ...(!current ? [{ key: "_ask" }] : [])];
+  const base = current ? current.products : products;
+  const words = fold(qDeb).split(/\s+/).filter(Boolean);
+  const active = words.length > 0 || Boolean(type) || sort !== "featured" || stockOnly;
+  const found = base.filter((p) => matches(p, words) && (!type || p.category === type) && (!stockOnly || !soldOut(p)));
+  const list = sorters[sort] ? found.slice().sort(sorters[sort]) : found;
+  const cats = new Set(base.map((p) => p.category));
+  const types = TYPES.filter(([k]) => cats.has(k) || k === type);
+  const tools = products.length >= TOOLS_FROM;
+  const featuredId = !current && !active && list.length >= 5 ? list[0].id : null;
+  const items = [...list.map((p) => ({ key: p.id, p })), ...(!current || active ? [{ key: "_ask" }] : [])];
 
   const pick = (slug, btn) => {
-    // Remember where every card is, so they can glide to their new places (see the layout effect below).
-    if (moving() && grid.current) grid.current._before = new Map([...grid.current.children].map((c) => [c.dataset.key, c.getBoundingClientRect()]));
+    flip();
     setFilter(slug);
-    history.replaceState(null, "", slug ? `#shop-${slug}` : "#shop");
     const sg = seg.current; if (sg && btn) sg.scrollTo({ left: btn.offsetLeft - (sg.clientWidth - btn.offsetWidth) / 2, behavior: "smooth" });
   };
+  const clearAll = () => { flip(); setQ(""); setQDeb(""); setType(""); setSort("featured"); setStockOnly(false); };
 
   // Filter change: cards that stay glide from where they were; new ones fade up. Transform and opacity only.
   useLayoutEffect(() => {
@@ -146,7 +217,7 @@ export default function Shop({ hash }) {
       if (!o || Math.abs(o.width - n.width) > 2 || Math.abs(o.top - n.top) > innerHeight * 1.2) c.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 560, delay: 80, easing: EASE, fill: "backwards" });
       else if (o.left !== n.left || o.top !== n.top) c.animate([{ transform: `translate(${o.left - n.left}px,${o.top - n.top}px)` }, { transform: "none" }], { duration: 620, easing: EASE });
     });
-  }, [filter]);
+  }, [filter, qDeb, type, sort, stockOnly]);
 
   // First sight: cards rise into place in reading order as they scroll in. Prices and buttons are inside, so they come with them, never after.
   useEffect(() => {
@@ -165,26 +236,62 @@ export default function Shop({ hash }) {
   }, [items.length, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const count = list.length;
+  const countText = active ? `${count} of ${base.length} ${base.length === 1 ? "perfume" : "perfumes"}` : `${count} ${count === 1 ? "perfume" : "perfumes"}`;
   return (
     <section id="shop" className="shop" ref={shop} aria-labelledby="shop-h">
       <div className="sh">
         <h2 id="shop-h"><span className="it">The collection</span><span className="big2">{current ? current.name : "All perfumes"}</span></h2>
         <p>Tap any bottle to see it spray, and what it smells of.</p>
       </div>
-      {filters.length > 0 && (
+      {(filters.length > 0 || tools) && (
         <div className="fbar">
-          <div className="fin">
-            <div id="seg" ref={seg} role="group" aria-label="Filter by collection">
-              {filters.map((f) => (
-                <button key={f.slug} type="button" className={`chip${filter === f.slug ? " on" : ""}`} aria-pressed={filter === f.slug} onClick={(e) => pick(f.slug, e.currentTarget)}>{f.name}</button>
-              ))}
+          {filters.length > 0 && (
+            <div className="fin">
+              <div id="seg" ref={seg} role="group" aria-label="Filter by collection">
+                {filters.map((f) => (
+                  <button key={f.slug} type="button" className={`chip${filter === f.slug ? " on" : ""}`} aria-pressed={filter === f.slug} onClick={(e) => pick(f.slug, e.currentTarget)}>{f.name}</button>
+                ))}
+              </div>
+              {!tools && <span id="count" aria-live="polite">{countText}</span>}
             </div>
-            <span id="count" aria-live="polite">{count} {count === 1 ? "perfume" : "perfumes"}</span>
-          </div>
+          )}
+          {tools && (
+            <div className="fin ftools">
+              <div className="fsearch" role="search">
+                <Icon name="search" size={18} />
+                <input type="search" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, brand or note"
+                  aria-label="Search perfumes by name, brand or note" enterKeyHint="search" autoComplete="off" spellCheck={false} />
+                {q && <button type="button" className="fclear" onClick={() => { flip(); setQ(""); setQDeb(""); }} aria-label="Clear search"><Icon name="close" size={16} /></button>}
+              </div>
+              <div className="fopts">
+                {types.length > 1 && (
+                  <div className="ftype" role="group" aria-label="Type of fragrance">
+                    {types.map(([k, label]) => (
+                      <button key={k} type="button" className={`pill${type === k ? " on" : ""}`} aria-pressed={type === k} onClick={() => { flip(); setType(type === k ? "" : k); }}>{label}</button>
+                    ))}
+                  </div>
+                )}
+                <button type="button" className={`pill${stockOnly ? " on" : ""}`} aria-pressed={stockOnly} onClick={() => { flip(); setStockOnly(!stockOnly); }}>In stock</button>
+                <label className="fsort"><span className="sr-only">Sort by</span>
+                  <select value={sort} onChange={(e) => { flip(); setSort(e.target.value); }}>
+                    {SORTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                  </select>
+                  <Icon name="chevron" size={16} />
+                </label>
+              </div>
+              <span id="count" aria-live="polite">{countText}</span>
+            </div>
+          )}
         </div>
       )}
       <div className="gw">
-        {!list.length ? <p className="shop-empty">Our collection is being updated. Please check back soon.</p> : (
+        {active && !list.length && (
+          <p className="shop-empty shop-none">
+            {words.length ? <>Nothing matches “{qDeb.trim()}”{type || stockOnly ? " with these filters" : ""}</> : "Nothing matches these filters"}{current ? ` in ${current.name}` : ""}.{" "}
+            <button type="button" className="linkbtn" onClick={clearAll}>Clear filters</button> or ask us below.
+          </p>
+        )}
+        {!base.length ? <p className="shop-empty">Our collection is being updated. Please check back soon.</p> : (
           <div id="grid" ref={grid} className={ready ? "" : "loading"}>
             {items.map((it) => (
               <div key={it.key} data-key={it.key} className={`cell${it.p && it.p.id === featuredId ? " feat" : ""}${it.p && soldOut(it.p) ? " out" : ""}${it.key === "_ask" ? " ask" : ""}`}>

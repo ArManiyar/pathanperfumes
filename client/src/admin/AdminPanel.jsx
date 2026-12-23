@@ -1069,6 +1069,63 @@ function Subscribers() {
   );
 }
 
+// ---------- reviews: customers' reviews wait here until the owner approves them ----------
+const RV_TABS = [["pending", "Waiting"], ["approved", "On the store"], ["hidden", "Hidden"]];
+const RV_EMPTY = {
+  pending: "No reviews waiting. Customers can review a perfume once its order is marked delivered.",
+  approved: "No reviews on the store yet. Approve one from Waiting and it shows on the perfume.",
+  hidden: "No hidden reviews.",
+};
+
+function Reviews() {
+  const [status, setStatus] = useState("pending");
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState("");
+  const load = useCallback(() => api(`/reviews?status=${status}`).then((d) => { setData(d); setErr(""); }).catch((e) => setErr(e.message)), [status]);
+  useEffect(() => { setData(null); load(); }, [load]);
+
+  const act = async (r, to) => {
+    setBusy(r.id); setErr("");
+    try { await api(`/reviews/${r.id}`, { method: "PATCH", body: { status: to } }); await load(); }
+    catch (e) { setErr(e.message); } finally { setBusy(""); }
+  };
+
+  return (
+    <>
+      <header className="adm-head"><h1>Reviews</h1></header>
+      <p className="muted">Only customers whose order was delivered can review a perfume, once each. A review shows on the store after you approve it, with the customer's first name and last initial. Hide ones that are abusive, off-topic or share personal details, not ones that are simply critical.</p>
+      <div className="tabs" role="tablist">
+        {RV_TABS.map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={status === k} className={status === k ? "on" : ""} onClick={() => setStatus(k)}>
+            {label}{data ? ` ${data.counts[k]}` : ""}</button>
+        ))}
+      </div>
+      {err && <p className="adm-err" role="alert">{err}</p>}
+      {!data && !err && <p className="empty">Loading reviews…</p>}
+      {data && !data.items.length && <p className="empty">{RV_EMPTY[status]}</p>}
+      {data && data.items.length > 0 && (
+        <ul className="rv-list">
+          {data.items.map((r) => (
+            <li key={r.id} className="rv-card">
+              <div className="rv-head">
+                <span className="rv-stars" aria-label={`${r.rating} out of 5 stars`}>{"★".repeat(r.rating)}<i aria-hidden="true">{"★".repeat(5 - r.rating)}</i></span>
+                <b>{r.productName}</b>
+              </div>
+              {r.body ? <p className="rv-body">{r.body}</p> : <p className="rv-body muted">Stars only, no words.</p>}
+              <p className="rv-meta">{r.customer}{r.author !== r.customer ? ` (shown as ${r.author})` : ""} · order {r.orderNo} · {joined(r.createdAt)}</p>
+              <div className="adm-row">
+                {r.status !== "approved" && <button className="btn btn-dark" disabled={busy === r.id} onClick={() => act(r, "approved")}><Icon name="check" size={16} />{r.status === "hidden" ? "Show on store" : "Approve"}</button>}
+                {r.status !== "hidden" && <button className="btn btn-outline" disabled={busy === r.id} onClick={() => act(r, "hidden")}>{r.status === "approved" ? "Take down" : "Hide"}</button>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 // ---------- store design: what the storefront shows and offers, one switch per feature ----------
 const MOTION = [
   ["full", "Full", "Headlines rise in, perfumes slide into place as visitors scroll and glide when a filter is chosen."],
@@ -1085,8 +1142,9 @@ const SD_TABS = [
   ["promo", "Promotions", "Messages and offers you switch on for a festival or a sale."],
   ["checkout", "Checkout", "Extras customers can choose when they pay."],
   ["look", "Look and feel", "How the store moves and which homepage sections show."],
+  ["business", "Business & policies", "Your business details and rules. They fill in the privacy, terms and returns pages, which appear in the footer once the name, address and email are set."],
 ];
-const TAB_KEYS = { promo: ["announce", "sale", "popup"], checkout: ["checkout"], look: ["motion", "hover", "sections"] };
+const TAB_KEYS = { promo: ["announce", "sale", "popup"], checkout: ["checkout"], look: ["motion", "hover", "sections"], business: ["business"] };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const liveList = (s) => [
   s.announce.enabled && ["promo", "Announcement bar"], s.sale.enabled && ["promo", "Sale countdown"], s.popup.enabled && ["promo", "Offer popup"],
@@ -1135,7 +1193,7 @@ function StoreDesign() {
   const [preview, setPreview] = useState(false);
   const [products, setProducts] = useState([]);
 
-  const take = (d) => { const s = { motion: d.motion, hover: d.hover, sections: d.sections, popup: d.popup, announce: d.announce, checkout: d.checkout, sale: { ...d.sale, startsAt: localInput(d.sale?.startsAt) } }; setSaved(s); setF(s); };
+  const take = (d) => { const s = { motion: d.motion, hover: d.hover, sections: d.sections, popup: d.popup, announce: d.announce, checkout: d.checkout, sale: { ...d.sale, startsAt: localInput(d.sale?.startsAt) }, business: d.business }; setSaved(s); setF(s); };
   useEffect(() => { api("/products").then((d) => setProducts(d.items)).catch(() => {}); }, []);
   useEffect(() => { api("/settings").then(take).catch((e) => setErr(e.message)); }, []);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 5000); return () => clearTimeout(t); }, [note]);
@@ -1175,6 +1233,7 @@ function StoreDesign() {
       ...f, popup: { ...f.popup, delay: Number(f.popup.delay) || 0 },
       checkout: { ...f.checkout, giftWrap: { ...f.checkout.giftWrap, price: rupees(f.checkout.giftWrap.price) }, express: { ...f.checkout.express, price: rupees(f.checkout.express.price) } },
       sale: { ...f.sale, startsAt: f.sale.startsAt ? new Date(f.sale.startsAt).toISOString() : "" },
+      business: { ...f.business, ...Object.fromEntries(["returnDays", "refundDays", "damageReportDays", "minAge"].map((k) => [k, Math.round(Number(f.business[k]) || 0)])) },
     };
     try { take(await api("/settings", { method: "PUT", body })); setNote("Saved. Visitors see it the next time they open or refresh the store."); }
     catch (e2) { setErr(e2.message); } finally { setBusy(false); }
@@ -1312,6 +1371,50 @@ function StoreDesign() {
           </Feature>
         </>}
 
+        {tab === "business" && (() => {
+          const bz = f.business;
+          const num = (k) => (e) => set("business", k, e.target.value);
+          const ready = bz.legalName.trim() && bz.address.trim() && bz.email.trim();
+          return <>
+            {!ready && <p className="sd-warn" role="note">The policy pages stay hidden until the registered name, address and email are filled in and saved.</p>}
+            <Feature id="biz" title="Who runs the store" desc="Shown on the privacy policy and terms, and used as the grievance officer contact.">
+              <label>Registered business name<input maxLength={160} value={bz.legalName} onChange={field("business", "legalName")} placeholder="Pathan Perfumes (prop. …)" required /></label>
+              <label>Registered address<textarea rows={2} maxLength={400} value={bz.address} onChange={field("business", "address")} placeholder="Shop no., street, city, state, pincode" required /></label>
+              <div className="pform-two">
+                <label>Email<input type="email" maxLength={254} value={bz.email} onChange={field("business", "email")} placeholder="hello@pathanperfumes.com" required /></label>
+                <label><span>Phone<span className="sd-opt">optional</span></span><input maxLength={30} value={bz.phone} onChange={field("business", "phone")} placeholder="+91 95385 17667" /><small>Leave empty to show the WhatsApp number.</small></label>
+              </div>
+              <div className="pform-two">
+                <label><span>GSTIN<span className="sd-opt">optional</span></span><input maxLength={20} value={bz.gstin} onChange={field("business", "gstin")} /></label>
+                <label>Minimum age to order<input type="number" inputMode="numeric" min={13} max={21} step={1} value={bz.minAge} onChange={num("minAge")} /></label>
+              </div>
+            </Feature>
+            <Feature id="rules" title="Delivery and returns" desc="Shown on the shipping and returns page. Delivery fees and times come from the Checkout tab and the server.">
+              <label><span>Where you deliver<span className="sd-opt">optional</span></span><input maxLength={200} value={bz.deliveryAreas} onChange={field("business", "deliveryAreas")} placeholder="all serviceable pincodes" /><small>Leave empty to say “within India”.</small></label>
+              <div className="pform-two">
+                <label>Return window (days)<input type="number" inputMode="numeric" min={0} max={90} step={1} value={bz.returnDays} onChange={num("returnDays")} /><small>0 means no returns, except damaged or wrong items.</small></label>
+                <label>Report damage within (days)<input type="number" inputMode="numeric" min={1} max={30} step={1} value={bz.damageReportDays} onChange={num("damageReportDays")} /></label>
+              </div>
+              <label><span>Condition for returns<span className="sd-opt">optional</span></span><textarea rows={2} maxLength={400} value={bz.returnCondition} onChange={field("business", "returnCondition")} placeholder="Sealed, unused bottles in their original box." /></label>
+              <label><span>Items that cannot be returned<span className="sd-opt">optional</span></span><input maxLength={300} value={bz.nonReturnable} onChange={field("business", "nonReturnable")} placeholder="Opened attars and samples" /><small>Leave empty to say “None”.</small></label>
+              <label><span>Return delivery<span className="sd-opt">optional</span></span><input maxLength={300} value={bz.returnShipping} onChange={field("business", "returnShipping")} placeholder="We arrange the pickup at no cost to you." /></label>
+              <div className="pform-two">
+                <label><span>Refunds for cash on delivery<span className="sd-opt">optional</span></span><input maxLength={80} value={bz.refundMethod} onChange={field("business", "refundMethod")} placeholder="UPI or bank transfer" /></label>
+                <label>Refund within (days)<input type="number" inputMode="numeric" min={1} max={60} step={1} value={bz.refundDays} onChange={num("refundDays")} /></label>
+              </div>
+            </Feature>
+            <Feature id="pages" title="The pages" desc="Set the date whenever you change your rules, so customers can see the policy is current.">
+              <label className="sd-narrow"><span>Last updated<span className="sd-opt">optional</span></span><input type="date" value={bz.updatedOn} onChange={field("business", "updatedOn")} /></label>
+              <div className="adm-row">
+                {[["privacy", "Privacy policy"], ["terms", "Terms of service"], ["returns", "Shipping and returns"]].map(([k, t]) => (
+                  <a key={k} className="btn btn-outline" href={`#${k}`} target="_blank" rel="noopener noreferrer"><Icon name="eye" size={16} />{t}</a>
+                ))}
+              </div>
+              <small>Pages show what is saved. Have the wording checked by someone who knows Indian consumer and data law.</small>
+            </Feature>
+          </>;
+        })()}
+
         {err && <p className="adm-err" role="alert">{err}</p>}
         <div className={`sd-save${dirty ? " show" : note ? " show done" : ""}`} role="status">
           {dirty ? <>
@@ -1336,15 +1439,17 @@ const NAV = [
   ["photos", "Photos", "image", "Your library of bottle pictures."],
   ["coupons", "Coupons", "ticket", "Discount codes for checkout."],
   ["subscribers", "Subscribers", "mail", "People who joined the newsletter."],
+  ["reviews", "Reviews", "star", "What customers say about their perfumes. Approve before they show."],
 ];
-const PAGES = { orders: Orders, stock: Products, hero: HeroSlides, design: StoreDesign, sections: Sections, photos: Photos, coupons: Coupons, subscribers: Subscribers };
+const PAGES = { orders: Orders, stock: Products, hero: HeroSlides, design: StoreDesign, sections: Sections, photos: Photos, coupons: Coupons, subscribers: Subscribers, reviews: Reviews };
 
 export default function AdminPanel({ user }) {
   const [tab, setTab] = useState("orders");
   const [toConfirm, setToConfirm] = useState(0);
+  const [toReview, setToReview] = useState(0);
   // The count of new orders beside "Orders", checked every minute and when the tab comes back.
   useEffect(() => {
-    const load = () => api("/stats").then((d) => setToConfirm(d.byStatus?.pending || 0)).catch(() => {});
+    const load = () => api("/stats").then((d) => { setToConfirm(d.byStatus?.pending || 0); setToReview(d.reviewsPending || 0); }).catch(() => {});
     load();
     const t = setInterval(load, 60_000);
     const onShow = () => document.visibilityState === "visible" && load();
@@ -1366,6 +1471,7 @@ export default function AdminPanel({ user }) {
             <button key={k} type="button" className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
               <Icon name={icon} size={20} /><span>{label}</span>
               {k === "orders" && toConfirm > 0 && <i className="adm-badge" aria-label={`${toConfirm} to confirm`}>{toConfirm}</i>}
+              {k === "reviews" && toReview > 0 && <i className="adm-badge" aria-label={`${toReview} waiting`}>{toReview}</i>}
             </button>
           ))}
         </nav>

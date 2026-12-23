@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { authFetch } from "./session.js";
 import { inr } from "../lib/catalog.js";
 import { Icon } from "../components/Icons.jsx";
+import { StarInput } from "../components/Stars.jsx";
 
 /** What each status is called for the customer. */
 const LABEL = {
@@ -47,7 +48,48 @@ function Track({ o }) {
   );
 }
 
-function Order({ o }) {
+/** One perfume from a delivered order, waiting for the customer's review. The form opens in place. */
+function ReviewItem({ item, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [rating, setRating] = useState(0);
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const send = async (e) => {
+    e.preventDefault();
+    if (!rating) { setErr("Choose from 1 to 5 stars."); return; }
+    setBusy(true); setErr("");
+    try {
+      const res = await authFetch("/api/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: item.productId, rating, body }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok && res.status !== 409) throw new Error(data.error || "Your review could not be sent. Please try again.");
+      onDone(item);
+    } catch (e2) {
+      setErr(e2.message === "Failed to fetch" || e2.message === "Load failed" ? "Cannot reach the server. Check your connection and try again." : e2.message);
+    } finally { setBusy(false); }
+  };
+  if (!open) return <li><button type="button" className="linkbtn" onClick={() => setOpen(true)}><Icon name="plus" size={16} />Review {item.name}</button></li>;
+  return (
+    <li>
+      <form className="rv-form" onSubmit={send} noValidate>
+        <b>How was {item.name}?</b>
+        <StarInput value={rating} onChange={(n) => { setRating(n); setErr(""); }} name={`rv-${item.productId}`} />
+        <label>
+          <span>Your review <small>optional</small></span>
+          <textarea rows={3} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="How long did it last? When do you wear it?" />
+        </label>
+        <small className="rv-hint">Shown with your first name and last initial, once we have checked it.</small>
+        {err && <p className="err" role="alert">{err}</p>}
+        <div className="rv-act">
+          <button className="cbtn" disabled={busy}>{busy ? "Sending…" : "Send review"}</button>
+          <button type="button" className="linkbtn" onClick={() => { setOpen(false); setErr(""); }}>Cancel</button>
+        </div>
+      </form>
+    </li>
+  );
+}
+
+function Order({ o, toReview = [], thanks = [], onReviewed }) {
   const closed = o.status === "cancelled" || o.status === "returned";
   const reason = closed && lastEvent(o, o.status)?.note;
   const refunded = o.payment.status === "refunded";
@@ -83,6 +125,13 @@ function Order({ o }) {
         <p className="myo-line">Expected delivery <b>{longDay(o.expectedDelivery)}</b></p>
       )}
 
+      {(toReview.length > 0 || thanks.length > 0) && (
+        <div className="myo-review">
+          {thanks.map((n) => <p key={n} className="myo-line" role="status"><Icon name="check" size={16} /> Thank you. Your review of {n} will show once we have checked it.</p>)}
+          {toReview.length > 0 && <ul>{toReview.map((it) => <ReviewItem key={it.productId} item={it} onDone={onReviewed} />)}</ul>}
+        </div>
+      )}
+
       <details className="myo-more">
         <summary>Details <Icon name="chevron" size={16} /></summary>
         <ul>
@@ -107,8 +156,13 @@ export default function MyOrders() {
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [canReview, setCanReview] = useState([]);
+  const [thanks, setThanks] = useState([]); // [orderNo, perfume name] of reviews sent on this visit
 
   const load = useCallback(async () => {
+    // Perfumes from delivered orders still waiting for a review. Not needed to show the orders, so failures stay quiet.
+    authFetch("/api/reviews/eligible", { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null)).then((d) => d && setCanReview(d.items)).catch(() => {});
     setBusy(true);
     try {
       const res = await authFetch("/api/orders/mine", { headers: { Accept: "application/json" } });
@@ -133,7 +187,11 @@ export default function MyOrders() {
       {error && <p className="err" role="alert">{error}</p>}
       {!orders && !error && <p className="hint" role="status">Loading your orders…</p>}
       {orders && orders.length === 0 && <p className="hint">You have not placed any orders yet. <a href="#shop">See all perfumes</a>.</p>}
-      {orders && orders.length > 0 && <ul className="myo-list" aria-busy={busy}>{orders.map((o) => <Order key={o.orderNo} o={o} />)}</ul>}
+      {orders && orders.length > 0 && <ul className="myo-list" aria-busy={busy}>{orders.map((o) => (
+        <Order key={o.orderNo} o={o} toReview={o.status === "delivered" ? canReview.filter((e) => e.orderNo === o.orderNo) : []}
+          thanks={thanks.filter(([no]) => no === o.orderNo).map(([, n]) => n)}
+          onReviewed={(it) => { setThanks((t) => [...t, [it.orderNo, it.name]]); setCanReview((c) => c.filter((e) => e.productId !== it.productId)); }} />
+      ))}</ul>}
       <p className="myo-refresh"><button type="button" className="linkbtn" onClick={load} disabled={busy}>{busy ? "Refreshing…" : "Refresh"}</button></p>
     </div>
   );

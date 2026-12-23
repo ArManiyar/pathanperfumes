@@ -3,6 +3,7 @@ import { Brand, Mark, UrduName } from "./Logo.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { useStore } from "../store/Store.jsx";
 import { WHATSAPP_NUMBER } from "../lib/catalog.js";
+import { LEGAL_PAGES } from "../pages/Legal.jsx";
 
 const firstName = (n) => (n || "").trim().split(/\s+/)[0];
 
@@ -70,6 +71,7 @@ export function MobileTabs({ page }) {
 export function Footer() {
   const nav = useNav();
   const { user } = useAuth();
+  const { settings } = useStore();
   return (
     <footer className="ftr" id="contact">
       <div className="fo">
@@ -82,9 +84,15 @@ export function Footer() {
           {nav.map((n) => <a key={n.href} href={n.href}>{n.label}</a>)}
           <a href={user ? "#account" : "#signin"}>{user ? "Your account" : "Sign in"}</a>
         </nav>
+        {settings.legalReady && (
+          <nav aria-label="Policies" className="fo-pol">
+            <b>Policies</b>
+            {Object.entries(LEGAL_PAGES).map(([k, t]) => <a key={k} href={`#${k}`}>{t}</a>)}
+          </nav>
+        )}
         <div className="fo-talk">
           <b>Talk to us</b>
-          <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=Hello%20Pathan%20Perfumes`} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={18} />WhatsApp +91 95385 17667</a>
+          <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=Hello%20Pathan%20Perfumes`} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={18} />WhatsApp</a>
           <a href="https://www.instagram.com/pathan_perfumes" target="_blank" rel="noopener noreferrer"><Icon name="instagram" size={18} />Instagram</a>
           <a href="https://www.facebook.com/share/1EGk9p39KA/?mibextid=wwXIfr" target="_blank" rel="noopener noreferrer"><Icon name="facebook" size={18} />Facebook</a>
         </div>

@@ -5,6 +5,7 @@ import * as media from "../repositories/mediaRepo.js";
 import * as hero from "../repositories/heroRepo.js";
 import * as subscribers from "../repositories/subscriberRepo.js";
 import * as settings from "../repositories/settingsRepo.js";
+import * as reviews from "../repositories/reviewRepo.js";
 import { asyncHandler, protect, adminOnly } from "../middleware/auth.js";
 import { HttpError } from "../utils/errors.js";
 import { parseProduct, isSafeLink } from "../utils/validate.js";
@@ -28,7 +29,23 @@ function deliveryDate(v) {
   return v;
 }
 
-router.get("/stats", asyncHandler(async (_req, res) => res.json(await repo.stats())));
+router.get("/stats", asyncHandler(async (_req, res) => {
+  const [s, r] = await Promise.all([repo.stats(), reviews.counts()]);
+  res.json({ ...s, reviewsPending: r.pending });
+}));
+
+// ---------- reviews: new ones wait here until approved ----------
+router.get("/reviews", asyncHandler(async (req, res) => {
+  const status = reviews.REVIEW_STATUSES.includes(req.query.status) ? req.query.status : "pending";
+  const [items, counts] = await Promise.all([reviews.adminList(status), reviews.counts()]);
+  res.json({ items, counts });
+}));
+router.patch("/reviews/:id", asyncHandler(async (req, res) => {
+  const status = req.body?.status;
+  if (!["approved", "hidden"].includes(status)) throw new HttpError(400, "Approve or hide the review");
+  if (!(await reviews.setStatus(req.params.id, status))) throw new HttpError(404, "Review not found");
+  res.json({ id: req.params.id, status });
+}));
 
 router.get("/orders", asyncHandler(async (req, res) => {
   const page = Math.max(parseInt(req.query.page) || 1, 1);

@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icons.jsx";
 import { Bottle } from "./Bottle.jsx";
 import { useStore } from "../store/Store.jsx";
-import { bagCap, bagKey, firstVariant, hasNotes, inr, kindOf } from "../lib/catalog.js";
+import { askUrl, bagCap, bagKey, firstVariant, hasNotes, inr, kindOf } from "../lib/catalog.js";
+import { Stars, avgText, ratingText } from "./Stars.jsx";
 import { useDialog } from "./useDialog.js";
+
+const API = import.meta.env.VITE_API_URL || "";
 
 const SPOTS = [[58, 8], [66, 20], [57, 38], [66, 50], [58, 68], [66, 80]];
 
@@ -61,6 +64,8 @@ function Sheet({ p, onClose }) {
             <button type="button" className="xbtn" id="pd-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div>
           <h2 id="pd-name">{p.name}</h2>
           {text && <p>{text}</p>}
+          {p.rating && <a className="pd-rate" href="#pd-reviews" onClick={(e) => { e.preventDefault(); document.getElementById("pd-reviews")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
+            <Stars value={p.rating.avg} label={`Rated ${ratingText(p.rating)}`} /><span aria-hidden="true">{avgText(p.rating.avg)} · {p.rating.count} {p.rating.count === 1 ? "review" : "reviews"}</span></a>}
           <span className={`pdst${out ? " is-out" : ""}`}>{stockLine}</span>
           {hasNotes(p) && (
             <div className="pyr-wrap"><span className="pyr-h">What it smells of</span>
@@ -91,8 +96,46 @@ function Sheet({ p, onClose }) {
               {out ? "Sold out" : added ? <><Icon name="check" size={18} />Added to bag</> : "Add to bag"}
             </button>
           </div>
+          <a className="pd-ask" href={askUrl(`Hello Pathan Perfumes, I'd like to know more about ${p.name}${v ? ` (${v.sizeMl} ml)` : ""}.`)} target="_blank" rel="noopener noreferrer">
+            <Icon name="whatsapp" size={18} />Ask us about this perfume on WhatsApp</a>
+          {p.rating && <Reviews p={p} />}
         </div>
       </section>
     </>
+  );
+}
+
+const reviewDay = (d) => new Date(d).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+
+/** Approved reviews, loaded when the dialog opens. Only drawn for perfumes that have some. */
+function Reviews({ p }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState(false);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch(`${API}/api/reviews/product/${p.id}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => live && setData(d)).catch(() => live && setErr(true));
+    return () => { live = false; };
+  }, [p.id]);
+  const items = data?.items || [];
+  const shown = all ? items : items.slice(0, 3);
+  return (
+    <section id="pd-reviews" className="pd-reviews" aria-labelledby="pd-rev-h">
+      <h3 id="pd-rev-h">What customers say</h3>
+      {err && <p className="pd-rev-note">Reviews could not be loaded just now.</p>}
+      {!data && !err && <p className="pd-rev-note" role="status">Loading reviews…</p>}
+      {shown.length > 0 && (
+        <ul>
+          {shown.map((r) => (
+            <li key={r.id}>
+              <div className="pd-rev-top"><Stars value={r.rating} size={14} /><span>{r.author} · {reviewDay(r.createdAt)}</span></div>
+              {r.body && <p>{r.body}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length > 3 && !all && <button type="button" className="linkbtn" onClick={() => setAll(true)}>Show all {items.length} reviews</button>}
+      <p className="pd-rev-note">Reviews are from customers who received this perfume.</p>
+    </section>
   );
 }

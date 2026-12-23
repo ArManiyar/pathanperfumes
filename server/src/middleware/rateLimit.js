@@ -23,3 +23,5 @@ export const orderLimiter = make(60, 15, "Too many requests. Please try again in
 export const subscribeLimiter = make(10, 15, "Too many requests. Please try again in a few minutes");
 /** Pincode to city/state lookups at checkout, per IP. */
 export const pincodeLimiter = make(60, 15, "Too many requests. Please try again in a few minutes");
+/** Writing reviews, per IP. */
+export const reviewLimiter = make(20, 60, "Too many reviews in a short time. Please try again later");

@@ -10,6 +10,7 @@ import Checkout from "./pages/Checkout.jsx";
 import OrderPlaced from "./pages/OrderPlaced.jsx";
 import { SignIn, SignUp, Verify, Forgot } from "./pages/Auth.jsx";
 import Account from "./pages/Account.jsx";
+import Legal, { LEGAL_PAGES } from "./pages/Legal.jsx";
 import ProductDialog from "./components/ProductDialog.jsx";
 import BagDialog from "./components/BagDialog.jsx";
 import Toast from "./components/Toast.jsx";
@@ -19,10 +20,10 @@ import { OfferPopupGate } from "./components/OfferPopup.jsx";
 const AdminPanel = lazy(() => import("./admin/AdminPanel.jsx"));
 
 /** Pages are hash routes. Anything else (#shop, #shop-attar, #notes, #about, #contact) is a place on the home page. */
-const PAGES = ["checkout", "order", "signin", "signup", "verify", "forgot", "account", "orders", "admin"];
+const PAGES = ["checkout", "order", "signin", "signup", "verify", "forgot", "account", "orders", "admin", ...Object.keys(LEGAL_PAGES)];
 const pageOf = (hash) => { const h = hash.replace(/^#/, ""); return PAGES.includes(h) ? h : "home"; };
 const TITLES = { home: "Pathan Perfumes | Perfume, attar and oud", checkout: "Checkout", order: "Order placed", signin: "Sign in", signup: "Create account",
-  verify: "Enter your code", forgot: "Reset password", account: "Your account", orders: "Your orders" };
+  verify: "Enter your code", forgot: "Reset password", account: "Your account", orders: "Your orders", ...LEGAL_PAGES };
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash);
@@ -65,9 +66,9 @@ function Storefront({ page, hash, maintenance }) {
     document.body.dataset.view = page;
     if (page !== "home") { document.body.classList.remove("dark"); window.scrollTo(0, 0); }
   }, [page]);
-  // A place on the home page (#shop, #notes, …): go there once it exists. #shop-<slug> is handled by the shop, which also picks that filter.
+  // A place on the home page (#shop, #notes, …): go there once it exists. #shop-<slug> and #shop?… are handled by the shop, which also sets those filters.
   useEffect(() => {
-    if (page !== "home" || !hash || hash === "#" || hash.startsWith("#shop-")) return;
+    if (page !== "home" || !hash || hash === "#" || hash.startsWith("#shop-") || hash.startsWith("#shop?")) return;
     const el = document.getElementById(hash.slice(1));
     if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   }, [page, hash, ready]);
@@ -97,6 +98,7 @@ function Storefront({ page, hash, maintenance }) {
         {page === "verify" && <Verify />}
         {page === "forgot" && <Forgot />}
         {(page === "account" || page === "orders") && <Account focusOrders={page === "orders"} />}
+        {LEGAL_PAGES[page] && <Legal page={page} />}
       </main>
       <Footer />
       <MobileTabs page={page} />

@@ -14,6 +14,7 @@ export const Icon = ({ name, size, ...rest }) => {
     case "user": return <svg {...p}><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>;
     case "home": return <svg {...p}><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4Z"/></svg>;
     case "flask": return <svg {...p}><path d="M9 3h6M10 3v3.5L7 9v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9l-3-2.5V3"/><path d="M7 14h10"/></svg>;
+    case "star": return <svg {...p}><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>;
     case "heart": return <svg {...p}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>;
     case "close": return <svg {...p} strokeWidth="2"><path d="M6 6l12 12M18 6L6 18"/></svg>;
     case "minus": return <svg {...p} strokeWidth="2"><path d="M5 12h14"/></svg>;

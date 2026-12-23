@@ -392,3 +392,11 @@
 }
 .adm .pill-manual { background: #FBEBD9; color: #8A4A1C; } .adm .pill-manual::before { background: #C98A5C; }
 .om-what .pill-manual { justify-self: start; margin-top: 4px; font-size: 11.5px; }
+
+/* reviews */
+.rv-list { display: flex; flex-direction: column; gap: 12px; list-style: none; padding: 0; }
+.rv-card { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border: 1px solid var(--a-line); border-radius: 20px; background: #fff; }
+.rv-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rv-stars { color: #C9A13B; letter-spacing: 2px; font-size: 18px; } .rv-stars i { color: var(--a-line); font-style: normal; }
+.rv-body { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.55; }
+.rv-meta { font-size: 13px; color: var(--a-soft); }
