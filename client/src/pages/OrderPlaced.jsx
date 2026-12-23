@@ -2,6 +2,7 @@ import { Icon } from "../components/Icons.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { useStore } from "../store/Store.jsx";
 import { inr, askUrl } from "../lib/catalog.js";
+import UnboxNote from "../components/UnboxNote.jsx";
 
 /** Thank you: order number, what happens next, and where to follow it. Reached only right after placing an order. */
 export default function OrderPlaced() {
@@ -45,6 +46,7 @@ export default function OrderPlaced() {
           <div><span className="k">Delivery</span><span>{express ? "Express" : "Standard"}{placed.giftWrap ? " · Gift wrapped" : ""}</span></div>
           {placed.giftNote && <div><span className="k">Card message</span><span>“{placed.giftNote}”</span></div>}
         </div>
+        <UnboxNote className="unbox--page" />
         <div className="row">
           <button type="button" className="cbtn" onClick={() => open("orders")}>Track my order <Icon name="arrow" size={18} /></button>
           <a className="ghost" href="#shop">Continue shopping</a>

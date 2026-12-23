@@ -1,4 +1,5 @@
 import { query } from "../config/db.js";
+import * as settings from "../repositories/settingsRepo.js";
 
 /** The facts every customer email shares: where the store is, how to reach it, and its collections. */
 
@@ -30,10 +31,21 @@ async function collections() {
   }
 }
 
+/** The owner's return rules, so the emails promise exactly what the returns page does. Defaults if settings can't be read. */
+async function returnRules() {
+  try {
+    const { business: b } = await settings.get();
+    return { returnDays: Number(b.returnDays) || 0, damageReportDays: Number(b.damageReportDays) || 0, returnsPage: Boolean(b.legalName && b.address && b.email) };
+  } catch {
+    return { returnDays: 0, damageReportDays: 0, returnsPage: false };
+  }
+}
+
 export async function emailContext() {
   return {
+    returns: await returnRules(),
     storeUrl: storeUrl(),
-    whatsapp: (process.env.WHATSAPP_NUMBER || "919538517667").replace(/\D/g, ""), // same number as client/src/data/dummy.js
+    whatsapp: (process.env.WHATSAPP_NUMBER || "919538217667").replace(/\D/g, ""), // same number as client/src/data/dummy.js
     address: (process.env.BUSINESS_ADDRESS || "").trim(), // printed at the foot of every email once set
     collections: await collections(),
   };

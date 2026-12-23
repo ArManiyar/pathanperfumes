@@ -158,6 +158,27 @@ const ORDER = {
   returned: { subject: "Your return has been received", title: "We have received your return", lead: "your returned order has reached us.", cta: "View your order", list: "Returned items" },
 };
 
+/**
+ * "Kindly record a video when you open the parcel", in the confirmed and shipped emails: the same note as checkout and
+ * the order-placed page, with the days from the owner's return rules. Returns [html, plain-text lines].
+ */
+function unboxNote(ctx, orderNo) {
+  const r = ctx.returns || {};
+  const d = (n) => `${n} ${n === 1 ? "day" : "days"}`;
+  const body = `Start filming before you break the seal and keep going until every bottle is checked. If anything is damaged, leaking or not what you ordered, WhatsApp us the video${r.damageReportDays ? ` within ${d(r.damageReportDays)} of delivery` : ""} for a replacement or a full refund.`;
+  const ret = r.returnDays > 0 ? `Easy returns within ${d(r.returnDays)} of delivery.` : "Damaged, leaking or wrong items are always covered.";
+  const wa = waUrl(ctx, `Hello Pathan Perfumes, about order ${orderNo}: I have a problem with my parcel and have a video of opening it.`);
+  const html = box(
+    `<div style="font:600 17px/1.35 ${SANS};color:${C.ink}">Kindly record a video when you open the parcel</div>`
+    + `<div style="padding-top:8px">${p(esc(body), C.muted)}</div>`
+    + `<div style="margin-top:12px;padding-top:12px;border-top:1px solid ${C.line};font:600 15px/1.5 ${SANS};color:${C.ink}">${esc(ret)}`
+    + `${r.returnsPage ? ` ${link(`${ctx.storeUrl}/#returns`, "How returns work", "font-weight:600")}` : ""}</div>`
+    + `<div style="padding-top:10px">${link(wa, "Send us your video on WhatsApp", `font:600 15px/1.4 ${SANS}`)}</div>`,
+    { fill: "#FBF5EF", border: "#EBD9C6", pad: "18px 20px", radius: 14 });
+  const text = ["", "Kindly record a video when you open the parcel.", body, ret + (r.returnsPage ? ` How returns work: ${ctx.storeUrl}/#returns` : "")];
+  return [html, text];
+}
+
 /** `order` is the admin view of the order, its items carrying `photo`. Null when a status has no email. */
 export function orderEmail({ order, note, ctx }) {
   const m = ORDER[order.status];
@@ -175,6 +196,7 @@ export function orderEmail({ order, note, ctx }) {
   const itemsText = order.items.map((i) => `${i.name} ${i.sizeMl} ml x ${i.qty}: ${inr(i.unitPrice * i.qty)}`);
   const list = (name, extra = "", struck = false) => `${label(name)}<div style="padding-top:6px">${itemRows(order.items, struck)}${extra}</div>`;
   let lead, body, extraText = [];
+  const unbox = unboxNote(ctx, orderNo);
 
   if (status === "cancelled") {
     lead = `${hi}order ${orderNo} has been cancelled.${reason ? ` Reason: ${reason}.` : ""}`;
@@ -201,18 +223,21 @@ export function orderEmail({ order, note, ctx }) {
         box(`${label("Delivering to")}${lines([order.customer.name, a.line1, `${a.city}, ${a.state} ${a.pincode}`, order.customer.phone])}`),
         box(`${label("Ordered on")}${lines([indiaDate(order.createdAt)])}`),
       ]),
+      unbox[0],
     ]);
+    extraText = [...extraText, ...unbox[1]];
   } else {
     lead = hi + m.lead + (status === "returned" && reason ? ` Reason: ${reason}.` : "");
     const expected = status === "shipped" && order.expectedDelivery ? [["Expected delivery", dayName(order.expectedDelivery)]] : [];
     const parcel = [...expected, ...(order.courier ? [["Courier", order.courier], ["Tracking number", order.trackingNo]] : []), ["Delivering to", a.city]];
     const showParcel = status === "shipped" || status === "packed";
-    extraText = showParcel ? parcel.map(([k, v]) => `${k}: ${v}`) : [];
+    extraText = [...(showParcel ? parcel.map(([k, v]) => `${k}: ${v}`) : []), ...(status === "shipped" ? unbox[1] : [])];
     body = stack([
       `${label(`Order ${orderNo} · update`, C.copper)}${h1(m.title)}${p(esc(lead))}`,
       status !== "returned" && progress(status),
       showParcel && box(facts(parcel), { fill: "", border: C.line, pad: "14px 22px", radius: 16 }),
       button(ordersUrl, m.cta),
+      status === "shipped" && unbox[0],
       list(m.list),
     ]);
   }

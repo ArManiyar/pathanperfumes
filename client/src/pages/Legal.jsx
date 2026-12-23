@@ -18,7 +18,7 @@ export default function Legal({ page }) {
     return (
       <section className="page legal"><div className="narrow">
         <h1 className="ph"><span className="it">Pathan Perfumes</span><span className="big2">{title}</span></h1>
-        <p>This page is being prepared. For any question, message us on WhatsApp at +91 95385 17667.</p>
+        <p>This page is being prepared. For any question, message us on WhatsApp {WHATSAPP_NUMBER}.</p>
         <a className="ghost" href="#">Back to the store</a>
       </div></section>
     );
@@ -39,7 +39,7 @@ export default function Legal({ page }) {
   );
 }
 
-const phoneOf = (b) => b.phone || "+91 95385 17667";
+const phoneOf = (b) => b.phone || WHATSAPP_NUMBER;
 const Contact = ({ b }) => (
   <ul>
     <li>Name: {b.legalName}</li>
@@ -177,7 +177,7 @@ function Terms({ b, c }) {
 
 function Returns({ b, c }) {
   const start = b.phone || b.email
-    ? <>contact us on WhatsApp at <a href={`https://wa.me/${WHATSAPP_NUMBER}`} target="_blank" rel="noopener noreferrer">+91 95385 17667</a>, by phone at {phoneOf(b)} or by email at <a href={`mailto:${b.email}`}>{b.email}</a></>
+    ? <>contact us on WhatsApp at <a href={`https://wa.me/${WHATSAPP_NUMBER}`} target="_blank" rel="noopener noreferrer">{WHATSAPP_NUMBER}</a>, by phone at {phoneOf(b)} or by email at <a href={`mailto:${b.email}`}>{b.email}</a></>
     : <>contact us on WhatsApp</>;
   return (
     <>

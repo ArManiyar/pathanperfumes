@@ -21,10 +21,10 @@ import { OfferPopupGate } from "./components/OfferPopup.jsx";
 const AdminPanel = lazy(() => import("./admin/AdminPanel.jsx"));
 
 /** Pages are hash routes. Anything else (#shop, #shop-attar, #notes, #about, #contact) is a place on the home page. */
-const PAGES = ["checkout", "order", "signin", "signup", "verify", "forgot", "account", "orders", "admin", ...Object.keys(LEGAL_PAGES)];
+const PAGES = ["checkout", "order", "signin", "signup", "verify", "forgot", "account", "orders", "saved", "admin", ...Object.keys(LEGAL_PAGES)];
 const pageOf = (hash) => { const h = hash.replace(/^#/, ""); return PAGES.includes(h) ? h : "home"; };
 const TITLES = { home: "Pathan Perfumes | Perfume, attar and oud", checkout: "Checkout", order: "Order placed", signin: "Sign in", signup: "Create account",
-  verify: "Enter your code", forgot: "Reset password", account: "Your account", orders: "Your orders", ...LEGAL_PAGES };
+  verify: "Enter your code", forgot: "Reset password", account: "Your account", orders: "Your orders", saved: "Saved perfumes", ...LEGAL_PAGES };
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash);
@@ -98,7 +98,7 @@ function Storefront({ page, hash, maintenance }) {
         {page === "signup" && <SignUp />}
         {page === "verify" && <Verify />}
         {page === "forgot" && <Forgot />}
-        {(page === "account" || page === "orders") && <Account focusOrders={page === "orders"} />}
+        {(page === "account" || page === "orders" || page === "saved") && <Account focusOrders={page === "orders"} openTab={page === "saved" ? "saved" : "orders"} />}
         {LEGAL_PAGES[page] && <Legal page={page} />}
       </main>
       <Footer />

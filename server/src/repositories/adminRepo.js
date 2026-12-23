@@ -333,3 +333,85 @@ export async function addStock(variantId, delta) {
   if (!r.affectedRows) throw new HttpError(409, `Only ${v.stock} in stock, so you cannot take away ${-delta}`);
   return { id: v.id, stock: v.stock };
 }
+
+// ---------- sales report: money taken in and coupon discounts given, per week, month or year ----------
+const IST_MS = 5.5 * 3600_000; // the shop keeps India time: a day starts at midnight there, not in UTC
+const istParts = (d) => { const t = new Date(d.getTime() + IST_MS); return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate(), dow: (t.getUTCDay() + 6) % 7 }; };
+/** A moment from a calendar day in India: midnight there, as a real UTC instant. */
+const istMidnight = (y, m, d) => new Date(Date.UTC(y, m, d) - IST_MS);
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const SALES_RANGES = ["week", "month", "year"];
+
+/**
+ * The periods to show, oldest first, each with its start and end instant: the last 12 weeks (Monday to Sunday),
+ * the last 12 months, or every year since the first order (at most 8). The last one is the period still running.
+ */
+async function salesPeriods(range, now) {
+  const t = istParts(now);
+  if (range === "week") {
+    const monday = Date.UTC(t.y, t.m, t.d - t.dow);
+    return Array.from({ length: 12 }, (_, i) => {
+      const s = new Date(monday - (11 - i) * 7 * 86400_000), e = new Date(s.getTime() + 7 * 86400_000);
+      const end = new Date(e.getTime() - 86400_000);
+      return { key: s.toISOString().slice(0, 10), label: `${s.getUTCDate()} ${MON[s.getUTCMonth()]}`,
+        long: `${s.getUTCDate()} ${MON[s.getUTCMonth()]} – ${end.getUTCDate()} ${MON[end.getUTCMonth()]} ${end.getUTCFullYear()}`,
+        start: new Date(s.getTime() - IST_MS), end: new Date(e.getTime() - IST_MS) };
+    });
+  }
+  if (range === "month") {
+    return Array.from({ length: 12 }, (_, i) => {
+      const s = new Date(Date.UTC(t.y, t.m - 11 + i, 1)), y = s.getUTCFullYear(), m = s.getUTCMonth();
+      return { key: `${y}-${String(m + 1).padStart(2, "0")}`, label: m === 0 || i === 0 ? `${MON[m]} ${String(y).slice(2)}` : MON[m],
+        long: `${MON[m]} ${y}`, start: istMidnight(y, m, 1), end: istMidnight(y, m + 1, 1) };
+    });
+  }
+  const [first] = await query("SELECT MIN(created_at) AS at FROM orders");
+  const from = Math.max(first?.at ? istParts(new Date(first.at)).y : t.y, t.y - 7);
+  return Array.from({ length: t.y - from + 1 }, (_, i) => {
+    const y = from + i;
+    return { key: String(y), label: String(y), long: String(y), start: istMidnight(y, 0, 1), end: istMidnight(y + 1, 0, 1) };
+  });
+}
+
+/** Orders that went through: placed and not cancelled, returned, or still waiting for an online payment. */
+export async function salesReport(range = "month", now = new Date()) {
+  const periods = await salesPeriods(range, now);
+  const rows = await query(
+    `SELECT created_at, total, discount, coupon_code FROM orders
+      WHERE created_at >= ? AND created_at < ? AND status NOT IN ('awaiting', 'cancelled', 'returned')`,
+    [periods[0].start, periods[periods.length - 1].end]);
+  // Returns count on the day the order was marked returned, not the day it was placed.
+  const back = await query(
+    `SELECT e.created_at AS at, e.note, o.id, o.order_no, o.total, o.payment_status
+       FROM order_events e JOIN orders o ON o.id = e.order_id
+      WHERE e.to_status = 'returned' AND (e.from_status IS NULL OR e.from_status <> 'returned') AND o.status = 'returned'
+        AND e.created_at >= ? AND e.created_at < ?
+      ORDER BY e.created_at DESC`,
+    [periods[0].start, periods[periods.length - 1].end]);
+  const buckets = periods.map((p) => ({ key: p.key, label: p.label, long: p.long, current: now >= p.start && now < p.end, sales: 0, orders: 0, discount: 0, offerOrders: 0, returned: 0, returns: 0 }));
+  const codes = new Map();
+  for (const r of rows) {
+    const at = new Date(r.created_at);
+    const i = periods.findIndex((p) => at >= p.start && at < p.end);
+    if (i < 0) continue;
+    const b = buckets[i], total = Number(r.total), off = Number(r.discount);
+    b.sales += total; b.orders += 1;
+    if (off > 0) {
+      b.discount += off; b.offerOrders += 1;
+      const code = r.coupon_code || "Other";
+      const c = codes.get(code) || { code, uses: 0, discount: 0, sales: 0 };
+      c.uses += 1; c.discount += off; c.sales += total; codes.set(code, c);
+    }
+  }
+  const returns = [];
+  for (const r of back) {
+    const at = new Date(r.at);
+    const i = periods.findIndex((p) => at >= p.start && at < p.end);
+    if (i < 0) continue;
+    buckets[i].returned += Number(r.total); buckets[i].returns += 1;
+    returns.push({ id: r.id, orderNo: r.order_no, at, total: Number(r.total), reason: r.note || "", refunded: r.payment_status === "refunded" });
+  }
+  const round = (n) => Math.round(n * 100) / 100;
+  for (const b of buckets) { b.sales = round(b.sales); b.discount = round(b.discount); b.returned = round(b.returned); }
+  return { range, buckets, returns, coupons: [...codes.values()].map((c) => ({ ...c, discount: round(c.discount), sales: round(c.sales) })).sort((a, b) => b.discount - a.discount) };
+}

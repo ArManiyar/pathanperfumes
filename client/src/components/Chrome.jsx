@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icons.jsx";
 import { Brand, Mark, UrduName } from "./Logo.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
@@ -7,6 +7,56 @@ import { WHATSAPP_NUMBER } from "../lib/catalog.js";
 import { LEGAL_PAGES } from "../pages/Legal.jsx";
 
 const firstName = (n) => (n || "").trim().split(/\s+/)[0];
+
+const ACCOUNT_PAGES = ["account", "orders", "saved"];
+/** Signs out, leaves the account pages for the home page and says so, from wherever it is pressed. */
+export function useSignOut() {
+  const { signOut } = useAuth();
+  const { toast } = useStore();
+  const done = () => { signOut(); toast("You are signed out. See you soon."); };
+  return () => {
+    // On an account page, leave it first: signing out while it still shows would send the visitor to the sign-in form.
+    if (!ACCOUNT_PAGES.includes(window.location.hash.replace(/^#/, ""))) return done();
+    window.addEventListener("hashchange", done, { once: true });
+    window.location.hash = "";
+  };
+}
+
+/** The signed-in name in the header opens a short menu: where your things are, and Sign out set apart at the end. */
+function AccountMenu({ user, page }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null), btn = useRef(null), byKey = useRef(false);
+  const signOut = useSignOut();
+  useEffect(() => {
+    if (!open) return;
+    const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const key = (e) => { if (e.key === "Escape") { setOpen(false); btn.current?.focus(); } };
+    document.addEventListener("pointerdown", away); document.addEventListener("keydown", key);
+    if (byKey.current) box.current?.querySelector(".am-list a")?.focus(); // keyboard users land in the menu; a click leaves focus on the name
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
+  }, [open]);
+  useEffect(() => setOpen(false), [page]);
+  const name = firstName(user.name);
+  return (
+    <div className="am" ref={box} onBlur={(e) => { if (!box.current?.contains(e.relatedTarget)) setOpen(false); }}>
+      <button type="button" ref={btn} className={`am-btn${ACCOUNT_PAGES.includes(page) ? " cur" : ""}`} aria-expanded={open} aria-controls="am-list" onClick={(e) => { byKey.current = e.detail === 0; setOpen((o) => !o); }}>
+        <span className="avatar" aria-hidden="true">{name[0]?.toUpperCase() || "P"}</span>{name || "Account"}<Icon name="chevron" size={16} />
+      </button>
+      {open && (
+        <div className="am-pop" id="am-list">
+          <p className="am-who"><b>{user.name}</b>{(user.email || user.phone) && <span>{user.email || user.phone}</span>}</p>
+          <ul className="am-list">
+            <li><a href="#account" onClick={() => setOpen(false)}><Icon name="user" size={18} />Your account</a></li>
+            <li><a href="#orders" onClick={() => setOpen(false)}><Icon name="bag" size={18} />Your orders</a></li>
+            <li><a href="#saved" onClick={() => setOpen(false)}><Icon name="heart" size={18} />Saved perfumes</a></li>
+            {user.role === "admin" && <li><a href="#admin" onClick={() => setOpen(false)}><Icon name="grid" size={18} />Admin panel</a></li>}
+          </ul>
+          <button type="button" className="am-out" onClick={() => { setOpen(false); signOut(); }}><Icon name="exit" size={18} />Sign out</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** The menu, without links to sections the owner has switched off. */
 export function useNav() {
@@ -69,10 +119,7 @@ export function Header({ page }) {
           {nav.map((n) => <a key={n.href} href={n.href} className={n.href === here ? "cur" : undefined} aria-current={n.href === here ? "location" : undefined}>{n.label}</a>)}
         </nav>
         <div className="hr">
-          {user?.role === "admin" && <a href="#admin" className="hadmin"><Icon name="grid" size={18} />Admin panel</a>}
-          {user
-            ? <a href="#account" className={page === "account" ? "cur" : undefined}><span className="avatar" aria-hidden="true">{firstName(user.name)[0]?.toUpperCase() || "P"}</span>{firstName(user.name)}</a>
-            : <a href="#signin"><Icon name="user" size={22} />Sign in</a>}
+          {user ? <AccountMenu user={user} page={page} /> : <a href="#signin"><Icon name="user" size={22} />Sign in</a>}
           <button type="button" onClick={openBag} aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`}>
             <Icon name="bag" size={22} />Bag {count > 0 && <span className="bag-count" key={count}>{count}</span>}
           </button>
@@ -92,12 +139,11 @@ export function MobileTabs({ page }) {
       <a className={`t-home${page === "home" ? " on" : ""}`} href="#" onClick={() => window.scrollTo({ top: 0 })}><Icon name="home" size={22} />Home</a>
       <a className="t-shop" href="#shop"><Icon name="flask" size={22} />Shop</a>
       <button type="button" onClick={openBag} aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`}><Icon name="bag" size={22} />Bag{count > 0 && <span className="bag-count" key={count}>{count}</span>}</button>
-      <a className={`t-acct${["account", "orders", "signin", "signup", "forgot", "verify"].includes(page) ? " on" : ""}`} href={user ? "#account" : "#signin"}><Icon name="user" size={22} />Account</a>
+      <a className={`t-acct${["account", "orders", "saved", "signin", "signup", "forgot", "verify"].includes(page) ? " on" : ""}`} href={user ? "#account" : "#signin"}><Icon name="user" size={22} />Account</a>
     </nav>
   );
 }
 
-/** "919538517667" -> "+91 95385 17667". */
 const spaced = (d) => (d.length === 12 && d.startsWith("91") ? `+91 ${d.slice(2, 7)} ${d.slice(7)}` : `+${d}`);
 
 /** How to reach the shop: the WhatsApp number always, and the owner's phone, email, address and hours once they are set (Admin › Business & policies). */
@@ -118,6 +164,7 @@ function Reach({ b }) {
 
 export function Footer() {
   const nav = useNav();
+  const signOut = useSignOut();
   const { user } = useAuth();
   const { settings } = useStore();
   return (
@@ -131,6 +178,7 @@ export function Footer() {
         <nav aria-label="Footer">
           {nav.map((n) => <a key={n.href} href={n.href}>{n.label}</a>)}
           <a href={user ? "#account" : "#signin"}>{user ? "Your account" : "Sign in"}</a>
+          {user && <button type="button" className="fo-out" onClick={signOut}>Sign out</button>}
         </nav>
         {settings.legalReady && (
           <nav aria-label="Policies" className="fo-pol">
