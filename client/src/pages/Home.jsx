@@ -4,11 +4,13 @@ import { Picture } from "../components/Bottle.jsx";
 import { Mark } from "../components/Logo.jsx";
 import BrandScene from "../components/BrandScene.jsx";
 import Shop from "../components/Shop.jsx";
+import { finderWorks } from "../lib/scent.js";
 import { useStore, API } from "../store/Store.jsx";
 import { askUrl, inr, kindOf } from "../lib/catalog.js";
 import { imgUrl } from "../lib/media.js";
 import { motionLevel } from "../lib/storeSettings.js";
 import { NOTES, HOUSE, trust } from "../lib/content.js";
+import { introDone } from "../intro.js";
 
 const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -42,17 +44,30 @@ function SlideText({ eyebrow, small, big, children, cta }) {
   );
 }
 
+/** The first perfume of the owner's first section, priced, so the first screen always shows something you can buy. */
+function FirstPick() {
+  const { sections, demo, openProduct } = useStore();
+  const p = !demo && sections[0]?.products.find((x) => x.variants.some((v) => v.stock > 0));
+  if (!p) return null;
+  return (
+    <button type="button" className="pick" onClick={() => openProduct(p.id)}>
+      <span className="pick-nm"><small>Our pick · {kindOf(p)}</small>{p.name}</span>
+      <span className="pick-pr">{p.variants.length > 1 && "from "}{inr(p.price)}</span>
+      <Icon name="arrow" size={16} />
+    </button>
+  );
+}
+
 function BrandSlide() {
   return (
     <div className="sl-in">
       <section className="stx stx--brand">
-        <span className="sey">Perfume · Attar · Oud</span>
         <h1 className="sh1">
           <span className="ss"><span className="w" style={{ "--d": ".30s" }}>Fragrance</span> <span className="w" style={{ "--d": ".38s" }}>that</span></span>
           <span className="sb sb--hero"><span className="w" style={{ "--d": ".50s" }}>stays</span> <span className="w" style={{ "--d": ".62s" }}>with</span> <span className="w" style={{ "--d": ".74s" }}>you</span></span>
         </h1>
         <p className="sp fade" style={{ "--d": "1.05s" }}>Perfume, attar and oud for every day, at prices that make sense.</p>
-        <div className="scta fade" style={{ "--d": "1.25s" }}><a href="#shop" className="cbtn cbtn--lg">See all perfumes <Icon name="arrow" size={18} /></a></div>
+        <div className="scta fade" style={{ "--d": "1.25s" }}><a href="#shop" className="cbtn cbtn--lg">See all perfumes <Icon name="arrow" size={18} /></a><FirstPick /></div>
       </section>
       <div className="scene-frame fade" style={{ "--d": ".15s" }}><BrandScene /></div>
     </div>
@@ -70,7 +85,7 @@ function OwnerSlide({ s }) {
     : <a href={s.ctaLink || "#shop"} className="cbtn" {...Away(s.ctaLink)}>{label} <Icon name="arrow" size={18} /></a>;
   return (
     <div className="sl-in">
-      <SlideText eyebrow={s.eyebrow} small={s.badge} big={s.title} cta={<>{cta}{price != null && s.product && <span className="sprice">{s.product.name}, from <b>{inr(price)}</b></span>}</>}>
+      <SlideText small={s.eyebrow} big={s.title} cta={<>{cta}{price != null && s.product && <span className="sprice">{s.product.name}, {p && p.variants.length > 1 && "from "}<b>{inr(price)}</b></span>}</>}>
         {s.subtitle}
       </SlideText>
       {s.image ? (
@@ -135,12 +150,15 @@ function SaleSlide({ sale }) {
 }
 
 function Hero() {
-  const { heroSlides, settings, productId, bagOpen } = useStore();
+  const { heroSlides, settings, productId, bagOpen, finderOpen } = useStore();
   const slides = [{ key: "brand" }, ...heroSlides.map((s) => ({ key: s.id, slide: s })), ...(settings.sale ? [{ key: "sale", sale: settings.sale }] : [])];
   const track = useRef(null);
   const [cur, setCur] = useState(0);
   const [paused, setPaused] = useState(() => reduced() || motionLevel() === "off");
   const [hold, setHold] = useState(false);
+  // The first slide (the brand and the page's heading) gets a full turn once the intro is over, not while it plays.
+  const [shown, setShown] = useState(false);
+  useEffect(() => { let on = true; introDone.then(() => on && setShown(true)); return () => { on = false; }; }, []);
   const n = slides.length;
 
   const go = (i) => {
@@ -158,12 +176,12 @@ function Hero() {
     window.addEventListener("resize", onResize);
     return () => { t.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onResize); clearTimeout(timer); };
   }, []);
-  // Turns by itself every 6.5 s, never while a pointer or keyboard is on it, a dialog is open, or the tab is hidden.
+  // Turns by itself every 6.5 s once the intro is over, never while a pointer or keyboard is on it, a dialog is open, or the tab is hidden.
   useEffect(() => {
-    if (paused || hold || n < 2 || productId || bagOpen) return;
+    if (!shown || paused || hold || n < 2 || productId || bagOpen || finderOpen) return;
     const t = setTimeout(() => { if (document.visibilityState === "visible") go(cur + 1); }, 6500);
     return () => clearTimeout(t);
-  }, [paused, hold, n, cur, productId, bagOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, paused, hold, n, cur, productId, bagOpen, finderOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section className="hcar" aria-roledescription="carousel" aria-label="Highlights"
@@ -188,18 +206,23 @@ function Hero() {
   );
 }
 
-/* ---------------- "Just ask us" ---------------- */
-const ASKS = ["Something for every day", "A gift for someone", "I love oud", "Soft and light"];
+/* ---------------- "Not sure what suits you?": the one place on the page that offers help choosing ---------------- */
 function AskCard() {
+  const { products, demo, ready, openFinder } = useStore();
+  const finder = ready && finderWorks(products, demo); // with too few perfumes to ask about, help is a person
   return (
     <section className="askcard" aria-labelledby="ask-h">
       <div className="ask-in">
         <div className="ask-copy">
-          <h2 id="ask-h"><span className="ital">Not sure what suits you?</span>Just ask us</h2>
-          <p>Tell us a scent you already love, or who it is for. We know attar and oud well, and we will help you choose.</p>
-          <div className="qchips">{ASKS.map((q) => <a key={q} className="qchip" href={askUrl(`Hello Pathan Perfumes, please help me choose. ${q}.`)} target="_blank" rel="noopener noreferrer">{q}</a>)}</div>
+          <h2 id="ask-h"><span className="ital">Not sure what suits you?</span>{finder ? "Find your scent" : "Just ask us"}</h2>
+          <p>{finder
+            ? "Answer three quick questions and we’ll suggest perfumes from the shop, or tell us on WhatsApp and we’ll help you choose."
+            : "Tell us a scent you already love, or who it is for. We know attar and oud well, and we will help you choose."}</p>
         </div>
-        <a className="ask-btn" href={askUrl()} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={20} />Ask on WhatsApp</a>
+        <div className="ask-acts">
+          {finder && <button type="button" className="cbtn cbtn--lg" onClick={openFinder}>Answer 3 questions <Icon name="arrow" size={18} /></button>}
+          <a className={finder ? "ghost ask-wa" : "ask-btn"} href={askUrl()} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={20} />Ask us on WhatsApp</a>
+        </div>
       </div>
     </section>
   );
@@ -215,17 +238,34 @@ function TrustStrip() {
   );
 }
 
+/** Where each Notes card leads on the shelf, and which perfumes it counts. A card leads nowhere when the shelf has none. */
+const NOTE_LINKS = {
+  Perfume: { href: "#shop?q=perfume", label: "See perfumes", has: (p) => ["men", "women", "unisex"].includes(p.category) },
+  Attar: { href: "#shop?type=attar", label: "See attars", has: (p) => p.category === "attar" },
+  Oud: { href: "#shop?q=oud", label: "See oud", has: (p) => /\boud\b/i.test([p.name, ...p.notes.Top, ...p.notes.Heart, ...p.notes.Base].join(" ")) },
+};
+
 function Notes() {
+  const { products, demo, ready, openFinder } = useStore();
+  const finder = ready && finderWorks(products, demo);
   return (
     <section className="notes" id="notes" aria-labelledby="notes-h">
       <div className="notes-in">
         <h2 id="notes-h"><span className="it">{NOTES.title[0]}</span><span className="big2">{NOTES.title[1]}</span></h2>
         <ol>
-          {NOTES.moments.map((m) => (
-            <li key={m.title}><span className="tier">{m.tier}</span><h3>{m.title}</h3><p><b>{m.notes}.</b> {m.text}</p></li>
-          ))}
+          {NOTES.moments.map((m) => {
+            const go = NOTE_LINKS[m.title], n = go && ready ? products.filter(go.has).length : 0;
+            return (
+              <li key={m.title} className={n ? "has-go" : undefined}>
+                <span className="tier">{m.tier}</span><h3>{m.title}</h3><p>{m.notes && <><b>{m.notes}.</b> </>}{m.text}</p>
+                {n > 0 && <a className="note-go" href={go.href}>{go.label} <span className="note-n">{n}</span><Icon name="arrow" size={16} /></a>}
+              </li>
+            );
+          })}
         </ol>
-        <a className="ghost" href="#shop">Find yours</a>
+        {finder
+          ? <button type="button" className="ghost" onClick={openFinder}>Find yours in 3 questions</button>
+          : <a className="ghost" href="#shop">Find yours</a>}
       </div>
     </section>
   );
@@ -268,8 +308,8 @@ function Newsletter() {
         <h2 id="news-h"><span className="it">Be the first to know about</span><span className="big2">New arrivals and offers</span></h2>
         {done ? <p className="news-done" role="status"><Icon name="check" size={20} />Thank you. You’re on the list.</p> : (
           <form className="news-form" onSubmit={submit} noValidate={false}>
-            <label className="sr" htmlFor="nl-email">Email address</label>
-            <input id="nl-email" type="email" required placeholder="Your email address" value={email} onChange={(e) => setEmail(e.target.value)}
+            <label className="news-lbl" htmlFor="nl-email">Your email address</label>
+            <input id="nl-email" type="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)}
               autoComplete="email" maxLength={254} aria-invalid={Boolean(err)} aria-describedby={err ? "nl-error" : undefined} />
             <button type="submit" className="cbtn" disabled={busy}>{busy ? "Subscribing…" : "Subscribe"}</button>
             {err && <p className="err" id="nl-error" role="alert">{err}</p>}

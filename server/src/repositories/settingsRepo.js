@@ -23,7 +23,7 @@ export const DEFAULTS = Object.freeze({
   sale: { enabled: false, name: "", line: "", startsAt: "", productId: "" },
   // Who runs the store and its rules, filled into the privacy, terms and returns pages. All of it is public.
   business: {
-    legalName: "", address: "", gstin: "", email: "", phone: "",
+    legalName: "", address: "", gstin: "", email: "", phone: "", hours: "",
     returnDays: 14, returnCondition: "", nonReturnable: "", returnShipping: "",
     refundMethod: "", refundDays: 7, damageReportDays: 2, deliveryAreas: "", minAge: 18, updatedOn: "",
   },
@@ -32,7 +32,7 @@ export const DEFAULTS = Object.freeze({
 /** Text fields of the business block and their longest length. */
 const BUSINESS_TEXT = {
   legalName: [160, "The registered business name"], address: [400, "The registered address"], gstin: [20, "The GSTIN"],
-  email: [254, "The business email"], phone: [30, "The business phone"], returnCondition: [400, "The return condition"],
+  email: [254, "The business email"], phone: [30, "The business phone"], hours: [80, "The reply hours"], returnCondition: [400, "The return condition"],
   nonReturnable: [300, "The items that cannot be returned"], returnShipping: [300, "Who arranges return delivery"],
   refundMethod: [80, "The refund method"], deliveryAreas: [200, "Where you deliver"], updatedOn: [10, "The last updated date"],
 };

@@ -12,7 +12,7 @@ server/src/
   db/migrations/      numbered .sql files (the schema lives here)
   db/migrate.js       applies pending migrations (npm run migrate)
   repositories/       all SQL (userRepo, productRepo, otpRepo)
-  services/           otpService (code rules), sessionService (sign-in session rules), notify (email via SMTP, SMS via Twilio/MSG91)
+  services/           otpService (code rules), sessionService (sign-in session rules), notify (email via SMTP, WhatsApp via Meta Cloud API, SMS via Twilio/MSG91)
   routes/             HTTP endpoints (health, auth, products)
   middleware/         JWT auth + admin check
   utils/              validation, error handling, password hashing
@@ -65,7 +65,7 @@ Orders and payments (under `/api/orders`, see "Online payments (Razorpay)" below
 
 Accounts (all under `/api/auth`, see "Accounts and verification" below):
 - GET    /password-key           public key for encrypting passwords (fetch before each request that sends one)
-- POST   /register               create an unverified account and send a code (email or SMS)
+- POST   /register               create an unverified account and send a code (email, WhatsApp or SMS)
 - POST   /verify                 check the code, mark the contact verified, sign in (same answer as /login)
 - POST   /resend                 send a new code (60 s apart, 5 per hour)
 - POST   /login                  email or mobile + password: access token in the body, refresh token in a cookie
@@ -173,8 +173,8 @@ cd client && VITE_API_URL=https://api.pathanperfumes.com npm run build
 
 ## Accounts and verification
 
-**Sign up.** The customer picks *Email* or *Mobile OTP*, enters that contact, a name and a password. The
-account is created **unverified** and a 6-digit code is sent. Entering it marks the contact verified and signs
+**Sign up.** The customer picks *Email* or *WhatsApp number*, enters that contact, a name and a password. The
+account is created **unverified** and a 6-digit code is sent (by email, or on WhatsApp with SMS as a backup). Entering it marks the contact verified and signs
 them in. Signing in before verifying returns `403 NOT_VERIFIED`; the site then sends a fresh code and asks for it.
 If someone abandons sign-up, the same email/number can sign up again later (nobody can squat on it).
 
@@ -211,10 +211,21 @@ a keyed hash is stored. Per-IP limits sit on top (`middleware/rateLimit.js`).
   (confirmed, packed, shipped, delivered, cancelled, returned). Set these on the live server: `STORE_URL=https://pathanperfumes.com` (every button
   and link), `API_URL=https://api.pathanperfumes.com` if the API has its own address (product photos), and `BUSINESS_ADDRESS` (printed at the foot;
   left out while empty). `WHATSAPP_NUMBER` overrides the number, which otherwise matches the website.
-- *SMS*: `SMS_PROVIDER=twilio` (Twilio keys) or `msg91` (auth key + template id). In India, SMS needs a registered
+- *WhatsApp* (phone numbers; the default way phone codes travel): Meta's WhatsApp Cloud API. Meta charges each code
+  as an authentication message (roughly ₹0.10–0.15 in India; see Meta's rate card). Setup:
+  1. In Meta Business Manager, add a WhatsApp Business Platform number (it cannot also be in use in the normal WhatsApp
+     app unless you turn on Meta's coexistence option), and add a payment method.
+  2. Create a message template of category **Authentication** with a **Copy code** button, and wait for approval.
+  3. Create a System User with a permanent access token that has `whatsapp_business_messaging`.
+  4. Set `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_OTP_TEMPLATE` (the template name), and optionally
+     `WHATSAPP_OTP_LANGUAGE` (default `en`, it must match the template) and `WHATSAPP_API_VERSION` (default `v23.0`).
+  A phone code is sent by WhatsApp first. If that fails (for example the number is not on WhatsApp) and an SMS provider
+  is set, it goes by SMS instead; otherwise the person sees "We could not send the code". The API answers say which
+  way the code went (`via`: `whatsapp`, `sms` or `email`) so the site can say "on WhatsApp" or "by text message".
+- *SMS* (backup for WhatsApp, or alone): `SMS_PROVIDER=twilio` (Twilio keys) or `msg91` (auth key + template id). In India, SMS needs a registered
   sender and an approved message template (DLT); MSG91 walks you through it. The template must contain the `##OTP##` variable.
 - *Development*: with nothing configured, the code is **printed in the server terminal**, so you can test everything locally.
-- *Production*: set `NODE_ENV=production`. The server then refuses to "send" codes unless email/SMS is really configured.
+- *Production*: set `NODE_ENV=production`. The server then refuses to "send" codes unless email/WhatsApp/SMS is really configured.
 
 Existing accounts (such as the seeded admin) are treated as verified by migration `002`.
 

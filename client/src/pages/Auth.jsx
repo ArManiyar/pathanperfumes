@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icons.jsx";
 import { Mark, UrduName } from "../components/Logo.jsx";
-import { useAuth, takeReturn } from "../auth/AuthContext.jsx";
+import { useAuth, takeReturn, peekReturn } from "../auth/AuthContext.jsx";
+import { inr } from "../lib/catalog.js";
 import { useStore } from "../store/Store.jsx";
 
 export const firstName = (name) => (name || "").trim().split(/\s+/)[0];
@@ -51,11 +52,25 @@ function leave() {
 
 /* ---------- pieces ---------- */
 const SIDE = {
-  signin: ["Welcome back", "to your scents", ["Track every order", "An email as it is packed and shipped", "Your name and number filled in at checkout"]],
-  signup: ["Find the attar", "that suits you", ["Follow every order from your account", "Save perfumes for later on any device", "Checkout that remembers your address"]],
+  signin: ["Your orders", "in one place", ["Follow each order from packed to delivered", "Your saved perfumes on any device", "Your name and number filled in at checkout"]],
+  signup: ["Order again", "in a few taps", ["Follow every order from your account", "Save perfumes for later on any device", "Checkout that remembers your address"]],
   verify: ["One small step", "and you are in"],
   forgot: ["Locked out?", "We will get you back in", ["A code to your email or phone", "Takes under a minute", "Your bag and orders stay safe"]],
 };
+/** On the way from checkout: the order stays in view, so signing in feels like a step of buying, not a detour. */
+function OrderWaiting() {
+  const { cart, count } = useStore();
+  if (peekReturn() !== "#checkout" || !cart.length) return null;
+  const sum = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const names = cart.map((i) => i.name);
+  return (
+    <p className="auth-order">
+      <Icon name="bag" size={20} />
+      <span><b>Your order is waiting</b>{names.slice(0, 2).join(", ")}{names.length > 2 ? ` and ${names.length - 2} more` : ""} · {count} {count === 1 ? "item" : "items"} · {inr(sum)}. You go straight back to checkout after this.</span>
+    </p>
+  );
+}
+
 function Shell({ side, children }) {
   const [lead, rest, points] = SIDE[side];
   useEffect(() => {
@@ -66,7 +81,7 @@ function Shell({ side, children }) {
   return (
     <section className="page authpage">
       <div className="authcard">
-        <button type="button" className="auth-x" onClick={leave} aria-label="Close and go back"><Icon name="close" size={20} /></button>
+        <button type="button" className="auth-x" onClick={leave}><Icon name="prev" size={18} />Back</button>
         <aside className="authside" aria-hidden="true">
           <Mark className="as-mark" />
           <p className="as-head"><span className="it">{lead}</span><span className="big2">{rest}</span></p>
@@ -74,7 +89,7 @@ function Shell({ side, children }) {
           {points && <ul>{points.map((t) => <li key={t}><Icon name="check" size={16} />{t}</li>)}</ul>}
           <p className="as-foot">Perfume, attar and oud</p>
         </aside>
-        <div className="authmain">{children}</div>
+        <div className="authmain"><OrderWaiting />{children}</div>
       </div>
     </section>
   );
@@ -185,7 +200,7 @@ export function SignIn() {
       // Right password, but the account was never verified: send a fresh code and continue there.
       let info = {};
       try { info = await auth.resend(id); } catch { /* cooldown: an earlier code is still valid */ }
-      ss.set(PENDING, { identifier: id, destination: info.destination || id, notice: "Your account is not verified yet. Enter the code we sent you.", until: Date.now() + (info.resendAfterSeconds || 60) * 1000 });
+      ss.set(PENDING, { identifier: id, destination: info.destination || id, notice: `Your account is not verified yet. Enter the code we sent you${viaText(info.via)}.`, until: Date.now() + (info.resendAfterSeconds || 60) * 1000 });
       window.location.hash = "verify";
     }
   });
@@ -194,7 +209,7 @@ export function SignIn() {
       <form onSubmit={onSubmit} className="aform">
         <h1><span className="it">Welcome back</span>Sign in</h1>
         <p className="lede">See your orders and saved perfumes, and check out faster.</p>
-        <Field id="si-id" label="Email or phone number" name="identifier" autoComplete="username" placeholder="you@example.com" required autoFocus
+        <Field id="si-id" label="Email or phone number" name="identifier" autoComplete="username" placeholder="you@example.com or 98765 43210" required autoFocus
           defaultValue={draft} onInput={(e) => { const v = e.currentTarget.value.trim(); setDraft(v); ss.set(DRAFT, v); }} />
         <PasswordField id="si-pw" label="Password" name="password" autoComplete="current-password" required />
         <p className="forgot-row"><a className="linkbtn" href="#forgot">Forgot password?</a></p>
@@ -206,36 +221,43 @@ export function SignIn() {
   );
 }
 
+/** " on WhatsApp", " by text message", " by email" or "" for how the server says a code travelled. */
+const viaText = (via) => ({ whatsapp: " on WhatsApp", sms: " by text message", email: " by email" })[via] || "";
+
 export function SignUp() {
   useSignedOutOnly();
   const auth = useAuth();
   const { busy, error, run } = useRun();
-  const [channel, setChannel] = useState("email");
+  // Most customers order by phone and confirm on WhatsApp, so sign-up starts there whenever the server can send a code to a phone.
+  const { settings } = useStore();
+  const [channel, setChannel] = useState(settings.phoneSignup ? "sms" : "email");
+  const chose = useRef(false);
+  useEffect(() => { if (!chose.current) setChannel(settings.phoneSignup ? "sms" : "email"); }, [settings.phoneSignup]);
   const [intl, setIntl] = useState(false);
   const [pw, setPw] = useState("");
   const onSubmit = run(async ({ name, contact, password }) => {
     const info = await auth.signUp({ name, password, channel, ...(channel === "email" ? { email: contact } : { phone: contact }) });
-    ss.set(PENDING, { identifier: contact.trim(), destination: info.destination, notice: `We sent a 6-digit code to ${info.destination}.`, until: Date.now() + (info.resendAfterSeconds || 60) * 1000 });
+    ss.set(PENDING, { identifier: contact.trim(), destination: info.destination, notice: `We sent a 6-digit code${viaText(info.via)} to ${info.destination}.`, until: Date.now() + (info.resendAfterSeconds || 60) * 1000 });
     window.location.hash = "verify";
   });
   return (
     <Shell side="signup">
       <form onSubmit={onSubmit} className="aform">
-        <h1><span className="it">Join the house</span>Create an account</h1>
+        <h1><span className="it">New here?</span>Create an account</h1>
         <p className="lede">It takes a minute. We will send you a code to confirm it is you.</p>
         <Field id="su-name" label="Full name" name="name" autoComplete="name" required autoFocus maxLength={120} />
         <div className="fld">
           <span className="lbl" id="verify-with">Verify with</span>
           <div className="seg2" role="group" aria-labelledby="verify-with">
-            <button type="button" aria-pressed={channel === "email"} onClick={() => setChannel("email")}>Email</button>
-            <button type="button" aria-pressed={channel === "sms"} onClick={() => { setChannel("sms"); setIntl(false); }}>Phone number</button>
+            <button type="button" aria-pressed={channel === "sms"} onClick={() => { chose.current = true; setChannel("sms"); setIntl(false); }}>WhatsApp number</button>
+            <button type="button" aria-pressed={channel === "email"} onClick={() => { chose.current = true; setChannel("email"); }}>Email</button>
           </div>
         </div>
         {channel === "email"
           ? <Field key="e" id="su-email" label="Email" name="contact" type="email" autoComplete="email" placeholder="you@example.com" required />
-          : <Field key="m" id="su-phone" label="Phone number" name="contact" type="tel" autoComplete="tel" inputMode="tel" placeholder="98765 43210"
+          : <Field key="m" id="su-phone" label="WhatsApp number" name="contact" type="tel" autoComplete="tel" inputMode="tel" placeholder="98765 43210"
               prefix={intl ? null : "+91"} onInput={(e) => setIntl(e.currentTarget.value.trim().startsWith("+"))}
-              hint="We will text you a code. Outside India? Start with your country code, like +44." required />}
+              hint="We will send your code on WhatsApp. Outside India? Start with your country code, like +44." required />}
         <PasswordField id="su-pw" label="Create a password" name="password" autoComplete="new-password" minLength={8} maxLength={72} required
           value={pw} onChange={(e) => setPw(e.target.value)} />
         <ul className="rules" aria-label="Your password"><Rule ok={pw.length >= 8}>At least 8 characters</Rule></ul>
@@ -273,7 +295,7 @@ export function Verify() {
   });
   const onResend = async () => {
     setBusy(true); setError(""); setNotice("");
-    try { const info = await auth.resend(pending.identifier); startWait(info.resendAfterSeconds || 60); setNotice("A new code is on its way."); }
+    try { const info = await auth.resend(pending.identifier); startWait(info.resendAfterSeconds || 60); setNotice(`A new code is on its way${viaText(info.via)}.`); }
     catch (err) { setError(err.message); } finally { setBusy(false); }
   };
   return (
@@ -304,7 +326,7 @@ export function Forgot() {
 
   const send = async (identifier) => {
     const info = await auth.forgot(identifier);
-    setReset({ identifier, destination: info.destination || identifier, channel: info.channel });
+    setReset({ identifier, destination: info.destination || identifier, channel: info.channel, via: info.via || (info.channel === "sms" ? "sms" : "email") });
     setCode(""); startWait(info.resendAfterSeconds || 60);
   };
   const onAsk = run(async ({ identifier }) => { const id = identifier.trim(); ss.set(DRAFT, id); await send(id); setStep(2); });
@@ -335,7 +357,7 @@ export function Forgot() {
           <Steps at={1} />
           <h1><span className="it">No problem</span>Forgot your password?</h1>
           <p className="lede">Enter the email or phone number you sign in with and we will send you a code to reset it.</p>
-          <Field id="fg-id" label="Email or phone number" name="identifier" autoComplete="username" placeholder="you@example.com" required autoFocus
+          <Field id="fg-id" label="Email or phone number" name="identifier" autoComplete="username" placeholder="you@example.com or 98765 43210" required autoFocus
             defaultValue={reset?.identifier || ss.get(DRAFT) || ""} hint="A phone number works with or without +91." />
           <Messages notice={notice} error={error} />
           <Submit busy={busy}>Send code</Submit>
@@ -345,8 +367,8 @@ export function Forgot() {
       {step === 2 && reset && (
         <form onSubmit={onCode} className="aform step-in" key="2">
           <Steps at={2} />
-          <h1><span className="it">Check your {reset.channel === "sms" ? "messages" : "inbox"}</span>Enter the code</h1>
-          <p className="lede">If <b>{reset.destination}</b> has an account with us, we sent it a 6-digit code {reset.channel === "sms" ? "by text message" : "by email"}. It expires in 10 minutes.</p>
+          <h1><span className="it">Check your {{ whatsapp: "WhatsApp", sms: "messages" }[reset.via] || "inbox"}</span>Enter the code</h1>
+          <p className="lede">If <b>{reset.destination}</b> has an account with us, we sent it a 6-digit code{viaText(reset.via)}. It expires in 10 minutes.</p>
           <CodeBoxes value={code} onChange={setCode} />
           <div className="resend"><span aria-live="polite">{wait > 0 ? `You can resend in ${clock(wait)}` : "Did not get it?"}</span>
             <button type="button" className="linkbtn" onClick={onResend} disabled={busy || wait > 0}>Resend code</button></div>

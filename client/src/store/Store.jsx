@@ -12,6 +12,13 @@ const load = (key, fallback) => { try { const v = JSON.parse(localStorage.getIte
 const keep = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 const UUID = /^[0-9a-f-]{36}$/i;
 
+/** A perfume has its own address on the home page: #perfume-<slug>, with ?size=<ml> when a size was chosen. */
+const PERFUME = /^#perfume-([a-z0-9-]+)(?:\?size=(\d+))?$/i;
+export const perfumeHash = (p, sizeMl) => `#perfume-${p.slug}${sizeMl ? `?size=${sizeMl}` : ""}`;
+const readRoute = () => { const m = window.location.hash.match(PERFUME); return m ? { slug: m[1].toLowerCase(), size: m[2] ? Number(m[2]) : null } : null; };
+/** The link a customer shares: the API's /p/<slug> page carries the preview (photo, name, price) and sends people on to the store. */
+export const shareUrl = (p, sizeMl) => `${API || window.location.origin}/p/${encodeURIComponent(p.slug)}${sizeMl ? `?size=${sizeMl}` : ""}`;
+
 /** Every perfume once, in shop order (a perfume can sit in more than one section). */
 const flatten = (sections) => {
   const seen = new Set();
@@ -72,11 +79,13 @@ export function StoreProvider({ inAdmin, children }) {
     setCart((c) => (c.some((i) => i.key === key)
       ? c.map((i) => (i.key === key ? { ...i, qty: i.qty + can, price: v.price, stock: v.stock } : i))
       : [...c, { key, variantId: v.id, productId: p.id, slug: p.slug, name: p.name, brand: p.brand, category: p.category, image: p.image, sizeMl: v.sizeMl, price: v.price, stock: v.stock, qty: can }]));
-    if (!quiet) toast(`${p.name} added to your bag`, { label: "View bag", run: () => { setProductId(null); setBagOpen(true); } });
+    if (!quiet) toast(`${p.name} added to your bag`, { label: "View bag", run: () => openBagRef.current() });
     return true;
   }, [qtyOf, toast]);
   const setQty = useCallback((key, qty) =>
     setCart((c) => (qty < 1 ? c.filter((i) => i.key !== key) : c.map((i) => (i.key === key ? { ...i, qty: Math.min(qty, bagCap({ stock: i.stock ?? 10 })) } : i)))), []);
+  /** Puts back a line removed a moment ago, in its old place (the bag's Undo). */
+  const restoreLine = useCallback((item, at) => setCart((c) => (c.some((i) => i.key === item.key) ? c : [...c.slice(0, at), item, ...c.slice(at)])), []);
   const clearBag = useCallback(() => { setCart([]); setExtras((x) => ({ ...x, giftWrap: false, giftNote: "" })); }, []);
   const count = cart.reduce((n, i) => n + i.qty, 0);
 
@@ -95,7 +104,7 @@ export function StoreProvider({ inAdmin, children }) {
   const toggleSaved = useCallback((p) => {
     const on = !saved.includes(p.id);
     setSaved((s) => (on ? [p.id, ...s] : s.filter((x) => x !== p.id)));
-    toast(on ? `${p.name} saved for later` : `${p.name} removed from saved`);
+    toast(on ? `${p.name} saved for later` : `${p.name} removed from saved`, on ? { label: "See saved", run: () => { window.location.hash = "shop-saved"; } } : undefined);
     if (user && UUID.test(p.id)) {
       authFetch(on ? "/api/saved" : `/api/saved/${p.id}`, on ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [p.id] }) } : { method: "DELETE" })
         .then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => setSaved(d.ids))
@@ -104,16 +113,124 @@ export function StoreProvider({ inAdmin, children }) {
   }, [saved, user, toast]);
 
   // ---------- dialogs ----------
-  const [productId, setProductId] = useState(null);
+  // On the home page the open perfume lives in the address, so Back closes it and a shared link opens it.
+  // Elsewhere (your account, saved perfumes) it is plain state and the address stays put.
+  const [route, setRoute] = useState(readRoute);
+  const [localId, setLocalId] = useState(null);
+  useEffect(() => {
+    const on = () => setRoute(readRoute());
+    window.addEventListener("hashchange", on);
+    window.addEventListener("popstate", on);
+    return () => { window.removeEventListener("hashchange", on); window.removeEventListener("popstate", on); };
+  }, []);
+  const routed = route && ready ? products.find((p) => p.slug === route.slug) : null;
+  const productId = route ? routed?.id || null : localId;
+  // A link to a perfume that is gone (or never was) opens the shop instead of nothing.
+  useEffect(() => { if (route && ready && !routed) window.location.replace("#shop"); }, [route, ready, routed]);
+
+  const openProduct = useCallback((id) => {
+    const p = byId(id); if (!p) return;
+    if (document.body.dataset.view === "home" && p.slug) {
+      history.pushState({ ppPerfume: true }, "", perfumeHash(p));
+      setRoute({ slug: p.slug, size: null });
+    } else setLocalId(id);
+  }, [byId]);
+  const closeProduct = useCallback(() => {
+    setLocalId(null);
+    if (!readRoute()) { setRoute(null); return; }
+    if (history.state?.ppPerfume) history.back(); // opened here: step back to where the visitor was
+    else window.location.replace("#shop"); // arrived on a shared link: go on to the shop rather than off the site
+  }, []);
+  /** The size picked in the open perfume, kept in the address without adding a Back step. */
+  const keepSize = useCallback((p, sizeMl) => {
+    if (!readRoute() || readRoute().slug !== p.slug) return;
+    history.replaceState(history.state, "", window.location.pathname + window.location.search + perfumeHash(p, sizeMl));
+  }, []);
+  // The scent finder is a history step like the bag, so Back closes it. Choosing a perfume in it puts the perfume in its place.
+  const [finderOpen, setFinderOpen] = useState(false);
+  const openFinder = useCallback(() => {
+    setToastMsg(null);
+    if (history.state?.ppBag) { history.replaceState({ ppFinder: true }, ""); setBagOpen(false); } // from the empty bag: the finder takes its place
+    else if (!history.state?.ppFinder) history.pushState({ ppFinder: true }, "");
+    setFinderOpen(true);
+  }, []);
+  const closeFinder = useCallback(() => { if (history.state?.ppFinder) history.back(); else setFinderOpen(false); }, []);
+  /** Opens a perfume from the finder or the bag, in that sheet's place, so Back goes to where the visitor was before either. */
+  /** Opens a perfume from the scent finder or a bag line, in that sheet's place (at the bag's size, when given). */
+  const finderPick = useCallback((id, sizeMl = null) => {
+    const p = byId(id); if (!p) return;
+    setFinderOpen(false); setBagOpen(false);
+    if ((history.state?.ppFinder || history.state?.ppBag) && p.slug && document.body.dataset.view === "home") {
+      history.replaceState({ ppPerfume: true }, "", window.location.pathname + window.location.search + perfumeHash(p, sizeMl));
+      setRoute({ slug: p.slug, size: sizeMl });
+    } else openProduct(id);
+  }, [byId, openProduct]);
+  useEffect(() => {
+    const on = () => { if (!history.state?.ppFinder) setFinderOpen(false); };
+    window.addEventListener("popstate", on);
+    return () => window.removeEventListener("popstate", on);
+  }, []);
+
+  // The bag is a step in the browser's history too, so the phone's Back gesture closes it instead of moving the page behind.
   const [bagOpen, setBagOpen] = useState(false);
-  const [placed, setPlaced] = useState(null); // the order just placed, for the thank-you page
+  const openBag = useCallback(() => {
+    setToastMsg(null);
+    if (history.state?.ppFinder) {
+      // From the scent finder: the bag takes its place, so Back still goes to where the visitor was before either.
+      history.replaceState({ ppBag: true }, "");
+      setFinderOpen(false);
+    } else if (readRoute() && history.state?.ppPerfume) {
+      // From a perfume opened here: the bag takes the perfume's place, so Back goes to where the visitor was before either.
+      history.replaceState({ ppBag: true }, "", window.location.pathname + window.location.search + "#shop");
+      setRoute(null); setLocalId(null);
+    } else {
+      if (productId) closeProduct();
+      if (!history.state?.ppBag) history.pushState({ ppBag: true }, "");
+    }
+    setBagOpen(true);
+  }, [productId, closeProduct]);
+  const openBagRef = useRef(openBag);
+  openBagRef.current = openBag;
+  const closeBag = useCallback(() => { if (history.state?.ppBag) history.back(); else setBagOpen(false); }, []);
+  /** Leaves the bag for another place (#checkout, #shop) in one step, rather than a Back and a new page racing each other. */
+  const leaveBag = useCallback((hash) => {
+    setBagOpen(false);
+    if (history.state?.ppBag) window.location.replace(hash); else window.location.hash = hash;
+  }, []);
+  useEffect(() => {
+    const on = () => { if (!history.state?.ppBag) setBagOpen(false); };
+    window.addEventListener("popstate", on);
+    return () => window.removeEventListener("popstate", on);
+  }, []);
+
+  // A message belongs to the page it was said on: moving to another page clears it.
+  useEffect(() => {
+    const on = () => setToastMsg(null);
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+
+  // The order just placed, for the thank-you page. Kept for this tab only, so a refresh does not lose the order number.
+  // Only the order's own facts are saved; the name, address, email and card message stay in memory, off a phone others may pick up.
+  const [placed, setPlacedState] = useState(() => { try { return JSON.parse(sessionStorage.getItem("pp_placed")); } catch { return null; } });
+  const setPlaced = useCallback((o) => {
+    setPlacedState(o);
+    try {
+      if (o) {
+        const { orderNo, total, paid, status, delivery, giftWrap } = o;
+        sessionStorage.setItem("pp_placed", JSON.stringify({ orderNo, total, paid, status, delivery, giftWrap }));
+      }
+      else sessionStorage.removeItem("pp_placed");
+    } catch { /* storage unavailable */ }
+  }, []);
 
   const value = {
     sections, products, byId, demo, heroSlides, settings, ready,
-    cart, count, extras, setExtras, qtyOf, add, setQty, clearBag,
+    cart, count, extras, setExtras, qtyOf, add, setQty, restoreLine, clearBag,
     saved, toggleSaved,
-    productId, openProduct: setProductId, closeProduct: () => setProductId(null),
-    bagOpen, openBag: () => { setProductId(null); setToastMsg(null); setBagOpen(true); }, closeBag: () => setBagOpen(false),
+    productId, routeSize: route?.size || null, openProduct, closeProduct, keepSize,
+    bagOpen, openBag, closeBag, leaveBag,
+    finderOpen, openFinder, closeFinder, finderPick,
     toast, toastMsg, clearToast: () => setToastMsg(null),
     placed, setPlaced,
   };
@@ -135,7 +252,7 @@ export function useQuote({ cart, coupon, extras, enabled = true }) {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ items: lines, couponCode: coupon || undefined, delivery: extras.delivery, giftWrap: extras.giftWrap }),
     })
-      .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || "Something went wrong"), { code: d.code }); return d; })
+      .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || "We couldn't work out your total just now. Your bag is safe; please try again in a moment."), { code: d.code }); return d; })
       .then((q) => live && setState({ quote: q, error: "", code: "" }))
       .catch((e) => live && setState({ quote: null, error: e.message === "Failed to fetch" ? "Cannot reach the server. Check your connection and try again." : e.message, code: e.code || "" }));
     return () => { live = false; };

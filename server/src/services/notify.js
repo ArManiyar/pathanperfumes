@@ -3,7 +3,7 @@ import { emailContext } from "./emailContext.js";
 import { deleteCodeEmail, resetCodeEmail, welcomeEmail } from "./emailTemplates.js";
 
 /**
- * Sends a one-time code by email (SMTP) or SMS. Configure in .env (see .env.example).
+ * Sends a one-time code by email (SMTP), or to a phone by WhatsApp (Meta Cloud API) with SMS as a backup. Configure in .env.
  * In development, with nothing configured, the code is printed in the server terminal instead.
  */
 
@@ -99,7 +99,78 @@ async function sendSms({ destination, code, purpose, ttlMinutes }) {
   throw new HttpError(500, `Unknown SMS_PROVIDER "${provider}" (use console, twilio or msg91)`);
 }
 
+// ---------- WhatsApp (Meta WhatsApp Cloud API) ----------
+// Sends an approved *Authentication* template with a copy-code button; Meta fixes its wording, we only fill in the code.
+
+/** WhatsApp sending is on once the phone number id, access token and template name are all set. */
+export const whatsappConfigured = () => {
+  const { WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_OTP_TEMPLATE } = process.env;
+  return Boolean(WHATSAPP_PHONE_NUMBER_ID && WHATSAPP_ACCESS_TOKEN && WHATSAPP_OTP_TEMPLATE);
+};
+
+const smsProviderConfigured = () => ["twilio", "msg91"].includes((process.env.SMS_PROVIDER || "").toLowerCase());
+
+async function sendWhatsApp({ destination, code }) {
+  const { WHATSAPP_PHONE_NUMBER_ID: numberId, WHATSAPP_ACCESS_TOKEN: token, WHATSAPP_OTP_TEMPLATE: template } = process.env;
+  const version = process.env.WHATSAPP_API_VERSION || "v23.0";
+  const language = process.env.WHATSAPP_OTP_LANGUAGE || "en";
+  const res = await fetch(`https://graph.facebook.com/${version}/${numberId}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to: destination.replace(/^\+/, ""), // international format without "+"
+      type: "template",
+      template: {
+        name: template,
+        language: { code: language },
+        components: [
+          { type: "body", parameters: [{ type: "text", text: code }] },
+          { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] },
+        ],
+      },
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const body = await res.text();
+  let parsed = {};
+  try { parsed = JSON.parse(body); } catch { /* keep {} */ }
+  if (!res.ok || parsed.error) throw new Error(`WhatsApp answered ${res.status}: ${body.slice(0, 200)}`);
+}
+
+/** A code for a phone number: WhatsApp first, then SMS if WhatsApp fails and an SMS provider is set up. */
+async function sendPhone(args) {
+  if (whatsappConfigured()) {
+    try {
+      await sendWhatsApp(args);
+      return { via: "whatsapp" };
+    } catch (err) {
+      if (!smsProviderConfigured()) throw err;
+      console.error("WhatsApp code failed, sending by SMS instead:", err.message);
+      await sendSms(args);
+      return { via: "sms" };
+    }
+  }
+  if (!smsProviderConfigured() && !isProd()) {
+    // Development with nothing set up: show the code in the terminal, as WhatsApp is what the site promises.
+    devLog("whatsapp", args.destination, text(args));
+    return { via: "whatsapp" };
+  }
+  await sendSms(args);
+  return { via: "sms" };
+}
+
+/** How a code for this channel will normally travel ("email", "whatsapp" or "sms"), for answers that must not depend on the account. */
+/** Whether a code can reach a phone at all (WhatsApp, an SMS provider, or the terminal in development). */
+export const phoneCodesWork = () => whatsappConfigured() || smsProviderConfigured() || !isProd();
+export const phoneVia = () => (whatsappConfigured() || (!smsProviderConfigured() && !isProd()) ? "whatsapp" : "sms");
+
+/** Sends a code and returns { via }: "email", "whatsapp" or "sms". */
 export async function deliver({ channel, destination, name, code, purpose, ttlMinutes }) {
   const args = { destination, name, code, purpose, ttlMinutes };
-  return channel === "email" ? sendEmail(args) : sendSms(args);
+  if (channel === "email") {
+    await sendEmail(args);
+    return { via: "email" };
+  }
+  return sendPhone(args);
 }

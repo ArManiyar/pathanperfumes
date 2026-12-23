@@ -46,17 +46,23 @@ The combination matters: knowledgeable, personal help across both modern perfume
 - Shop search (name, brand, kind or note), type chips, in-stock toggle and price/name sort, all in the browser. The state lives in the hash (`#shop-<section>?q=oud&type=attar&sort=price&stock=1`), so a shared link opens the same results.
 - Hero carousel with offers, optional live product price, and start/end dates. A default banner shows when there are no slides.
 - Newsletter sign-up, saved to the database. The owner can search, remove and download the list in the admin panel. The site does not send newsletters itself.
-- Cart, coupons, server-calculated totals, cash-on-delivery checkout.
-- Sign up, sign in and account deletion.
+- Cart, coupons, server-calculated totals; cash on delivery, or online payment through Razorpay when its keys are set. Express delivery and gift wrapping when the owner turns them on. Guests see their items, delivery and total before signing in.
+- Sign up (by WhatsApp number when the server can send codes to phones, otherwise email), sign in, password reset and account deletion.
+- Saved perfumes (hearts) appear as a "Saved" tab in the shop (`#shop-saved`) for everyone, guests included, and in the empty bag. Removing a bag line offers Undo for a few seconds.
+- Each perfume has its own address (`#perfume-<slug>`, with `?size=<ml>`) that opens its window, so a link opens that perfume and the browser's Back closes it.
+- Sharing a perfume: the Share button sends `/p/<slug>?size=<ml>` from the API. Link robots (WhatsApp, Facebook, X and others) get a preview naming the perfume, size and price, with its photo or the store's card (`client/public/art/share.jpg`); people are sent on to the perfume in the store. The home page has its own preview tags in `client/index.html`.
+- "Find your scent": three questions (who it is for, which kind of smell, budget) that suggest up to four in-stock perfumes, matched on their listed notes (`client/src/lib/scent.js`), with a WhatsApp message carrying the answers. A defining note (oud for woody, rose for floral, vanilla for sweet, citrus for fresh) counts double, then the smell in the perfume's name, then men's or women's perfumes over unisex for "him" or "her". Budget choices are worked out from the shop's in-stock prices in thirds, rounded to ₹500 ("Under ₹2,000", "₹2,000–₹3,500", "₹3,500 and up", "Any budget"), so they move when prices change. Opened from the "Find your scent" card under the hero (paired with WhatsApp), the empty bag and the empty checkout; shown only when at least four perfumes are in stock, otherwise the card offers WhatsApp alone.
 - Admin panel for products, sections, hero slides, photos, orders, coupons and newsletter subscribers.
 - Privacy policy, terms and shipping & returns pages (`#privacy`, `#terms`, `#returns`). The owner fills in the business details and return rules under Admin › Store design › Business & policies; the footer links appear once the name, address and email are saved. The source wording is in `docs/legal/`.
 
 **Not built yet (do not imply otherwise)**
-- Product detail pages. Product images are not links.
+- Separate product pages: a perfume opens in the perfume window, not a page of its own.
+- The House section (`HOUSE` in `client/src/lib/content.js`, switched off): reserved for the owner's own perfume brand, planned for later. Leave it off until the owner gives the facts to write it from.
+- Scent families set by hand: the finder reads smells from note words, so a perfume with blank or unusual notes only turns up as a "closest" suggestion.
 
 **Constraints**
 - React 18 + Vite client, Express API, MySQL 8. The client builds to static files for shared hosting.
-- Free shipping threshold defaults to ₹999, with a ₹99 fee below it. The server can override both through environment settings, while the ₹999 shown on the site is fixed in `client/src/data/dummy.js`; keep them in step.
+- Free shipping threshold defaults to ₹999, with a ₹99 fee below it. The server can override both; the site reads them from `/api/settings` and only falls back to ₹999 and ₹99 (in `client/src/lib/storeSettings.js`) when the server cannot be reached.
 - Product categories: men, women, unisex, attar, gift-set.
 
 **Undecided**

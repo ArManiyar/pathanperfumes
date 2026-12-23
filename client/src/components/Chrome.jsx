@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Icon } from "./Icons.jsx";
 import { Brand, Mark, UrduName } from "./Logo.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
@@ -28,8 +29,36 @@ export function Announcement() {
   return <div className="ann">{a.link ? <a href={a.link} {...away}>{a.text}</a> : <span>{a.text}</span>}</div>;
 }
 
+/** On the home page, the section the visitor is reading (#shop, #notes, …); null over the hero and the parts in between. */
+function useHere(nav, on) {
+  const [here, setHere] = useState(null);
+  const ids = nav.map((n) => n.href.slice(1)).join(" ");
+  useEffect(() => {
+    if (!on) { setHere(null); return undefined; }
+    let raf = 0;
+    const look = () => {
+      raf = 0;
+      const line = window.innerHeight * 0.35; // a section counts once it reaches a third of the way down the screen
+      let found = null;
+      for (const id of ids.split(" ")) {
+        const r = document.getElementById(id)?.getBoundingClientRect();
+        if (r && r.top <= line && r.bottom > line) found = `#${id}`;
+      }
+      setHere(found);
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(look); };
+    look();
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    const t = setInterval(queue, 1500); // sections appear as the shop loads
+    return () => { window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); clearInterval(t); cancelAnimationFrame(raf); };
+  }, [ids, on]);
+  return here;
+}
+
 export function Header({ page }) {
   const nav = useNav();
+  const here = useHere(nav, page === "home");
   const { user } = useAuth();
   const { count, openBag } = useStore();
   return (
@@ -37,7 +66,7 @@ export function Header({ page }) {
       <div className="hin">
         <Brand />
         <nav className="nav" aria-label="Main">
-          {nav.map((n) => <a key={n.href} href={n.href} className={n.href === "#shop" && page === "home" ? "cur" : undefined}>{n.label}</a>)}
+          {nav.map((n) => <a key={n.href} href={n.href} className={n.href === here ? "cur" : undefined} aria-current={n.href === here ? "location" : undefined}>{n.label}</a>)}
         </nav>
         <div className="hr">
           {user?.role === "admin" && <a href="#admin" className="hadmin"><Icon name="grid" size={18} />Admin panel</a>}
@@ -45,7 +74,7 @@ export function Header({ page }) {
             ? <a href="#account" className={page === "account" ? "cur" : undefined}><span className="avatar" aria-hidden="true">{firstName(user.name)[0]?.toUpperCase() || "P"}</span>{firstName(user.name)}</a>
             : <a href="#signin"><Icon name="user" size={22} />Sign in</a>}
           <button type="button" onClick={openBag} aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`}>
-            <Icon name="bag" size={22} />Bag <span className="bag-count" key={count}>{count}</span>
+            <Icon name="bag" size={22} />Bag {count > 0 && <span className="bag-count" key={count}>{count}</span>}
           </button>
         </div>
       </div>
@@ -62,9 +91,28 @@ export function MobileTabs({ page }) {
     <nav className="mtab" aria-label="Quick links">
       <a className={`t-home${page === "home" ? " on" : ""}`} href="#" onClick={() => window.scrollTo({ top: 0 })}><Icon name="home" size={22} />Home</a>
       <a className="t-shop" href="#shop"><Icon name="flask" size={22} />Shop</a>
-      <button type="button" onClick={openBag} aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`}><Icon name="bag" size={22} />Bag<span className="bag-count" key={count}>{count}</span></button>
+      <button type="button" onClick={openBag} aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`}><Icon name="bag" size={22} />Bag{count > 0 && <span className="bag-count" key={count}>{count}</span>}</button>
       <a className={`t-acct${["account", "orders", "signin", "signup", "forgot", "verify"].includes(page) ? " on" : ""}`} href={user ? "#account" : "#signin"}><Icon name="user" size={22} />Account</a>
     </nav>
+  );
+}
+
+/** "919538517667" -> "+91 95385 17667". */
+const spaced = (d) => (d.length === 12 && d.startsWith("91") ? `+91 ${d.slice(2, 7)} ${d.slice(7)}` : `+${d}`);
+
+/** How to reach the shop: the WhatsApp number always, and the owner's phone, email, address and hours once they are set (Admin › Business & policies). */
+function Reach({ b }) {
+  const phone = (b?.phone || "").trim(), email = (b?.email || "").trim(), address = (b?.address || "").trim(), hours = (b?.hours || "").trim();
+  const callDigits = (phone || `+${WHATSAPP_NUMBER}`).replace(/[^\d+]/g, "");
+  return (
+    <div className="fo-reach">
+      <b>Reach us</b>
+      <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=Hello%20Pathan%20Perfumes`} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={18} /><span>WhatsApp <span className="fo-num">{spaced(WHATSAPP_NUMBER)}</span></span></a>
+      <a href={`tel:${callDigits}`}><Icon name="phone" size={18} /><span>Call <span className="fo-num">{phone || spaced(WHATSAPP_NUMBER)}</span></span></a>
+      {email && <a href={`mailto:${email}`}><Icon name="mail" size={18} /><span className="fo-mail">{email}</span></a>}
+      {hours && <p className="fo-line"><Icon name="clock" size={18} /><span>{hours}</span></p>}
+      {address && <address className="fo-line"><Icon name="pin" size={18} /><span>{address}</span></address>}
+    </div>
   );
 }
 
@@ -90,9 +138,9 @@ export function Footer() {
             {Object.entries(LEGAL_PAGES).map(([k, t]) => <a key={k} href={`#${k}`}>{t}</a>)}
           </nav>
         )}
+        <Reach b={settings.business} />
         <div className="fo-talk">
-          <b>Talk to us</b>
-          <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=Hello%20Pathan%20Perfumes`} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={18} />WhatsApp</a>
+          <b>Follow us</b>
           <a href="https://www.instagram.com/pathan_perfumes" target="_blank" rel="noopener noreferrer"><Icon name="instagram" size={18} />Instagram</a>
           <a href="https://www.facebook.com/share/1EGk9p39KA/?mibextid=wwXIfr" target="_blank" rel="noopener noreferrer"><Icon name="facebook" size={18} />Facebook</a>
         </div>

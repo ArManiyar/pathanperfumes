@@ -1,464 +1,568 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-13T13:34:22Z",
+  "generatedAt": "2026-12-23T13:49:21Z",
   "title": "Design System: Pathan Perfumes",
   "extensions": {
     "colorMeta": {
-      "copper": {
-        "role": "primary",
-        "displayName": "Copper",
-        "canonical": "#7c4b35",
-        "cssVariable": "--copper",
+      "cream": {
+        "role": "neutral",
+        "displayName": "Cream",
+        "canonical": "#F5EDE3",
+        "cssVariable": "--cream",
         "tonalRamp": [
-          "oklch(15% 0.037 45)",
-          "oklch(27% 0.060 45)",
-          "oklch(38% 0.075 45)",
-          "oklch(50% 0.075 45)",
-          "oklch(61% 0.075 45)",
-          "oklch(73% 0.060 45)",
-          "oklch(84% 0.037 45)",
-          "oklch(95% 0.019 45)"
-        ]
-      },
-      "cocoa": {
-        "role": "primary",
-        "displayName": "Cocoa",
-        "canonical": "#3b241a",
-        "cssVariable": "--wine-900",
-        "tonalRamp": [
-          "oklch(15% 0.020 44)",
-          "oklch(27% 0.032 44)",
-          "oklch(38% 0.039 44)",
-          "oklch(50% 0.039 44)",
-          "oklch(61% 0.039 44)",
-          "oklch(73% 0.032 44)",
-          "oklch(84% 0.020 44)",
-          "oklch(95% 0.010 44)"
-        ]
-      },
-      "glow": {
-        "role": "secondary",
-        "displayName": "Warm Glow",
-        "canonical": "#f3d9c6",
-        "cssVariable": "--glow",
-        "tonalRamp": [
-          "oklch(15% 0.019 58)",
-          "oklch(27% 0.031 58)",
-          "oklch(38% 0.039 58)",
-          "oklch(50% 0.039 58)",
-          "oklch(61% 0.039 58)",
-          "oklch(73% 0.031 58)",
-          "oklch(84% 0.019 58)",
-          "oklch(95% 0.010 58)"
+          "oklch(15% 0.008 74)",
+          "oklch(27% 0.013 74)",
+          "oklch(38% 0.016 74)",
+          "oklch(50% 0.016 74)",
+          "oklch(61% 0.016 74)",
+          "oklch(73% 0.013 74)",
+          "oklch(84% 0.008 74)",
+          "oklch(95% 0.004 74)"
         ]
       },
       "paper": {
         "role": "neutral",
         "displayName": "Paper",
-        "canonical": "#ffffff",
+        "canonical": "#FFFFFF",
         "cssVariable": "--paper",
         "tonalRamp": [
-          "oklch(15% 0.000 0)",
-          "oklch(27% 0.000 0)",
-          "oklch(38% 0.000 0)",
-          "oklch(50% 0.000 0)",
-          "oklch(61% 0.000 0)",
-          "oklch(73% 0.000 0)",
-          "oklch(84% 0.000 0)",
-          "oklch(95% 0.000 0)"
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
         ]
       },
-      "silk-shade": {
+      "ink": {
         "role": "neutral",
-        "displayName": "Silk Shade",
-        "canonical": "#f1e9e4",
-        "cssVariable": "--cream",
+        "displayName": "Cocoa Ink",
+        "canonical": "#3A2418",
+        "cssVariable": "--ink",
         "tonalRamp": [
-          "oklch(15% 0.006 54)",
-          "oklch(27% 0.009 54)",
-          "oklch(38% 0.011 54)",
-          "oklch(50% 0.011 54)",
-          "oklch(61% 0.011 54)",
-          "oklch(73% 0.009 54)",
-          "oklch(84% 0.006 54)",
-          "oklch(95% 0.003 54)"
+          "oklch(15% 0.020 49)",
+          "oklch(27% 0.032 49)",
+          "oklch(38% 0.040 49)",
+          "oklch(50% 0.040 49)",
+          "oklch(61% 0.040 49)",
+          "oklch(73% 0.032 49)",
+          "oklch(84% 0.020 49)",
+          "oklch(95% 0.010 49)"
+        ]
+      },
+      "soft": {
+        "role": "neutral",
+        "displayName": "Soft Cocoa",
+        "canonical": "#5E4A3E",
+        "cssVariable": "--soft",
+        "tonalRamp": [
+          "oklch(15% 0.017 53)",
+          "oklch(27% 0.027 53)",
+          "oklch(38% 0.033 53)",
+          "oklch(50% 0.033 53)",
+          "oklch(61% 0.033 53)",
+          "oklch(73% 0.027 53)",
+          "oklch(84% 0.017 53)",
+          "oklch(95% 0.008 53)"
+        ]
+      },
+      "copper": {
+        "role": "primary",
+        "displayName": "Copper",
+        "canonical": "#9A5428",
+        "cssVariable": "--copper",
+        "tonalRamp": [
+          "oklch(15% 0.055 50)",
+          "oklch(27% 0.087 50)",
+          "oklch(38% 0.109 50)",
+          "oklch(50% 0.109 50)",
+          "oklch(61% 0.109 50)",
+          "oklch(73% 0.087 50)",
+          "oklch(84% 0.055 50)",
+          "oklch(95% 0.027 50)"
+        ]
+      },
+      "copper-light": {
+        "role": "primary",
+        "displayName": "Light Copper",
+        "canonical": "#C98A5C",
+        "cssVariable": "--copper2",
+        "tonalRamp": [
+          "oklch(15% 0.049 56)",
+          "oklch(27% 0.079 56)",
+          "oklch(38% 0.099 56)",
+          "oklch(50% 0.099 56)",
+          "oklch(61% 0.099 56)",
+          "oklch(73% 0.079 56)",
+          "oklch(84% 0.049 56)",
+          "oklch(95% 0.025 56)"
+        ]
+      },
+      "copper-deep": {
+        "role": "primary",
+        "displayName": "Deep Copper",
+        "canonical": "#6E3A1C",
+        "cssVariable": "--copper-deep",
+        "tonalRamp": [
+          "oklch(15% 0.042 49)",
+          "oklch(27% 0.068 49)",
+          "oklch(38% 0.085 49)",
+          "oklch(50% 0.085 49)",
+          "oklch(61% 0.085 49)",
+          "oklch(73% 0.068 49)",
+          "oklch(84% 0.042 49)",
+          "oklch(95% 0.021 49)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#E4D6C6",
+        "cssVariable": "--line",
+        "tonalRamp": [
+          "oklch(15% 0.013 71)",
+          "oklch(27% 0.021 71)",
+          "oklch(38% 0.027 71)",
+          "oklch(50% 0.027 71)",
+          "oklch(61% 0.027 71)",
+          "oklch(73% 0.021 71)",
+          "oklch(84% 0.013 71)",
+          "oklch(95% 0.007 71)"
+        ]
+      },
+      "night": {
+        "role": "neutral",
+        "displayName": "Night",
+        "canonical": "#121110",
+        "cssVariable": "--night",
+        "tonalRamp": [
+          "oklch(15% 0.001 68)",
+          "oklch(27% 0.002 68)",
+          "oklch(38% 0.003 68)",
+          "oklch(50% 0.003 68)",
+          "oklch(61% 0.003 68)",
+          "oklch(73% 0.002 68)",
+          "oklch(84% 0.001 68)",
+          "oklch(95% 0.001 68)"
+        ]
+      },
+      "on-night": {
+        "role": "neutral",
+        "displayName": "On Night",
+        "canonical": "#1A1613",
+        "cssVariable": "--on",
+        "tonalRamp": [
+          "oklch(15% 0.004 59)",
+          "oklch(27% 0.007 59)",
+          "oklch(38% 0.009 59)",
+          "oklch(50% 0.009 59)",
+          "oklch(61% 0.009 59)",
+          "oklch(73% 0.007 59)",
+          "oklch(84% 0.004 59)",
+          "oklch(95% 0.002 59)"
+        ]
+      },
+      "champagne": {
+        "role": "secondary",
+        "displayName": "Champagne",
+        "canonical": "#C9B08A",
+        "cssVariable": "--gold",
+        "tonalRamp": [
+          "oklch(15% 0.029 78)",
+          "oklch(27% 0.047 78)",
+          "oklch(38% 0.059 78)",
+          "oklch(50% 0.059 78)",
+          "oklch(61% 0.059 78)",
+          "oklch(73% 0.047 78)",
+          "oklch(84% 0.029 78)",
+          "oklch(95% 0.015 78)"
+        ]
+      },
+      "champagne-light": {
+        "role": "secondary",
+        "displayName": "Light Champagne",
+        "canonical": "#E5D6BC",
+        "cssVariable": "--gold2",
+        "tonalRamp": [
+          "oklch(15% 0.019 81)",
+          "oklch(27% 0.031 81)",
+          "oklch(38% 0.038 81)",
+          "oklch(50% 0.038 81)",
+          "oklch(61% 0.038 81)",
+          "oklch(73% 0.031 81)",
+          "oklch(84% 0.019 81)",
+          "oklch(95% 0.010 81)"
+        ]
+      },
+      "ivory": {
+        "role": "neutral",
+        "displayName": "Ivory",
+        "canonical": "#F6F1E9",
+        "cssVariable": "--ivory",
+        "tonalRamp": [
+          "oklch(15% 0.006 80)",
+          "oklch(27% 0.010 80)",
+          "oklch(38% 0.012 80)",
+          "oklch(50% 0.012 80)",
+          "oklch(61% 0.012 80)",
+          "oklch(73% 0.010 80)",
+          "oklch(84% 0.006 80)",
+          "oklch(95% 0.003 80)"
+        ]
+      },
+      "mute": {
+        "role": "neutral",
+        "displayName": "Mute",
+        "canonical": "#B5ACA1",
+        "cssVariable": "--mute",
+        "tonalRamp": [
+          "oklch(15% 0.009 73)",
+          "oklch(27% 0.015 73)",
+          "oklch(38% 0.019 73)",
+          "oklch(50% 0.019 73)",
+          "oklch(61% 0.019 73)",
+          "oklch(73% 0.015 73)",
+          "oklch(84% 0.009 73)",
+          "oklch(95% 0.005 73)"
+        ]
+      },
+      "stone": {
+        "role": "neutral",
+        "displayName": "Stone",
+        "canonical": "#E4DCD0",
+        "cssVariable": "--stone",
+        "tonalRamp": [
+          "oklch(15% 0.009 78)",
+          "oklch(27% 0.015 78)",
+          "oklch(38% 0.018 78)",
+          "oklch(50% 0.018 78)",
+          "oklch(61% 0.018 78)",
+          "oklch(73% 0.015 78)",
+          "oklch(84% 0.009 78)",
+          "oklch(95% 0.005 78)"
         ]
       },
       "sand": {
         "role": "neutral",
         "displayName": "Sand",
-        "canonical": "#dccabf",
+        "canonical": "#D3C4B1",
         "cssVariable": "--sand",
         "tonalRamp": [
-          "oklch(15% 0.013 54)",
-          "oklch(27% 0.020 54)",
-          "oklch(38% 0.025 54)",
-          "oklch(50% 0.025 54)",
-          "oklch(61% 0.025 54)",
-          "oklch(73% 0.020 54)",
-          "oklch(84% 0.013 54)",
-          "oklch(95% 0.006 54)"
+          "oklch(15% 0.015 74)",
+          "oklch(27% 0.025 74)",
+          "oklch(38% 0.031 74)",
+          "oklch(50% 0.031 74)",
+          "oklch(61% 0.031 74)",
+          "oklch(73% 0.025 74)",
+          "oklch(84% 0.015 74)",
+          "oklch(95% 0.008 74)"
         ]
       },
-      "ink": {
+      "clay": {
         "role": "neutral",
-        "displayName": "Ink",
-        "canonical": "#24150e",
-        "cssVariable": "--ink",
+        "displayName": "Clay",
+        "canonical": "#CDB09A",
+        "cssVariable": "--clay",
         "tonalRamp": [
-          "oklch(15% 0.014 46)",
-          "oklch(27% 0.022 46)",
-          "oklch(38% 0.028 46)",
-          "oklch(50% 0.028 46)",
-          "oklch(61% 0.028 46)",
-          "oklch(73% 0.022 46)",
-          "oklch(84% 0.014 46)",
-          "oklch(95% 0.007 46)"
+          "oklch(15% 0.023 59)",
+          "oklch(27% 0.036 59)",
+          "oklch(38% 0.045 59)",
+          "oklch(50% 0.045 59)",
+          "oklch(61% 0.045 59)",
+          "oklch(73% 0.036 59)",
+          "oklch(84% 0.023 59)",
+          "oklch(95% 0.011 59)"
         ]
       },
-      "muted": {
+      "shade": {
         "role": "neutral",
-        "displayName": "Muted Brown",
-        "canonical": "#6d574b",
-        "cssVariable": "--muted",
+        "displayName": "Shade",
+        "canonical": "#B9AEA0",
+        "cssVariable": "--shade",
         "tonalRamp": [
-          "oklch(15% 0.017 50)",
-          "oklch(27% 0.028 50)",
-          "oklch(38% 0.035 50)",
-          "oklch(50% 0.035 50)",
-          "oklch(61% 0.035 50)",
-          "oklch(73% 0.028 50)",
-          "oklch(84% 0.017 50)",
-          "oklch(95% 0.009 50)"
+          "oklch(15% 0.012 74)",
+          "oklch(27% 0.019 74)",
+          "oklch(38% 0.023 74)",
+          "oklch(50% 0.023 74)",
+          "oklch(61% 0.023 74)",
+          "oklch(73% 0.019 74)",
+          "oklch(84% 0.012 74)",
+          "oklch(95% 0.006 74)"
         ]
       },
-      "gold": {
-        "role": "neutral",
-        "displayName": "Old Gold",
-        "canonical": "#8a5a41",
-        "cssVariable": "--gold",
+      "ok": {
+        "role": "status",
+        "displayName": "Ok",
+        "canonical": "#2E7A4B",
+        "cssVariable": "--ok",
         "tonalRamp": [
-          "oklch(15% 0.037 48)",
-          "oklch(27% 0.059 48)",
-          "oklch(38% 0.074 48)",
-          "oklch(50% 0.074 48)",
-          "oklch(61% 0.074 48)",
-          "oklch(73% 0.059 48)",
-          "oklch(84% 0.037 48)",
-          "oklch(95% 0.018 48)"
+          "oklch(15% 0.053 153)",
+          "oklch(27% 0.085 153)",
+          "oklch(38% 0.106 153)",
+          "oklch(50% 0.106 153)",
+          "oklch(61% 0.106 153)",
+          "oklch(73% 0.085 153)",
+          "oklch(84% 0.053 153)",
+          "oklch(95% 0.026 153)"
         ]
       },
-      "line": {
-        "role": "neutral",
-        "displayName": "Hairline",
-        "canonical": "rgba(59, 36, 26, .16)",
-        "cssVariable": "--line",
+      "bad": {
+        "role": "status",
+        "displayName": "Bad",
+        "canonical": "#A3361F",
+        "cssVariable": "--bad",
         "tonalRamp": [
-          "oklch(15% 0.020 44)",
-          "oklch(27% 0.032 44)",
-          "oklch(38% 0.039 44)",
-          "oklch(50% 0.039 44)",
-          "oklch(61% 0.039 44)",
-          "oklch(73% 0.032 44)",
-          "oklch(84% 0.020 44)",
-          "oklch(95% 0.010 44)"
-        ]
-      },
-      "error": {
-        "role": "error",
-        "displayName": "Error",
-        "canonical": "#8a2222",
-        "cssVariable": "--error",
-        "tonalRamp": [
-          "oklch(15% 0.070 26)",
-          "oklch(27% 0.112 26)",
-          "oklch(38% 0.140 26)",
-          "oklch(50% 0.140 26)",
-          "oklch(61% 0.140 26)",
-          "oklch(73% 0.112 26)",
-          "oklch(84% 0.070 26)",
-          "oklch(95% 0.035 26)"
+          "oklch(15% 0.074 34)",
+          "oklch(27% 0.119 34)",
+          "oklch(38% 0.148 34)",
+          "oklch(50% 0.148 34)",
+          "oklch(61% 0.148 34)",
+          "oklch(73% 0.119 34)",
+          "oklch(84% 0.074 34)",
+          "oklch(95% 0.037 34)"
         ]
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "First-screen heading; shelf names are nearly as large."
+        "purpose": "The hero's large line only."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Notes, House and newsletter headings."
+        "purpose": "The large line of section and page headings."
       },
-      "heading-lead-in": {
-        "displayName": "Heading lead-in",
-        "purpose": "The small first line of a two-size heading, read as one thought with the large line."
+      "lead-in": {
+        "displayName": "Lead In",
+        "purpose": "Italic small line that starts a two-size heading."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Perfume names on the shelf."
+        "purpose": "Perfume names on shelf cards and in the perfume window."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Normal text."
+        "purpose": "Paragraphs."
       },
       "detail": {
         "displayName": "Detail",
-        "purpose": "Brand names, notes, promises and menus."
+        "purpose": "Brand, sizes, notes, hints."
       },
       "button": {
         "displayName": "Button",
-        "purpose": "All buttons, in sentence case."
+        "purpose": "Button labels."
       },
       "price": {
         "displayName": "Price",
-        "purpose": "Shelf prices, in equal-width digits."
+        "purpose": "Every price, tabular figures."
       }
     },
     "shadows": [
       {
-        "name": "card",
-        "value": "0 2px 6px rgba(59, 36, 26, .05), 0 28px 60px -20px rgba(59, 36, 26, .28)",
-        "purpose": "White cards, the split picture and the account dialog (--shadow)."
+        "name": "lifted-box",
+        "value": "0 30px 80px rgba(60, 30, 10, .12)",
+        "purpose": "Daylight boxes such as the sign-in card."
       },
       {
-        "name": "copper-card-showcase",
-        "value": "0 34px 70px -22px rgba(31, 19, 13, .62)",
-        "purpose": "The product card on the first screen."
+        "name": "hero-frame",
+        "value": "0 40px 100px rgba(120, 72, 36, .25)",
+        "purpose": "The arch scene and large daylight pictures."
       },
       {
-        "name": "copper-card-silk",
-        "value": "0 34px 70px -22px rgba(31, 19, 13, .5)",
-        "purpose": "The notes card."
+        "name": "dialog-night",
+        "value": "0 0 0 1px rgba(243, 220, 154, .3), 0 60px 160px rgba(0, 0, 0, .7)",
+        "purpose": "The perfume window."
       },
       {
-        "name": "pressed",
-        "value": "inset 0 2px 8px rgba(31, 19, 13, .3)",
-        "purpose": "A button while it is held down."
+        "name": "gold-button",
+        "value": "0 10px 30px rgba(201, 161, 59, .28)",
+        "purpose": "The buying button on night."
+      },
+      {
+        "name": "copper-button",
+        "value": "0 10px 24px -10px rgba(110, 58, 28, .55)",
+        "purpose": "Main buttons in the bag, sign-in and checkout."
+      },
+      {
+        "name": "toast",
+        "value": "0 18px 50px rgba(0, 0, 0, .4)",
+        "purpose": "The short message at the foot of the screen."
       }
     ],
     "motion": [
       {
         "name": "ease",
-        "value": "cubic-bezier(.16, 1, .3, 1)",
-        "purpose": "Panels, arrivals and hover movement (--ease)."
+        "value": "cubic-bezier(.22, 1, .36, 1)",
+        "purpose": "Entrances and settling."
+      },
+      {
+        "name": "ease2",
+        "value": "cubic-bezier(.2, .75, .25, 1)",
+        "purpose": "Hover lift on shelf bottles."
       },
       {
         "name": "slide",
         "value": "cubic-bezier(.32, .72, 0, 1)",
-        "purpose": "The split picture (--slide)."
+        "purpose": "Hero carousel slides."
       },
       {
-        "name": "split-turn",
-        "value": ".72s var(--slide)",
-        "purpose": "Halves slide in opposite directions."
+        "name": "intro-quick-fade",
+        "value": "opacity .35s cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Splash fade on return visits and links."
       },
       {
-        "name": "split-turn-reduced",
-        "value": ".3s ease-out",
-        "purpose": "Reduced motion: the new picture fades in over the old one, which stays solid."
-      },
-      {
-        "name": "copy-in",
-        "value": ".2s ease-out from 60% opacity",
-        "purpose": "Showcase name and text only. Never the price or button."
-      },
-      {
-        "name": "arrival",
-        "value": ".9s to 1.3s var(--ease)",
-        "purpose": "Room light comes up and the showcase rises 44px, on first load only."
-      },
-      {
-        "name": "control",
-        "value": ".2s ease",
-        "purpose": "Colour changes on buttons and pills."
-      },
-      {
-        "name": "offer-turn",
-        "value": "7000ms",
-        "purpose": "Owner offer slides only. Perfumes never turn by themselves."
+        "name": "carousel-interval",
+        "value": "6.5s",
+        "purpose": "Hero autoplay, after the intro."
       }
     ],
     "breakpoints": [
       {
-        "name": "smallest-phone",
-        "value": "350px"
-      },
-      {
-        "name": "bag-full-screen",
-        "value": "480px"
-      },
-      {
         "name": "phone",
-        "value": "760px"
-      },
-      {
-        "name": "menu-button",
-        "value": "860px"
+        "value": "700px"
       },
       {
         "name": "tablet",
-        "value": "1080px"
+        "value": "860px"
       }
     ]
   },
   "components": [
     {
-      "name": "Copper button",
+      "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The main action on white, such as Add to bag or Checkout.",
-      "html": "<button type=\"button\" class=\"ds-btn-dark\">Add to bag</button>",
-      "css": ".ds-btn-dark { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: 99px; font: 500 15px/1.2 var(--sans); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s; background: var(--copper); color: #fff; } .ds-btn-dark:hover:not(:disabled) { background: var(--wine-900); } .ds-btn-dark:active { box-shadow: inset 0 2px 8px rgba(31, 19, 13, .3); } .ds-btn-dark:disabled { opacity: .5; cursor: not-allowed; } .ds-btn-dark:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }"
+      "description": "Copper action on cream and white.",
+      "html": "<button class=\"ds-btn-primary\">See all perfumes</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;min-height:54px;padding:0 28px;border-radius:999px;border:1px solid #9A5428;background:#9A5428;color:#fff;font:600 17px 'Hanken Grotesk',system-ui,sans-serif;cursor:pointer;transition:background .2s}.ds-btn-primary:hover{background:#6E3A1C;border-color:#6E3A1C}.ds-btn-primary:active{transform:scale(.98)}.ds-btn-primary:focus-visible{outline:2px solid #9A5428;outline-offset:3px}"
     },
     {
-      "name": "White button",
+      "name": "Buy Button on Night",
       "kind": "button",
-      "refersTo": "button-light",
-      "description": "The main action on a copper card.",
-      "html": "<div class=\"ds-on-copper\"><button type=\"button\" class=\"ds-btn-light\">Add to bag</button></div>",
-      "css": ".ds-on-copper { display: inline-block; padding: 24px; background: var(--copper); } .ds-btn-light { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: 99px; font: 500 15px/1.2 var(--sans); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s; background: #fff; color: var(--wine-900); } .ds-btn-light:hover:not(:disabled) { background: var(--glow); } .ds-btn-light:active { box-shadow: inset 0 2px 8px rgba(31, 19, 13, .3); } .ds-btn-light:disabled { opacity: .5; cursor: not-allowed; } .ds-btn-light:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }"
+      "refersTo": "button-buy-night",
+      "description": "Champagne buying button in the perfume window.",
+      "html": "<div class=\"ds-night\"><button class=\"ds-btn-gold\">Add to bag</button></div>",
+      "css": ".ds-night{background:#121110;padding:24px}.ds-btn-gold{min-height:56px;padding:0 30px;border-radius:999px;border:0;background:linear-gradient(135deg,#F3DC9A,#C9A13B);color:#0E0B09;font:700 16px 'Hanken Grotesk',system-ui,sans-serif;box-shadow:0 10px 30px rgba(201,161,59,.28);cursor:pointer}.ds-btn-gold:hover{filter:brightness(1.06)}.ds-btn-gold:active{transform:scale(.98)}.ds-btn-gold:focus-visible{outline:2px solid #E5D6BC;outline-offset:3px}"
     },
     {
-      "name": "Outline button",
+      "name": "Ghost Button",
       "kind": "button",
-      "refersTo": "button-outline",
-      "description": "A quieter action on white.",
-      "html": "<button type=\"button\" class=\"ds-btn-outline\">Find yours</button>",
-      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: 99px; font: 500 15px/1.2 var(--sans); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s; background: none; border-color: rgba(124, 75, 53, .5); color: var(--wine-900); } .ds-btn-outline:hover:not(:disabled) { background: var(--copper); border-color: var(--copper); color: #fff; } .ds-btn-outline:active { box-shadow: inset 0 2px 8px rgba(31, 19, 13, .3); } .ds-btn-outline:disabled { opacity: .5; cursor: not-allowed; } .ds-btn-outline:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }"
+      "refersTo": "button-ghost",
+      "description": "Second choice beside a primary.",
+      "html": "<button class=\"ds-btn-ghost\">Create an account</button>",
+      "css": ".ds-btn-ghost{min-height:48px;padding:0 22px;border-radius:999px;border:1px solid #9A5428;background:transparent;color:#9A5428;font:600 16px 'Hanken Grotesk',system-ui,sans-serif;cursor:pointer}.ds-btn-ghost:hover{background:rgba(154,84,40,.08)}.ds-btn-ghost:focus-visible{outline:2px solid #9A5428;outline-offset:3px}"
     },
     {
-      "name": "Glass button",
-      "kind": "button",
-      "refersTo": "button-glass",
-      "description": "A quieter action over the room picture. White edge, no blur.",
-      "html": "<div class=\"ds-on-room\"><button type=\"button\" class=\"ds-btn-glass\">See all perfumes</button></div>",
-      "css": ".ds-on-room { display: inline-block; padding: 24px; background: var(--wine-900); } .ds-btn-glass { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: 99px; font: 500 15px/1.2 var(--sans); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s; background: none; border-color: rgba(255, 255, 255, .75); color: #fff; } .ds-btn-glass:hover:not(:disabled) { background: #fff; color: var(--wine-900); } .ds-btn-glass:active { box-shadow: inset 0 2px 8px rgba(31, 19, 13, .3); } .ds-btn-glass:disabled { opacity: .5; cursor: not-allowed; } .ds-btn-glass:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }"
-    },
-    {
-      "name": "Size pills",
-      "kind": "chip",
-      "refersTo": "size-chip",
-      "description": "Choose a bottle size. Shown only when there is more than one; sold-out sizes are crossed out.",
-      "html": "<div class=\"ds-sizes\" role=\"group\" aria-label=\"Size\"><button type=\"button\" class=\"ds-size\" aria-pressed=\"true\">12 ml</button><button type=\"button\" class=\"ds-size\" aria-pressed=\"false\">50 ml</button><button type=\"button\" class=\"ds-size\" aria-pressed=\"false\" aria-label=\"100 ml, sold out\" disabled>100 ml</button></div>",
-      "css": ".ds-sizes { display: flex; flex-wrap: wrap; gap: 8px; } .ds-size { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--ink); font: 400 15px/1.2 var(--sans); cursor: pointer; transition: background-color .2s, color .2s; } .ds-size[aria-pressed=\"true\"] { background: var(--cream); border-color: var(--copper); } .ds-size:disabled { text-decoration: line-through; opacity: .55; cursor: not-allowed; } .ds-size:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }"
-    },
-    {
-      "name": "Text field",
+      "name": "Text Field",
       "kind": "input",
-      "refersTo": "text-field",
-      "description": "Fields in the checkout: label above, 16px corners.",
-      "html": "<label class=\"ds-field\"><span>Full name</span><input class=\"ds-input\" type=\"text\" autocomplete=\"name\"></label>",
-      "css": ".ds-field { display: grid; gap: 6px; max-width: 360px; color: var(--ink); font: 500 15px/1.5 var(--sans); } .ds-input { min-height: 48px; padding: 0 16px; border-radius: 16px; width: 100%; box-sizing: border-box; border: 1px solid rgba(124, 75, 53, .45); background: #fff; color: var(--ink); font: 400 16px/1.2 var(--sans); caret-color: var(--copper); } .ds-input:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }"
+      "refersTo": "field",
+      "description": "White field with warm hairline and copper focus.",
+      "html": "<label class=\"ds-lbl\">Mobile number<input class=\"ds-field\" placeholder=\"98765 43210\"></label>",
+      "css": ".ds-lbl{display:flex;flex-direction:column;gap:7px;font:600 14px 'Hanken Grotesk',system-ui,sans-serif;color:#3A2418}.ds-field{height:48px;padding:0 14px;border:1px solid #D9C8B6;border-radius:12px;font:16px 'Hanken Grotesk',system-ui,sans-serif;color:#3A2418;background:#fff}.ds-field::placeholder{color:#75604F}.ds-field:focus-visible{outline:2px solid #9A5428;outline-offset:1px;border-color:#9A5428}"
     },
     {
-      "name": "Newsletter form",
-      "kind": "input",
-      "refersTo": "newsletter-field",
-      "description": "A pill field matched to the button beside it.",
-      "html": "<form class=\"ds-news\"><input class=\"ds-news-input\" type=\"email\" placeholder=\"Your email address\" aria-label=\"Email address\"><button type=\"button\" class=\"ds-btn-dark\">Subscribe</button></form>",
-      "css": ".ds-news { display: flex; flex-wrap: wrap; gap: 10px; max-width: 480px; } .ds-news-input { min-height: 52px; min-width: 0; padding: 0 22px; border-radius: 99px; width: 100%; box-sizing: border-box; border: 1px solid rgba(124, 75, 53, .45); background: #fff; color: var(--ink); font: 400 16px/1.2 var(--sans); caret-color: var(--copper); flex: 1 1 220px; width: auto; } .ds-news-input::placeholder { color: var(--muted); } .ds-btn-dark { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: 99px; font: 500 15px/1.2 var(--sans); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s; background: var(--copper); color: #fff; } .ds-btn-dark:hover:not(:disabled) { background: var(--wine-900); } .ds-btn-dark:active { box-shadow: inset 0 2px 8px rgba(31, 19, 13, .3); } .ds-btn-dark:disabled { opacity: .5; cursor: not-allowed; } .ds-btn-dark:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; } .ds-news .ds-btn-dark { min-height: 52px; padding: 0 28px; } .ds-news-input:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }"
+      "name": "Navigation",
+      "kind": "nav",
+      "description": "Header links; the copper underline marks the section on screen.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\" class=\"ds-cur\">Shop</a><a href=\"#\">Notes</a><a href=\"#\">Contact</a></nav>",
+      "css": ".ds-nav{display:flex;gap:40px;background:#F5EDE3;padding:16px 24px}.ds-nav a{position:relative;color:#3A2418;text-decoration:none;font:17px 'Hanken Grotesk',system-ui,sans-serif;min-height:44px;display:flex;align-items:center}.ds-nav a::after{content:'';position:absolute;left:0;right:0;bottom:4px;height:1px;background:#9A5428;transform:scaleX(0);transform-origin:left;transition:transform .3s}.ds-nav a:hover::after,.ds-nav a.ds-cur::after{transform:scaleX(1)}.ds-nav a:focus-visible{outline:2px solid #9A5428;outline-offset:3px}"
     },
     {
-      "name": "White card with two-size heading",
+      "name": "Shelf Card",
       "kind": "card",
-      "refersTo": "card",
-      "description": "The small line starts the thought and the large line finishes it.",
-      "html": "<section class=\"ds-card\"><h2 class=\"ds-h\"><small>Not sure what suits you?</small>Just ask us</h2><p class=\"ds-card-p\">Tell us a scent you already love, or who it is for.</p><button type=\"button\" class=\"ds-btn-outline\">Ask on WhatsApp</button></section>",
-      "css": ".ds-card { max-width: 480px; padding: clamp(26px, 2.6vw, 40px); border-radius: var(--r-lg); background: #fff; color: var(--ink); box-shadow: var(--shadow); } .ds-h { margin: 0; font: 400 clamp(36px, 3.2vw, 48px)/1.02 var(--serif); letter-spacing: -.012em; text-wrap: balance; } .ds-h small { display: block; margin-bottom: .28em; font-size: .42em; line-height: 1.2; letter-spacing: 0; } .ds-card-p { margin: 14px 0 22px; color: var(--muted); font: 400 16px/1.55 var(--sans); } .ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: 99px; font: 500 15px/1.2 var(--sans); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s; background: none; border-color: rgba(124, 75, 53, .5); color: var(--wine-900); } .ds-btn-outline:hover:not(:disabled) { background: var(--copper); border-color: var(--copper); color: #fff; } .ds-btn-outline:active { box-shadow: inset 0 2px 8px rgba(31, 19, 13, .3); } .ds-btn-outline:disabled { opacity: .5; cursor: not-allowed; } .ds-btn-outline:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }"
+      "refersTo": "shelf-panel",
+      "description": "A perfume on its stone panel with the words below.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-media\"><svg viewBox=\"0 0 60 90\" width=\"60\" height=\"90\"><rect x=\"22\" y=\"4\" width=\"16\" height=\"12\" rx=\"2\" fill=\"#C9A13B\"/><rect x=\"8\" y=\"16\" width=\"44\" height=\"70\" rx=\"8\" fill=\"#1A1613\"/></svg><span class=\"ds-art\">Illustration</span><button class=\"ds-add\">+ Add</button></div><span class=\"ds-kind\">Attar</span><h3 class=\"ds-name\">Royal Oud</h3><span class=\"ds-sub\">Pathan Atelier · 12 ml · 50 ml</span><span class=\"ds-sub\">Saffron · Oud · Amber</span><b class=\"ds-price\">from ₹899</b></article>",
+      "css": ".ds-card{width:240px;font-family:'Hanken Grotesk',system-ui,sans-serif;color:#3A2418}.ds-media{position:relative;height:250px;border-radius:6px;background:#CDB09A;display:flex;align-items:center;justify-content:center}.ds-art{position:absolute;left:14px;top:12px;font-size:12px;color:#4A3426}.ds-add{position:absolute;right:14px;bottom:14px;height:50px;padding:0 18px;border-radius:999px;border:0;background:#1A1613;color:#F6F1E9;font-weight:600;font-size:15px;cursor:pointer}.ds-add:hover{background:#9A5428}.ds-add:focus-visible{outline:2px solid #6B3820;outline-offset:3px}.ds-kind{display:block;margin-top:16px;font-size:13px;color:#9A5428}.ds-name{margin:2px 0;font:500 30px/1.1 'Cormorant Garamond',Georgia,serif}.ds-sub{display:block;font-size:14px;color:#5E4A3E}.ds-price{display:block;margin-top:4px;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}"
     },
     {
-      "name": "Shelf product",
-      "kind": "card",
-      "description": "Picture, name, brand, then price and Add to bag, always visible. The bottle here is a simplified drawing standing in for the rendered picture.",
-      "html": "<article class=\"ds-product\"><div class=\"ds-product-img\"><svg viewBox=\"-40 -40 146 180\" width=\"100%\" height=\"100%\" aria-hidden=\"true\"><rect x=\"6\" y=\"28\" width=\"54\" height=\"64\" rx=\"6\" fill=\"#98644b\"/><rect x=\"22\" y=\"4\" width=\"22\" height=\"20\" rx=\"3\" fill=\"#f3d9c6\"/><path transform=\"translate(16 42) scale(.55)\" d=\"M14 58V8h20a18 18 0 0 1 0 36H22v14ZM34 14c4 6 8 9 8 14a8 8 0 0 1-16 0c0-5 4-8 8-14Z\" fill=\"#fff\" fill-rule=\"evenodd\"/></svg><span class=\"ds-art-note\">Illustration</span></div><h3 class=\"ds-product-name\">Oud Honour</h3><p class=\"ds-product-brand\">Al Sultan</p><div class=\"ds-product-buy\"><p class=\"ds-price\">₹4,799 <span>50 ml</span></p><button type=\"button\" class=\"ds-btn-dark\">Add to bag</button></div></article>",
-      "css": ".ds-product { width: 100%; max-width: 300px; color: var(--ink); } .ds-product p, .ds-product h3 { margin: 0; } .ds-product-img { position: relative; aspect-ratio: 4 / 5; margin-bottom: 18px; border-radius: var(--r-lg); overflow: hidden; background: var(--copper); } .ds-product-img svg { display: block; transition: transform .7s var(--ease); } .ds-product:hover .ds-product-img svg { transform: scale(1.035); } @media (prefers-reduced-motion: reduce) { .ds-product-img svg { transition: none; } .ds-product:hover .ds-product-img svg { transform: none; } } .ds-product-name { font: 400 28px/1.1 var(--serif); } .ds-product .ds-product-brand { margin-top: 3px; color: var(--muted); font: 400 15px/1.55 var(--sans); } .ds-product-buy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 16px; } .ds-price { font: 600 20px/1.55 var(--sans); font-variant-numeric: tabular-nums; } .ds-price span { color: var(--muted); font-size: 15px; font-weight: 400; } .ds-art-note { position: absolute; left: 14px; bottom: 12px; padding: 3px 10px; border-radius: 99px; background: rgba(255, 255, 255, .86); color: var(--wine-900); font: 400 12px/1.4 var(--sans); } .ds-btn-dark { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: 99px; font: 500 15px/1.2 var(--sans); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s; background: var(--copper); color: #fff; } .ds-btn-dark:hover:not(:disabled) { background: var(--wine-900); } .ds-btn-dark:active { box-shadow: inset 0 2px 8px rgba(31, 19, 13, .3); } .ds-btn-dark:disabled { opacity: .5; cursor: not-allowed; } .ds-btn-dark:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; } .ds-product .ds-btn-dark { min-height: 44px; padding: 0 20px; }"
-    },
-    {
-      "name": "Copper showcase card",
+      "name": "Two-size Heading",
       "kind": "custom",
-      "description": "The product card on the first screen. Price and button never fade; arrows and dots change the perfume.",
-      "html": "<section class=\"ds-show\"><h2 class=\"ds-show-h\"><small>Al Sultan</small>Oud Honour</h2><div class=\"ds-show-buy\"><p class=\"ds-show-price\">₹4,799 <span>50 ml</span></p><button type=\"button\" class=\"ds-btn-light\">Add to bag</button></div><div class=\"ds-show-nav\"><button type=\"button\" class=\"ds-show-step\" aria-label=\"Previous\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 12H5M11 6l-6 6 6 6\"/></svg></button><button type=\"button\" class=\"ds-dot\" aria-label=\"Show Oud Honour\" aria-current=\"true\"></button><button type=\"button\" class=\"ds-dot\" aria-label=\"Show Blanche Musk\"></button><button type=\"button\" class=\"ds-dot\" aria-label=\"Show Black Vanilla\"></button><button type=\"button\" class=\"ds-show-step\" aria-label=\"Next\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></button></div></section>",
-      "css": ".ds-show { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 424px; min-height: 356px; padding: clamp(24px, 2.2vw, 34px); border-radius: var(--r-lg); color: #fff; background: linear-gradient(160deg, #98654d 0%, #7c4b35 46%, #4c2c1f 100%); box-shadow: 0 34px 70px -22px rgba(31, 19, 13, .62); } .ds-show-h { margin: 0; font: 400 clamp(38px, 3.6vw, 54px)/1.02 var(--serif); letter-spacing: -.012em; } .ds-show-h small { display: block; margin-bottom: .28em; font-size: .42em; line-height: 1.2; letter-spacing: 0; } .ds-show-buy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: auto; padding-top: 22px; } .ds-show-price { margin: 0; font: 600 25px/1.55 var(--sans); font-variant-numeric: tabular-nums; } .ds-show-price span { font-size: 15px; font-weight: 400; } .ds-show-nav { display: flex; align-items: center; margin: 16px 0 -10px -12px; } .ds-show-step, .ds-dot { display: grid; place-items: center; height: 44px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; } .ds-show-step { width: 44px; border-radius: 50%; } .ds-show-step:hover { background: rgba(255, 255, 255, .16); } .ds-dot { width: 26px; } .ds-dot::before { content: \"\"; box-sizing: border-box; width: 9px; height: 9px; border: 1.5px solid #fff; border-radius: 50%; transition: background-color .25s; } .ds-dot[aria-current=\"true\"]::before { background: #fff; } .ds-btn-light { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: 99px; font: 500 15px/1.2 var(--sans); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s; background: #fff; color: var(--wine-900); } .ds-btn-light:hover:not(:disabled) { background: var(--glow); } .ds-btn-light:active { box-shadow: inset 0 2px 8px rgba(31, 19, 13, .3); } .ds-btn-light:disabled { opacity: .5; cursor: not-allowed; } .ds-btn-light:focus-visible { outline: 2px solid #fff; outline-offset: 3px; } .ds-show-step:focus-visible { outline: 2px solid #fff; outline-offset: 3px; } .ds-dot:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }"
+      "description": "Italic lead-in over a large roman line: one sentence.",
+      "html": "<h2 class=\"ds-h\"><span class=\"ds-it\">The difference between</span><span class=\"ds-big\">perfume, attar and oud</span></h2>",
+      "css": ".ds-h{display:flex;flex-direction:column;gap:6px;margin:0;background:#F5EDE3;padding:16px}.ds-it{font:italic 500 26px/1.15 'Cormorant Garamond',Georgia,serif;color:#9A5428}.ds-big{font:500 64px/.98 'Cormorant Garamond',Georgia,serif;letter-spacing:-.012em;color:#3A2418}"
+    },
+    {
+      "name": "Perfume Window Buy Bar",
+      "kind": "custom",
+      "refersTo": "perfume-window",
+      "description": "Price and gold button, fixed at the foot of the perfume window.",
+      "html": "<div class=\"ds-bar\"><span class=\"ds-p\">₹2,999</span><button class=\"ds-gold\">Add to bag</button></div>",
+      "css": ".ds-bar{display:flex;align-items:center;gap:20px;padding:14px 24px;background:#0E0B09;border-radius:0 0 30px 30px}.ds-p{font:500 40px 'Cormorant Garamond',Georgia,serif;color:#F6F1E9}.ds-gold{flex:1;min-height:56px;border-radius:999px;border:0;background:linear-gradient(135deg,#F3DC9A,#C9A13B);color:#0E0B09;font:700 16px 'Hanken Grotesk',system-ui,sans-serif;cursor:pointer}.ds-gold:hover{filter:brightness(1.06)}.ds-gold:focus-visible{outline:2px solid #E5D6BC;outline-offset:3px}"
     }
   ],
   "narrative": {
-    "northStar": "The Lit Copper Room",
-    "overview": "The shop is a warm copper room with a glowing arch, and the customer shops inside it. White and copper cards with large rounded corners overlap all the way down the page. The first screen is never just a pretty picture: it already holds a perfume with its price and an Add to bag button.\n\nThe look follows the reference the owner supplied (`.impeccable/reference/user-reference.jpg`): copper-brown walls, warm white light, white silk, a sharp high-contrast serif set in two sizes, and overlapping cards. Everything here is taken from the finished site. If this file and the site disagree, check the site first.\n\nThe room should feel warm and well made, but not out of reach. Prices and buying buttons stay plain, in the everyday typeface. Movement shows that cards are layers and that one perfume has replaced another. It never makes a customer wait to buy.\n\nThis covers the storefront, bag, checkout, account dialog and maintenance page. The admin panel shares only the colours and typefaces. It keeps its own compact layout with square corners.",
+    "northStar": "From Daylight to the Back Room",
+    "overview": "The store opens in warm daylight: a cream page, copper type and a lit arch with the three things the shop sells on one plinth: a black-and-gold perfume, an attar flacon with its dauber and a piece of oud wood, each named in italic on the plinth's face. As the visitor scrolls into the collection, the page itself darkens to near-black and the accents turn from copper to champagne, so browsing feels like being shown into the back room where the good bottles are kept. Everything after that (the bag, sign-in, checkout) returns to daylight, because those are tasks, not browsing.\n\nPerfumes are never shown on a white product grid. Each one stands on a muted stone, sand, clay or shade panel chosen by its kind, and opening one gives a dark window where the bottle sprays and its notes float out, top first. Help is a person: WhatsApp links sit wherever a customer hesitates. Nothing is invented to persuade, so the design earns trust through plain prices, honest stand-ins and real stock.\n\nThe site is built for phones first, many of them budget Android on slow data. Motion is one authored moment (the first-visit intro and the spray), never a delay: prices and Add buttons are always plain and always there.",
     "keyCharacteristics": [
-      "One colour family: copper and cocoa, with white, silk and warm light.",
-      "Two-size serif headings that read as one thought.",
-      "Large rounded cards that overlap and cross from one band of the page into the next.",
-      "A split picture whose halves slide in opposite directions.",
-      "Plain prices and pill-shaped buttons, always within reach."
+      "Cream daylight at the top and around tasks; night (#121110) for the collection and the perfume window.",
+      "Copper acts on light grounds; champagne gold acts on night grounds.",
+      "Two-size headings: an italic serif lead-in over a large roman line.",
+      "Perfumes on tinted stone panels, with drawn stand-in bottles labelled \"Illustration\" until a photo exists.",
+      "Pills for every action; generous radius on boxes, tight radius on shelf panels."
     ],
     "rules": [
       {
-        "name": "The One Metal Rule",
-        "body": "Copper is the only accent on the storefront. Do not add a second one for sales, badges or categories.",
+        "name": "The One Colour per Ground Rule",
+        "body": "Copper is the action colour on cream and white; champagne gold is the action colour on night. A light surface never carries a gold button and a night surface never carries a copper one, and there is no third accent for sales, badges or categories.",
         "section": "colors"
       },
       {
         "name": "The True Photo Rule",
-        "body": "An uploaded product photo keeps its real colour. Never tint, filter or recolour it to match the room.",
-        "section": "colors"
-      },
-      {
-        "name": "The Travelling Shade Rule",
-        "body": "White text over the lit arch carries its own soft brown shade, attached to the words and moving with them. Do not darken the whole room to make text readable, because the bright rim of the arch is the point of the picture.",
+        "body": "An uploaded product photo keeps its real colour. The only treatment allowed is multiply onto its panel so its white background disappears; never tint or filter it.",
         "section": "colors"
       },
       {
         "name": "The One Thought Rule",
-        "body": "A two-size heading is one heading: the small line starts the thought and the large line finishes it, as in \"Fragrance that / stays with you\" or a brand followed by its perfume. Read both lines aloud together. If the small line sounds like a category label, rewrite it. Never set it in capitals, in the sans, or in another colour.",
+        "body": "A two-size heading reads as one sentence: the italic lead-in begins it and the large line finishes it (\"Fragrance that / stays with you\", \"The difference between / perfume, attar and oud\"). If the small line would read as a category label on its own, rewrite it.",
         "section": "typography"
       },
       {
         "name": "The Plain Price Rule",
-        "body": "Prices are always in Hanken Grotesk at weight 600, never in the serif, with the bottle size beside them or in the size pills above.",
+        "body": "Prices are Hanken Grotesk 600 with tabular figures, with the size beside them or in the size pills above. They never animate, fade or move.",
         "section": "typography"
       },
       {
-        "name": "The Crossing Cards Rule",
-        "body": "In the room, Notes and House sections, cards must overlap a neighbour and cross the edge of a band or picture. If every card sits neatly in its own box, the design has been lost. Overlaps may cover walls, silk and empty parts of a picture, but never words, prices or buttons.",
-        "section": "layout"
-      },
-      {
         "name": "The Any Number Rule",
-        "body": "The owner can add any number of sections, perfumes and slides, with names of any length. Let names wrap and cards grow, and never set a fixed height that cuts off a name or a price.",
+        "body": "The owner can add any number of sections, perfumes and slides with names of any length. Names wrap (up to three lines on cards) and blocks grow; nothing has a fixed height that cuts off a name or a price. Shelf cards are a picture row above a words row, so longer words take room from the picture, never from the words.",
         "section": "layout"
       },
       {
         "name": "The Never Wait Rule",
-        "body": "Price and Add to bag never fade, and never move out of reach, for an animation. When the perfume changes, its name and text may soften briefly, but the price and button appear at full strength at once.",
+        "body": "Nothing a customer needs to buy is held back by motion. The intro plays once per browser and only when arriving on the plain home page; every other arrival gets the finished logo for as long as the page takes to paint. Price and Add to bag never fade in, and the carousel's first turn waits until the intro is over.",
         "section": "elevation"
       },
       {
         "name": "The Shopper Turns It Rule",
-        "body": "Perfumes never change by themselves; they wait for the customer. Only the owner's offer slides turn automatically, every 7 seconds. They wait while someone is pointing at or using them, have a Pause button, and stay still with reduced motion.",
+        "body": "Perfumes never move by themselves. Only the hero carousel turns on its own (every 6.5 seconds), and it stops while pointed at, focused, behind an open window or with reduced motion.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "Do keep a perfume with its price and an Add to bag button on the first screen whenever the shop has stock to show.",
-      "Do write two-size headings as one thought, with the small line at 0.42 of the large one.",
-      "Do let cards overlap and cross bands, on phones as well as on wide screens.",
-      "Do give white text over the lit arch its own travelling shade.",
-      "Do put the \"Illustration\" tag on every stand-in bottle in the showcase and on shelves.",
-      "Do keep things people tap at least 44px high where there is room.",
-      "Do provide a still or simple fade version of every movement for people who choose reduced motion.",
-      "Do keep old variable names such as `--wine-900` and `--cream`. The bag, account dialog and admin panel depend on them.",
-      "Do keep new pictures small, and save a note of their origin beside them."
+      "**Do** use copper (#9A5428) for actions on cream and white, and champagne gold for actions on night (#121110).",
+      "**Do** write two-size headings as one sentence: italic lead-in, then the large roman line.",
+      "**Do** set every price in Hanken Grotesk 600 with tabular figures.",
+      "**Do** let names wrap (up to three lines on shelf cards) instead of truncating them.",
+      "**Do** put a WhatsApp link wherever a customer might hesitate (perfume window, empty descriptions, checkout errors).",
+      "**Do** keep every tap target at least 44px and text at 4.5:1 or better against its real background.",
+      "**Do** honour reduced motion and the owner's motion setting (full, gentle, off)."
     ],
     "donts": [
-      "Don't use the small heading line as a separate label, or set it in capitals.",
-      "Don't fade, hide, delay or slide away a price or an Add to bag button.",
-      "Don't make perfumes turn by themselves.",
-      "Don't tint, filter or recolour an uploaded product photo.",
-      "Don't present a stand-in bottle as a photo of the real product.",
-      "Don't fill the first screen with a picture and only a \"Shop now\" link.",
-      "Don't add another accent colour or a third typeface.",
-      "Don't bring the storefront's large cards and overlaps into the admin panel. It shares colour and type only."
+      "**Don't** put a gold button on a light surface or a copper button on night, and don't add a third accent colour.",
+      "**Don't** fade, delay or move a price or an Add to bag button for an animation.",
+      "**Don't** play the intro on a return visit or on any link into the site.",
+      "**Don't** tint or filter an uploaded product photo, or present a drawn bottle as a photo.",
+      "**Don't** set the small line of a heading in capitals or as a standalone label.",
+      "**Don't** invent reviews, scarcity, counts or claims; \"Only N left\" comes from real stock.",
+      "**Don't** let a message, pop-up or sticky bar cover a price, a total or an Add button.",
+      "**Don't** bring the storefront's night shop, stone panels or display type into the admin panel."
     ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "ca4d6c2d035b8cf654d32181867839fb59ae2f9de863fb427bb1d89ba26a938f"
   }
 }

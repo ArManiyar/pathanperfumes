@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = {
   sale: null,
   business: null,
   legalReady: false,
+  phoneSignup: false, // the server says whether a code can reach a phone; email until it does
 };
 
 const KEY = "pp_design";

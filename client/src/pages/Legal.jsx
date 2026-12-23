@@ -81,7 +81,7 @@ function Privacy({ b }) {
         <li><b>Razorpay,</b> our payment company, when you pay online.</li>
         <li><b>Delivery companies:</b> your name, mobile number, address and, for cash on delivery, the amount to collect.</li>
         <li><b>Hosting companies</b> that run our website and database.</li>
-        <li><b>Message providers</b> that send verification codes and order updates by email or SMS.</li>
+        <li><b>Message providers</b> that send verification codes and order updates by email, WhatsApp or SMS.</li>
         <li><b>Authorities,</b> when the law requires it.</li>
       </ul>
       <p>If you contact us on WhatsApp, Instagram or Facebook, Meta's own privacy policy also applies. Some of these companies may store information outside India.</p>

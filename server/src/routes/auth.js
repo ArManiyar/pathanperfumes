@@ -1,6 +1,7 @@
 import { Router } from "express";
 import * as users from "../repositories/userRepo.js";
 import { otp } from "../services/otpService.js";
+import { phoneVia } from "../services/notify.js";
 import { sessions } from "../services/sessionService.js";
 import { passwordReset } from "../services/passwordResetService.js";
 import * as sessionRepo from "../repositories/sessionRepo.js";
@@ -42,6 +43,7 @@ function sendSession(req, res, session, user) {
 const sent = (info) => ({
   verificationRequired: true,
   channel: info.channel,
+  via: info.via, // "email", "whatsapp" or "sms": how the code actually travelled
   destination: maskDestination(info.channel, info.destination),
   resendAfterSeconds: info.resendAfterSeconds,
 });
@@ -123,13 +125,14 @@ router.post("/login", loginLimiter, readEncryptedPassword, asyncHandler(async (r
 // Every answer looks the same whether or not the contact has an account, so this can't be used to find customers.
 router.post("/forgot", otpLimiter, asyncHandler(async (req, res) => {
   const id = parseIdentifier(req.body?.identifier);
-  const generic = { channel: id.channel, destination: maskDestination(id.channel, id.value), resendAfterSeconds: 60 };
+  const generic = { channel: id.channel, via: id.channel === "email" ? "email" : phoneVia(), destination: maskDestination(id.channel, id.value), resendAfterSeconds: 60 };
   const user = await users.findByContact(id.channel, id.value);
   // only a contact the person has already proven can receive a reset code
   if (!user || !users.isVerified(user, id.channel)) return res.status(202).json(generic);
   try {
     const info = await otp.issue({ userId: user.id, name: user.name, purpose: "reset", channel: id.channel, destination: id.value });
-    res.status(202).json(sent(info));
+    // `via` stays the generic one: a WhatsApp-to-SMS fallback must not reveal that this number has an account
+    res.status(202).json({ ...sent(info), via: generic.via });
   } catch (err) {
     if (err.code === "OTP_COOLDOWN") return res.status(202).json(generic); // the code sent a moment ago still works
     throw err;

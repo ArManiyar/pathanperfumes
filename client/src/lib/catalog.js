@@ -9,6 +9,10 @@ export const askUrl = (text = "Hello Pathan Perfumes, please help me choose a sc
 export const KIND = { attar: "Attar", men: "Perfume for men", women: "Perfume for women", unisex: "Unisex perfume", "gift-set": "Gift set" };
 export const kindOf = (p) => KIND[p.category] || p.brand || "Perfume";
 
+/** A description shorter than this is a placeholder ("a", "test"), not a sentence about the perfume, so the store leaves it out. */
+export const DESC_MIN = 12;
+/** The description worth showing: not a placeholder and not just the name again. */
+const realDescription = (p) => { const d = String(p.description || "").trim(); return d.length >= DESC_MIN && d.toLowerCase() !== String(p.name || "").trim().toLowerCase() ? d : ""; };
 const split = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
 
 /**
@@ -38,7 +42,7 @@ export function toProduct(p) {
   const variants = (p.variants || []).slice().sort((a, b) => a.sizeMl - b.sizeMl);
   const prices = variants.map((v) => v.price);
   return {
-    id: p.id, slug: p.slug, name: p.name, brand: p.brand || "", category: p.category || "", description: (p.description || "").trim(),
+    id: p.id, slug: p.slug, name: p.name, brand: p.brand || "", category: p.category || "", description: realDescription(p),
     image: imgUrl(p.image), variants,
     price: prices.length ? Math.min(...prices) : 0,
     notes: { Top: split(p.notes?.top), Heart: split(p.notes?.heart), Base: split(p.notes?.base) },
