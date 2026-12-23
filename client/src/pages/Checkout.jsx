@@ -5,7 +5,8 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import { authFetch } from "../auth/session.js";
 import { useStore, useQuote, API } from "../store/Store.jsx";
 import { openCheckout } from "../cart/razorpay.js";
-import { inr, kindOf } from "../lib/catalog.js";
+import { askUrl, inr, kindOf, panelOf } from "../lib/catalog.js";
+import EmptyHelp from "../components/EmptyHelp.jsx";
 
 async function call(path, body) {
   let res;
@@ -13,11 +14,28 @@ async function call(path, body) {
     res = await authFetch(`/api/orders${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch { throw new Error("Cannot reach the server. Check your connection and try again."); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong"), { code: data.code, status: res.status });
+  if (!res.ok) throw Object.assign(new Error(data.error || "We couldn't reach our order system just now. Please try again in a moment."), { code: data.code, status: res.status });
   return data;
 }
 
+/** An Indian mobile number as the server accepts it: 10 digits from 6 to 9, with or without 0, 91 or +91 in front. */
+const mobileOk = (v) => /^(?:\+?91|0)?[6-9]\d{9}$/.test(String(v).replace(/[\s().-]/g, ""));
+
 const BLANK = { name: "", phone: "", line1: "", city: "", state: "", pincode: "" };
+const FIELDS = ["name", "phone", "line1", "pincode", "city", "state"]; // in the order they appear, so the first wrong one takes focus
+/** What is wrong with one checkout field, in words, or "" when it is fine. */
+function problem(k, raw) {
+  const v = String(raw || "").trim();
+  switch (k) {
+    case "name": return v ? "" : "Enter the name to deliver to.";
+    case "phone": return !v ? "Enter a mobile number so the courier can reach you." : mobileOk(v) ? "" : "Enter a 10-digit mobile number, like 98765 43210.";
+    case "line1": return v ? "" : "Enter the house, street and area.";
+    case "pincode": return !v ? "Enter the 6-digit pincode." : /^[1-9]\d{5}$/.test(v) ? "" : "A pincode has 6 digits and does not start with 0.";
+    case "city": return v ? "" : "Enter the city.";
+    case "state": return v ? "" : "Enter the state.";
+    default: return "";
+  }
+}
 const PAY = [
   ["cod", "Cash on delivery", "Pay in cash when the parcel reaches you."],
   ["upi", "UPI", "Google Pay, PhonePe, Paytm or any UPI app."],
@@ -31,7 +49,7 @@ const PAY = [
  */
 export default function Checkout() {
   const { user, checked, open } = useAuth();
-  const { cart, extras, setExtras, settings, demo, clearBag, setPlaced } = useStore();
+  const { cart, extras, setExtras, settings, demo, clearBag, setPlaced, openProduct } = useStore();
   const [couponIn, setCouponIn] = useState("");
   const [coupon, setCoupon] = useState("");
   const [couponErr, setCouponErr] = useState("");
@@ -39,6 +57,7 @@ export default function Checkout() {
   const [pay, setPay] = useState("cod");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [errs, setErrs] = useState({}); // field -> message, shown under the field instead of the browser's pop-up
   const [pending, setPending] = useState(null); // an online order created but not paid yet
   const errRef = useRef(null);
 
@@ -70,7 +89,7 @@ export default function Checkout() {
     const fallback = "Could not look up this pincode. Please enter your city and state";
     fetch(`${API}/api/pincode/${code}`).catch(() => { throw new Error(fallback); })
       .then(async (res) => { const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error || fallback); return d; })
-      .then((d) => { if (!live) return; setForm((f) => ({ ...f, city: d.city, state: d.state })); setPin({ state: "found", text: `${d.city}, ${d.state}` }); })
+      .then((d) => { if (!live) return; setForm((f) => ({ ...f, city: d.city, state: d.state })); setErrs((x) => ({ ...x, city: "", state: "" })); setPin({ state: "found", text: `${d.city}, ${d.state}` }); })
       .catch((e) => { if (live) setPin({ state: "error", text: e.message }); });
     return () => { live = false; };
   }, [form.pincode]);
@@ -86,11 +105,20 @@ export default function Checkout() {
         <h1 className="ph"><span className="it">Checkout</span><span className="big2">Your bag is empty</span></h1>
         <p>Add a perfume and come back here to order it.</p>
         <a className="cbtn" href="#shop">See all perfumes <Icon name="arrow" size={18} /></a>
+        <EmptyHelp onPick={openProduct} />
       </div></section>
     );
   }
 
-  const field = (k, extra = {}) => ({ id: `co-${k}`, name: k, value: form[k], onChange: (e) => setForm({ ...form, [k]: e.target.value }), ...extra });
+  // Each field checks itself when left (only once something is typed, so tabbing through stays quiet) and clears its message as soon as it is right.
+  const field = (k, { describe, clean = (v) => v } = {}) => ({
+    id: `co-${k}`, name: k, value: form[k],
+    onChange: (e) => { const v = clean(e.target.value); setForm((f) => ({ ...f, [k]: v })); if (errs[k] && !problem(k, v)) setErrs((x) => ({ ...x, [k]: "" })); },
+    onBlur: (e) => { if (e.target.value.trim()) setErrs((x) => ({ ...x, [k]: problem(k, e.target.value) })); },
+    "aria-invalid": errs[k] ? true : undefined,
+    "aria-describedby": [errs[k] && `co-${k}-err`, describe].filter(Boolean).join(" ") || undefined,
+  });
+  const errOf = (k) => errs[k] && <span className="err" id={`co-${k}-err`}>{errs[k]}</span>;
   const express = settings.checkout?.express;
   const gift = settings.checkout?.giftWrap;
   const std = settings.checkout?.standard || {};
@@ -124,6 +152,10 @@ export default function Checkout() {
   const place = async (e) => {
     e.preventDefault();
     if (busy) return;
+    const found = Object.fromEntries(FIELDS.map((k) => [k, problem(k, form[k])]));
+    setErrs(found);
+    const first = FIELDS.find((k) => found[k]);
+    if (first) { document.getElementById(`co-${first}`)?.focus(); return; }
     setBusy(true); setErr("");
     try {
       if (pending) {
@@ -150,42 +182,88 @@ export default function Checkout() {
   const label = busy === "paying" ? "Waiting for payment…" : busy === "verifying" ? "Confirming payment…" : busy ? (online ? "Starting payment…" : "Placing order…")
     : pending ? `Try paying ${inr(pending.total)} again` : total == null ? "Place order" : online ? `Pay ${inr(total)}` : `Place order · ${inr(total)}`;
 
+  // The same order and total, signed in or not: the cost is plain before anyone is asked to make an account.
+  const itemList = (
+    <ul>
+      {cart.map((i) => (
+        <li key={i.key}>
+          <span className="bthumb" data-panel={panelOf(i)}><Picture p={i} /><i className="q">{i.qty}</i></span>
+          <span className="nm"><b>{i.name}</b><small>{[i.sizeMl && `${i.sizeMl} ml`, kindOf(i)].filter(Boolean).join(" · ")}</small></span>
+          <b>{inr(i.price * i.qty)}</b>
+        </li>
+      ))}
+    </ul>
+  );
+  const totals = (
+    <dl className="tot">
+      <div><dt>Subtotal</dt><dd>{quote ? inr(quote.subtotal) : "…"}</dd></div>
+      {quote?.discount > 0 && <div className="off"><dt>Coupon {quote.couponCode}</dt><dd>−{inr(quote.discount)}</dd></div>}
+      <div><dt>{extras.delivery === "express" ? "Express delivery" : "Delivery"}</dt><dd>{quote ? (quote.shipping ? inr(quote.shipping) : "Free") : "…"}</dd></div>
+      {quote?.giftFee > 0 && <div><dt>Gift wrapping</dt><dd>{inr(quote.giftFee)}</dd></div>}
+      <div className="grand"><dt>Total</dt><dd>{quote ? inr(quote.total) : "…"}</dd></div>
+    </dl>
+  );
+
   return (
     <section className="page checkout">
       <div className="co-wrap">
-        <a className="back" href="#" onClick={(e) => { e.preventDefault(); dropPending(); history.length > 1 ? history.back() : (window.location.hash = ""); }}><Icon name="back" size={18} />Back to shop</a>
+        <a className="back" href="#shop" onClick={dropPending}><Icon name="back" size={18} />Back to shop</a>
         <h1 className="ph"><span className="it">Almost yours</span><span className="big2">Checkout</span></h1>
 
         {!user ? (
-          <div className="co-signin">
-            <p>{checked ? "Sign in to place your order. Your bag will be waiting here." : "Checking your account…"}</p>
-            {checked && <div className="row">
-              <button type="button" className="cbtn" onClick={() => open("signin", "#checkout")}>Sign in</button>
-              <button type="button" className="ghost" onClick={() => open("signup", "#checkout")}>Create an account</button>
-            </div>}
+          <div className="co-grid">
+            <div className="co-main">
+              <div className="co-signin">
+                {quote && <p className="co-due"><span>Total with delivery</span><b>{inr(quote.total)}</b></p>}
+                {!checked ? <p>Checking your account…</p> : (
+                  <>
+                    <ul className="co-why">
+                      <li><Icon name="cash" size={20} /><span>Pay in cash when the parcel reaches you{onlineOk ? ", or online when you place the order" : ""}.</span></li>
+                      <li><Icon name="user" size={20} /><span>Sign in, or create an account, to order. It takes a minute: we send a 6&#8209;digit code to check it&rsquo;s you, and your orders stay in one place.</span></li>
+                    </ul>
+                    <div className="row">
+                      <button type="button" className="cbtn" onClick={() => open("signin", "#checkout")}>Sign in</button>
+                      <button type="button" className="ghost" onClick={() => open("signup", "#checkout")}>Create an account</button>
+                    </div>
+                    <p className="co-ask">Your bag will be waiting here. A question first?{" "}
+                      <a href={askUrl(`Hello Pathan Perfumes, I have a question before I order ${cart.map((i) => `${i.name} (${i.sizeMl} ml)`).join(", ")}.`)} target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a></p>
+                  </>
+                )}
+              </div>
+            </div>
+            <aside className="co-sum" aria-label="Order summary">
+              <h2>Your order</h2>
+              {itemList}
+              {totals}
+              {quoteErr && quoteCode !== "COUPON" && <p className="err" role="alert">{quoteErr}</p>}
+              <p className="fine">Have a coupon? You can add it once you sign in.</p>
+            </aside>
           </div>
         ) : (
-          <form className="co-grid" onSubmit={place}>
+          <form className="co-grid" onSubmit={place} noValidate>
             <div className="co-main">
               <fieldset className="co-box">
                 <legend><span className="n">1</span>Contact</legend>
                 <div className="two">
-                  <label htmlFor="co-name">Full name<input required autoComplete="name" maxLength={120} {...field("name")} /></label>
-                  <label htmlFor="co-phone">Mobile number<span className="pfx"><i>+91</i><input required type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" maxLength={14} {...field("phone")} /></span></label>
+                  <label htmlFor="co-name">Full name<input required autoComplete="name" maxLength={120} {...field("name")} />{errOf("name")}</label>
+                  <label htmlFor="co-phone">Mobile number<span className="pfx"><i>+91</i><input required type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" maxLength={16}
+                    {...field("phone")} /></span>
+                    {errOf("phone")}</label>
                 </div>
                 {user.email && <p className="hint">Order updates go to <b>{user.email}</b>. We will also call or WhatsApp you to confirm.</p>}
               </fieldset>
 
               <fieldset className="co-box">
                 <legend><span className="n">2</span>Delivery address</legend>
-                <label htmlFor="co-line1">House, street and area<input required autoComplete="street-address" maxLength={300} placeholder="Flat 4B, Rose Apartments, MG Road" {...field("line1")} /></label>
+                <label htmlFor="co-line1">House, street and area<input required autoComplete="street-address" maxLength={300} placeholder="Flat 4B, Rose Apartments, MG Road" {...field("line1")} />{errOf("line1")}</label>
                 <div className="three">
                   <label htmlFor="co-pincode">Pincode
-                    <input required inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" autoComplete="postal-code" aria-describedby="co-pin-note"
-                      {...field("pincode", { onChange: (e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, "") }) })} />
+                    <input required inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" autoComplete="postal-code"
+                      {...field("pincode", { describe: "co-pin-note", clean: (v) => v.replace(/\D/g, "") })} />
+                    {errOf("pincode")}
                   </label>
-                  <label htmlFor="co-city">City<input required autoComplete="address-level2" maxLength={100} {...field("city")} /></label>
-                  <label htmlFor="co-state">State<input required autoComplete="address-level1" maxLength={100} {...field("state")} /></label>
+                  <label htmlFor="co-city">City<input required autoComplete="address-level2" maxLength={100} {...field("city")} />{errOf("city")}</label>
+                  <label htmlFor="co-state">State<input required autoComplete="address-level1" maxLength={100} {...field("state")} />{errOf("state")}</label>
                 </div>
                 <p id="co-pin-note" className={`pin pin--${pin.state}`} aria-live="polite">{pin.text}</p>
               </fieldset>
@@ -196,7 +274,7 @@ export default function Checkout() {
                   <label className={`opt${extras.delivery !== "express" ? " on" : ""}`}>
                     <input type="radio" name="delivery" checked={extras.delivery !== "express"} disabled={Boolean(busy)} onChange={() => setExtras((x) => ({ ...x, delivery: "standard" }))} />
                     <span className="ot"><b>Standard</b><small>{std.days || "3–5 working days"}</small></span>
-                    <span className="op">{quote && extras.delivery !== "express" ? (quote.shipping ? inr(quote.shipping) : "Free") : std.freeOver ? `Free over ${inr(std.freeOver)}` : inr(std.fee)}</span>
+                    <span className="op">{quote && extras.delivery !== "express" ? (quote.shipping ? inr(quote.shipping) : "Free") : std.freeOver ? `Free from ${inr(std.freeOver)}` : inr(std.fee)}</span>
                   </label>
                   {express && (
                     <label className={`opt${extras.delivery === "express" ? " on" : ""}`}>
@@ -241,15 +319,7 @@ export default function Checkout() {
 
             <aside className="co-sum" aria-label="Order summary">
               <h2>Your order</h2>
-              <ul>
-                {cart.map((i) => (
-                  <li key={i.key}>
-                    <span className="bthumb" data-panel={i.category === "attar" ? "clay" : "stone"}><Picture p={i} /><i className="q">{i.qty}</i></span>
-                    <span className="nm"><b>{i.name}</b><small>{[i.sizeMl && `${i.sizeMl} ml`, kindOf(i)].filter(Boolean).join(" · ")}</small></span>
-                    <b>{inr(i.price * i.qty)}</b>
-                  </li>
-                ))}
-              </ul>
+              {itemList}
               {coupon && !couponErr ? (
                 <p className="coupon-on">Coupon <b>{coupon}</b> applied <button type="button" className="linkbtn" onClick={() => setCoupon("")} disabled={Boolean(busy)}>Remove</button></p>
               ) : (
@@ -261,15 +331,10 @@ export default function Checkout() {
                 </div>
               )}
               {couponErr && <p className="err" id="co-coupon-err" role="alert">{couponErr}</p>}
-              <dl className="tot">
-                <div><dt>Subtotal</dt><dd>{quote ? inr(quote.subtotal) : "…"}</dd></div>
-                {quote?.discount > 0 && <div className="off"><dt>Coupon {quote.couponCode}</dt><dd>−{inr(quote.discount)}</dd></div>}
-                <div><dt>{extras.delivery === "express" ? "Express delivery" : "Delivery"}</dt><dd>{quote ? (quote.shipping ? inr(quote.shipping) : "Free") : "…"}</dd></div>
-                {quote?.giftFee > 0 && <div><dt>Gift wrapping</dt><dd>{inr(quote.giftFee)}</dd></div>}
-                <div className="grand"><dt>Total</dt><dd>{quote ? inr(quote.total) : "…"}</dd></div>
-              </dl>
+              {totals}
               {quoteErr && quoteCode !== "COUPON" && <p className="err" role="alert">{quoteErr}</p>}
-              {err && <p className="err" role="alert" tabIndex={-1} ref={errRef}>{err}</p>}
+              {err && <p className="err" role="alert" tabIndex={-1} ref={errRef}>{err}{" "}
+                <a href={askUrl(`Hello Pathan Perfumes, I couldn't place my order${pending ? ` ${pending.orderNo}` : ""}. Can you help?`)} target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a></p>}
               <button type="submit" className="goldbuy goldbuy--wide" disabled={Boolean(busy) || !quote}>{label}</button>
               <p className="fine">{online ? "You will finish paying in the Razorpay window." : "Pay in cash when it arrives."} We will call or WhatsApp you to confirm.</p>
             </aside>

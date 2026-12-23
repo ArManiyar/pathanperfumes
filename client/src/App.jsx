@@ -13,6 +13,7 @@ import Account from "./pages/Account.jsx";
 import Legal, { LEGAL_PAGES } from "./pages/Legal.jsx";
 import ProductDialog from "./components/ProductDialog.jsx";
 import BagDialog from "./components/BagDialog.jsx";
+import ScentFinder from "./components/ScentFinder.jsx";
 import Toast from "./components/Toast.jsx";
 import { OfferPopupGate } from "./components/OfferPopup.jsx";
 
@@ -58,7 +59,7 @@ export default function App() {
 }
 
 function Storefront({ page, hash, maintenance }) {
-  const { settings, ready, bagOpen, productId } = useStore();
+  const { settings, ready, bagOpen, finderOpen, productId } = useStore();
 
   useEffect(() => { applySettings(settings); return () => applySettings(null); }, [settings]);
   useEffect(() => {
@@ -104,8 +105,9 @@ function Storefront({ page, hash, maintenance }) {
       <MobileTabs page={page} />
       <ProductDialog />
       <BagDialog />
+      <ScentFinder />
       <Toast />
-      <OfferPopupGate popup={settings.popup} ready={ready && page === "home"} blocked={bagOpen || Boolean(productId) || page !== "home"} />
+      <OfferPopupGate popup={settings.popup} ready={ready && page === "home"} blocked={bagOpen || finderOpen || Boolean(productId) || page !== "home"} />
     </>
   );
 }

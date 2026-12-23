@@ -1,325 +1,280 @@
 ---
 name: Pathan Perfumes
-description: A lit copper room you shop inside, with white and copper cards overlapping down the page.
+description: A cream-and-copper house in daylight that turns to night at the shop, where perfumes stand on stone panels and spray their notes.
 colors:
-  copper: "#7c4b35"
-  cocoa: "#3b241a"
-  glow: "#f3d9c6"
-  paper: "#ffffff"
-  silk-shade: "#f1e9e4"
-  sand: "#dccabf"
-  ink: "#24150e"
-  muted: "#6d574b"
-  gold: "#8a5a41"
-  line: "rgba(59, 36, 26, .16)"
-  error: "#8a2222"
+  cream: "#F5EDE3"
+  paper: "#FFFFFF"
+  ink: "#3A2418"
+  soft: "#5E4A3E"
+  copper: "#9A5428"
+  copper-light: "#C98A5C"
+  copper-deep: "#6E3A1C"
+  line: "#E4D6C6"
+  night: "#121110"
+  on-night: "#1A1613"
+  champagne: "#C9B08A"
+  champagne-light: "#E5D6BC"
+  ivory: "#F6F1E9"
+  mute: "#B5ACA1"
+  stone: "#E4DCD0"
+  sand: "#D3C4B1"
+  clay: "#CDB09A"
+  shade: "#B9AEA0"
+  ok: "#2E7A4B"
+  bad: "#A3361F"
 typography:
   display:
-    fontFamily: "Libre Caslon Display, Libre Caslon Text, Georgia, serif"
-    fontSize: "clamp(50px, 5.5vw, 84px)"
-    fontWeight: 400
-    lineHeight: 1.02
-    letterSpacing: "-.012em"
+    fontFamily: "Cormorant Garamond, Georgia, serif"
+    fontSize: "clamp(64px, 7vw, 92px)"
+    fontWeight: 500
+    lineHeight: 0.95
+    letterSpacing: "-0.01em"
   headline:
-    fontFamily: "Libre Caslon Display, Libre Caslon Text, Georgia, serif"
-    fontSize: "clamp(42px, 4.6vw, 70px)"
-    fontWeight: 400
-    lineHeight: 1.02
-    letterSpacing: "-.012em"
-  heading-lead-in:
-    fontFamily: "Libre Caslon Display, Libre Caslon Text, Georgia, serif"
-    fontSize: ".42em"
-    fontWeight: 400
-    lineHeight: 1.2
-    letterSpacing: "0"
+    fontFamily: "Cormorant Garamond, Georgia, serif"
+    fontSize: "clamp(48px, 6.4vw, 96px)"
+    fontWeight: 500
+    lineHeight: 0.98
+    letterSpacing: "-0.012em"
+  lead-in:
+    fontFamily: "Cormorant Garamond, Georgia, serif"
+    fontSize: "26px"
+    fontWeight: 500
+    lineHeight: 1.15
   title:
-    fontFamily: "Libre Caslon Display, Libre Caslon Text, Georgia, serif"
-    fontSize: "28px"
-    fontWeight: 400
+    fontFamily: "Cormorant Garamond, Georgia, serif"
+    fontSize: "30px"
+    fontWeight: 500
     lineHeight: 1.1
   body:
-    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
-    fontSize: "17px"
+    fontFamily: "Hanken Grotesk, system-ui, sans-serif"
+    fontSize: "16px"
     fontWeight: 400
     lineHeight: 1.55
   detail:
-    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
-    fontSize: "15px"
+    fontFamily: "Hanken Grotesk, system-ui, sans-serif"
+    fontSize: "14px"
     fontWeight: 400
+    lineHeight: 1.45
   button:
-    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
-    fontSize: "15px"
-    fontWeight: 500
-    lineHeight: 1.2
+    fontFamily: "Hanken Grotesk, system-ui, sans-serif"
+    fontSize: "17px"
+    fontWeight: 600
   price:
-    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
-    fontSize: "20px"
+    fontFamily: "Hanken Grotesk, system-ui, sans-serif"
+    fontSize: "17px"
     fontWeight: 600
     fontFeature: "tnum"
 rounded:
-  card: "32px"
-  card-phone: "26px"
-  picture-phone: "20px"
-  field: "16px"
-  pill: "99px"
+  panel: "6px"
+  field: "12px"
+  box: "22px"
+  sheet: "26px"
+  dialog: "30px"
+  pill: "999px"
 spacing:
-  gutter: "clamp(20px, 4.4vw, 64px)"
-  card-padding: "clamp(26px, 2.6vw, 40px)"
-  shelf: "clamp(40px, 5vw, 72px)"
-  grid-row: "clamp(36px, 4vw, 60px)"
-  grid-column: "clamp(16px, 2vw, 28px)"
+  gutter: "5%"
+  section: "100px"
+  section-phone: "64px"
+  grid-row: "40px"
+  grid-column: "22px"
 components:
   button-primary:
     backgroundColor: "{colors.copper}"
     textColor: "{colors.paper}"
     typography: "{typography.button}"
     rounded: "{rounded.pill}"
-    padding: "0 24px"
-    height: "48px"
+    padding: "0 28px"
+    height: "54px"
   button-primary-hover:
-    backgroundColor: "{colors.cocoa}"
-  button-light:
-    backgroundColor: "{colors.paper}"
-    textColor: "{colors.cocoa}"
-    typography: "{typography.button}"
-    rounded: "{rounded.pill}"
-    padding: "0 24px"
-    height: "48px"
-  button-light-hover:
-    backgroundColor: "{colors.glow}"
-  button-outline:
-    textColor: "{colors.cocoa}"
-    typography: "{typography.button}"
-    rounded: "{rounded.pill}"
-    padding: "0 24px"
-    height: "48px"
-  button-outline-hover:
-    backgroundColor: "{colors.copper}"
+    backgroundColor: "{colors.copper-deep}"
     textColor: "{colors.paper}"
-  button-glass:
-    textColor: "{colors.paper}"
-    typography: "{typography.button}"
+  button-buy-night:
+    backgroundColor: "{colors.champagne-light}"
+    textColor: "{colors.on-night}"
     rounded: "{rounded.pill}"
-    padding: "0 24px"
+    padding: "0 30px"
+    height: "56px"
+  button-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.copper}"
+    rounded: "{rounded.pill}"
+    padding: "0 22px"
     height: "48px"
-  button-glass-hover:
-    backgroundColor: "{colors.paper}"
-    textColor: "{colors.cocoa}"
-  size-chip:
-    typography: "{typography.detail}"
-    rounded: "{rounded.pill}"
-    padding: "0 16px"
-    height: "44px"
-  size-chip-selected:
-    backgroundColor: "{colors.silk-shade}"
-  card:
-    backgroundColor: "{colors.paper}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.card}"
-    padding: "{spacing.card-padding}"
-  text-field:
+  field:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
     rounded: "{rounded.field}"
-    padding: "0 16px"
+    padding: "0 14px"
     height: "48px"
-  newsletter-field:
+  shelf-panel:
+    backgroundColor: "{colors.stone}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.panel}"
+  perfume-window:
+    backgroundColor: "{colors.night}"
+    textColor: "{colors.ivory}"
+    rounded: "{rounded.dialog}"
+  summary-box:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.pill}"
-    padding: "0 22px"
-    height: "52px"
+    rounded: "{rounded.box}"
+    padding: "22px 24px 24px"
 ---
 
 # Design System: Pathan Perfumes
 
 ## Overview
+**Creative North Star: "From Daylight to the Back Room"**
 
-**Creative North Star: "The Lit Copper Room"**
+The store opens in warm daylight: a cream page, copper type and a lit arch with the three things the shop sells on one plinth: a black-and-gold perfume, an attar flacon with its dauber and a piece of oud wood, each named in italic on the plinth's face. As the visitor scrolls into the collection, the page itself darkens to near-black and the accents turn from copper to champagne, so browsing feels like being shown into the back room where the good bottles are kept. Anything on the page ground that can be on screen while it is night (the trust strip above the shop, the Notes heading and its button below it, the search hint) carries its own night colours: ivory text, muted secondary text and gold accents, never cream boxes or copper type on night. Everything after that (the bag, sign-in, checkout) returns to daylight, because those are tasks, not browsing.
 
-The shop is a warm copper room with a glowing arch, and the customer shops inside it. White and copper cards with large rounded corners overlap all the way down the page. The first screen is never just a pretty picture: it already holds a perfume with its price and an Add to bag button.
+Perfumes are never shown on a white product grid. Each one stands on a muted stone, sand, clay or shade panel chosen by its kind, and opening one gives a dark window where the bottle sprays and its notes float out, top first. Help is a person: WhatsApp links sit wherever a customer hesitates. Nothing is invented to persuade, so the design earns trust through plain prices, honest stand-ins and real stock.
 
-The look follows the reference the owner supplied (`.impeccable/reference/user-reference.jpg`): copper-brown walls, warm white light, white silk, a sharp high-contrast serif set in two sizes, and overlapping cards. Everything here is taken from the finished site. If this file and the site disagree, check the site first.
-
-The room should feel warm and well made, but not out of reach. Prices and buying buttons stay plain, in the everyday typeface. Movement shows that cards are layers and that one perfume has replaced another. It never makes a customer wait to buy.
-
-This covers the storefront, bag, checkout, account dialog and maintenance page. The admin panel shares only the colours and typefaces. It keeps its own compact layout with square corners.
+The site is built for phones first, many of them budget Android on slow data. Motion is one authored moment (the first-visit intro and the spray), never a delay: prices and Add buttons are always plain and always there.
 
 **Key Characteristics:**
-- One colour family: copper and cocoa, with white, silk and warm light.
-- Two-size serif headings that read as one thought.
-- Large rounded cards that overlap and cross from one band of the page into the next.
-- A split picture whose halves slide in opposite directions.
-- Plain prices and pill-shaped buttons, always within reach.
+- Cream daylight at the top and around tasks; night (#121110) for the collection and the perfume window.
+- Copper acts on light grounds; champagne gold acts on night grounds.
+- Two-size headings: an italic serif lead-in over a large roman line.
+- Perfumes on tinted stone panels, with drawn stand-in bottles labelled "Illustration" until a photo exists.
+- Pills for every action; generous radius on boxes, tight radius on shelf panels.
 
 ## Colors
-
-Copper, cocoa and warm white. Any other colour on the page comes from a product photo or a short message.
-
-The names below are for people. In the code the colours are CSS variables in `client/src/styles.css`, shown in brackets. Some keep old names such as `--wine-900` because the bag, account dialog and admin panel use them, so do not rename them.
+A warm, low-saturation palette of cream, cocoa ink and copper by day, with near-black, ivory and champagne by night, and four stone tints that hold the perfumes.
 
 ### Primary
-- **Copper** (#7c4b35, `--copper`): the main action. Add to bag, Subscribe, Checkout, the chosen tab, text links, promise icons and the keyboard focus ring. White text on it has 7.2:1 contrast.
-- **Cocoa** (#3b241a, `--wine-900`): dark text on white cards and light buttons, the hover colour for copper buttons, and the admin sidebar.
+- **Copper** (#9A5428): the action and accent colour on cream and white: main buttons, links, italic lead-ins, kickers. White text on it is about 6:1.
+- **Deep Copper** (#6E3A1C): hover and pressed state for copper buttons and links.
+- **Light Copper** (#C98A5C): the logo's dots and small warm highlights only.
 
 ### Secondary
-- **Warm Glow** (#f3d9c6, `--glow`): the light in the room. The offer badge, and the hover colour for white buttons.
+- **Champagne** (#C9B08A): the accent on night surfaces: lead-ins, kickers, the current filter underline in the dark shop.
+- **Light Champagne** (#E5D6BC): the face of the gold buying button (a champagne gradient, #F3DC9A to #C9A13B) and focus rings on dark ground.
 
 ### Neutral
-- **Paper** (#ffffff, `--paper`): the page, the white cards and the header once the customer scrolls.
-- **Silk Shade** (#f1e9e4, `--cream`): quiet fill behind light pictures, the chosen size and the bag's totals.
-- **Sand** (#dccabf, `--sand`): the scrollbar, and quiet text and step lines in the admin panel.
-- **Ink** (#24150e, `--ink`): normal text.
-- **Muted Brown** (#6d574b, `--muted`): brand names, bottle size beside a price, help text. Contrast is 6.7:1 on white and 5.6:1 on Silk Shade, so do not go lighter.
-- **Old Gold** (#8a5a41, `--gold`): small markers in the admin panel only.
-- **Hairline** (rgba(59, 36, 26, .16), `--line`): thin dividers and the outline of size and collection pills.
-
-### Messages
-- **Error** (#8a2222, `--error`): error text and the delete-account button. In the bag, errors sit on pale pink (#f6e0de, text #6b1a1a) and an accepted coupon on pale green (#dcebd9, text #234a29).
+- **Cream** (#F5EDE3): the page in daylight.
+- **Paper** (#FFFFFF): boxes that hold a task (bag, sign-in card, checkout fields and summary) and every text field.
+- **Cocoa Ink** (#3A2418): all body text and large headings by day.
+- **Soft Cocoa** (#5E4A3E): secondary text, hints, labels by day.
+- **Line** (#E4D6C6): hairlines and box borders by day.
+- **Night** (#121110) and **On Night** (#1A1613): the dark shop and the text on gold buttons.
+- **Ivory** (#F6F1E9) and **Mute** (#B5ACA1): primary and secondary text on night.
+- **Stone** (#E4DCD0), **Sand** (#D3C4B1), **Clay** (#CDB09A), **Shade** (#B9AEA0): the panels perfumes stand on. Clay for attars, Shade for clear glass, Sand for gift sets, Stone for the rest.
+- **Ok** (#2E7A4B) and **Bad** (#A3361F): success and error text, and the red delete-account button.
 
 ### Named Rules
-**The One Metal Rule.** Copper is the only accent on the storefront. Do not add a second one for sales, badges or categories.
+**The One Colour per Ground Rule.** Copper is the action colour on cream and white; champagne gold is the action colour on night. A light surface never carries a gold button and a night surface never carries a copper one, and there is no third accent for sales, badges or categories.
 
-**The True Photo Rule.** An uploaded product photo keeps its real colour. Never tint, filter or recolour it to match the room.
-
-**The Travelling Shade Rule.** White text over the lit arch carries its own soft brown shade, attached to the words and moving with them. Do not darken the whole room to make text readable, because the bright rim of the arch is the point of the picture.
+**The True Photo Rule.** An uploaded product photo keeps its real colour. The only treatment allowed is multiply onto its panel so its white background disappears; never tint or filter it.
 
 ## Typography
-
-**Display Font:** Libre Caslon Display (then Libre Caslon Text, Georgia)
-**Body Font:** Hanken Grotesk (then the device's own sans-serif)
-
-The serif is sharp and high-contrast, and is used for headings, perfume names and the logo. The sans is quiet and easy to read, and does all the practical work. Both load from the site's own `client/public/fonts` folder. The serif comes in one weight (400), so headings get their strength from size, not bold.
+**Display Font:** Cormorant Garamond (500 and 600, roman and italic, self-hosted), with Georgia as fallback. A high-contrast book serif for names, headings and prices' neighbours, never for prices themselves.
+**Body Font:** Hanken Grotesk (400 to 700, self-hosted), with system-ui as fallback. A calm grotesk for everything a customer reads to act.
 
 ### Hierarchy
-- **Display** (400, clamp(50px, 5.5vw, 84px), 1.02): the first-screen heading. Phones use clamp(46px, 13.4vw, 64px). Shelf names are nearly as large, at clamp(46px, 5.6vw, 84px).
-- **Headline** (400, clamp(42px, 4.6vw, 70px), 1.02): Notes and newsletter headings; the House heading starts at 44px. Headings in smaller cards run from 36px to 54px.
-- **Heading lead-in** (400, 0.42 of its heading, 1.2): the small first line of a two-size heading, in the same serif and colour.
-- **Title** (400, 28px, 1.1): perfume names on the shelf, 23px on phones. Larger when a shelf has only one or two perfumes.
-- **Body** (400, 17px, 1.55): normal text, 16px on phones. The first-screen line is 19px (17px on phones). Keep lines short: the shipped text is held to between 30 and 52 characters.
-- **Detail** (400, 15px): brand names, fragrance notes, promises and menus. 14px is used for small help text, and 12px only for the Illustration tag and bag count.
-- **Button** (500, 15px, 1.2): all buttons, written in sentence case.
-- **Price** (600, 20px): shelf prices; 25px in the showcase. Digits are equal width so amounts line up.
+- **Display** (500, clamp(64px, 7vw, 92px), line-height .95, -0.01em): the hero's large line only.
+- **Headline** (500, clamp(48px, 6.4vw, 96px), line-height .98, -0.012em): the large line of section and page headings ("All perfumes", "Checkout").
+- **Lead-in** (italic 500, 26px; 40 to 46px in the hero): the small line that starts a two-size heading, in copper by day and champagne by night.
+- **Title** (500, 30px; 23px on phones): perfume names on shelf cards, wrapping up to three lines; 52px in the perfume window.
+- **Body** (400, 16px, line-height 1.55): paragraphs, kept to a comfortable measure.
+- **Detail** (400, 14px; 12.5px on shelf cards on phones): brand, sizes, notes and hints.
+- **Button** (600, 17px; 15 to 16px inside compact controls).
+- **Price** (600, 17px, tabular figures): always the sans.
 
 ### Named Rules
-**The One Thought Rule.** A two-size heading is one heading: the small line starts the thought and the large line finishes it, as in "Fragrance that / stays with you" or a brand followed by its perfume. Read both lines aloud together. If the small line sounds like a category label, rewrite it. Never set it in capitals, in the sans, or in another colour.
+**The One Thought Rule.** A two-size heading reads as one sentence: the italic lead-in begins it and the large line finishes it ("Fragrance that / stays with you", "The difference between / perfume, attar and oud"). If the small line would read as a category label on its own, rewrite it.
 
-**The Plain Price Rule.** Prices are always in Hanken Grotesk at weight 600, never in the serif, with the bottle size beside them or in the size pills above.
+**The Plain Price Rule.** Prices are Hanken Grotesk 600 with tabular figures, with the size beside them or in the size pills above. They never animate, fade or move.
 
 ## Layout
+Content sits in a 1360px column with 5% side gutters (4 to 4.5% on phones). Home sections breathe at 100px top and bottom (64px on phones); the shop grid is `repeat(auto-fill, minmax(270px, 1fr))` with 40px rows and 22px columns, dense-packed so the featured perfume can span two columns and two rows. The featured card goes to the first perfume (in the owner's order) that has notes, and leads the shelf; with no notes anywhere there is no featured card. Phones get exactly two columns (26px rows, 12px columns).
 
-Content sits in a centred column up to 1400px wide, with side margins of clamp(20px, 4.4vw, 64px). Large sections use twelve columns so cards can share columns and overlap.
-
-- **First screen:** heading inside the arch at upper left, copper product card right of centre, split picture behind and below it, white "Just ask us" card at lower left. The card and picture hang over the room's lower edge.
-- **Shelves:** columns at least 268px wide, as many as fit. Phones show two columns, or one on screens 350px and narrower. Price and button line up along the bottom of each row.
-- **Shelves with one or two perfumes:** a larger picture with the details on a white card overlapping it, so a short collection looks intended rather than empty. Two perfumes sit side by side, and stack on phones.
-- **Notes and House:** two overlapping pieces each. The copper silk card hangs out of the white silk band, and the House card overlaps its picture.
-- **Space between sections** is large and uneven, from 40px up to 250px. It makes room for the overlaps.
-
-The layout changes at 1080px (tighter first screen, icon-only account and bag), 860px (menu button replaces the links) and 760px (phone). On phones the cards keep overlapping, stepping left and right instead of sitting side by side.
+Breakpoints are 860px (header and hero rearrange) and 700px (phone layout: two-column shelf, bottom sheets, a tab bar under the thumb). Checkout is a wrapping flex row: the form takes the room, and the summary (340 to 440px) sits beside it, sticky on desktop and below it on phones.
 
 ### Named Rules
-**The Crossing Cards Rule.** In the room, Notes and House sections, cards must overlap a neighbour and cross the edge of a band or picture. If every card sits neatly in its own box, the design has been lost. Overlaps may cover walls, silk and empty parts of a picture, but never words, prices or buttons.
-
-**The Any Number Rule.** The owner can add any number of sections, perfumes and slides, with names of any length. Let names wrap and cards grow, and never set a fixed height that cuts off a name or a price.
+**The Any Number Rule.** The owner can add any number of sections, perfumes and slides with names of any length. Names wrap (up to three lines on cards) and blocks grow; nothing has a fixed height that cuts off a name or a price. Shelf cards are a picture row above a words row, so longer words take room from the picture, never from the words.
 
 ## Elevation & Depth
-
-Depth comes from three things: cards overlapping, soft brown shadows, and the light painted into the room. Shadows are wide and soft, and belong to cards that really sit on top of something. Shelf pictures, buttons, pills and fields have none.
+Depth is mostly tonal (cream against white boxes, night against stone panels) with a few soft, long, low-opacity shadows that lift whole surfaces. Small controls are flat.
 
 ### Shadow Vocabulary
-- **Card** (`0 2px 6px rgba(59, 36, 26, .05), 0 28px 60px -20px rgba(59, 36, 26, .28)`, `--shadow`): white cards, the split picture and the account dialog.
-- **Copper card, showcase** (`0 34px 70px -22px rgba(31, 19, 13, .62)`): the product card on the first screen.
-- **Copper card, silk** (`0 34px 70px -22px rgba(31, 19, 13, .5)`): the notes card.
-- **Pressed** (`inset 0 2px 8px rgba(31, 19, 13, .3)`): a button while it is held down.
-
-Behind the menu, bag and account dialog, the page is covered with see-through dark brown (rgba(31, 19, 13, .55) to .6).
-
-### Movement
-- **Split picture:** the halves slide in opposite directions for 0.72 seconds with `cubic-bezier(.32, .72, 0, 1)` (`--slide`). With reduced motion switched on, the new picture fades in over the old one in 0.3 seconds and nothing slides. The old picture stays solid underneath, so there is no blank moment.
-- **Arrival:** on first load the room's light comes up over 1.3 seconds while the showcase rises 44px into place. These are never faded in, so they can be read and used straight away.
-- **Drift:** on wide screens, the overlapping Notes and House pieces drift slightly apart as the page scrolls. This is left out on phones, with reduced motion, and in browsers that do not support it.
-- **Owner control:** the admin "Store design" tab sets `<html data-motion="full|gentle|off" data-hover="on|off">`. Gentle keeps fades and light but nothing travels; Off stills the store, leaving only colour changes. A visitor's reduce-motion setting always lowers Full to Gentle. The admin panel never carries these attributes.
-- **Reveal:** pieces marked `data-reveal` (shelf headings, product pictures, Notes and House cards, newsletter heading) rise 40px (pictures 28px, 90ms stagger up to four) and fade in once as they scroll into view. The House picture opens from its centre with a clip-path. Anything on screen at load is shown at once. Prices and Add to bag are never marked.
-- **Hover (mouse only):** a product picture lifts 8px and leans up to 7 degrees toward the pointer; the card around it stays still. Copper and white buttons catch one sweep of light. Collection pills fill with copper from below.
-- **Offer popup:** a copper card rises 32px over a fading scrim (0.6s `--ease`); its photo halves close in from opposite directions (0.64s `--slide`, 0.12s delay), echoing the split picture. It leaves in 0.2s. On phones it is a bottom sheet. Reduced motion and Gentle: one fade, no travel.
-- **Everything else:** colour changes take 0.2 to 0.3 seconds. Panels slide in about a third of a second with `cubic-bezier(.16, 1, .3, 1)` (`--ease`).
-
-- **Opening intro:** on near black, پٹھان is written right to left, then the P is drawn by a pen, its dots land and the name opens (4.4 seconds, CSS in `client/index.html`). It can always be skipped. Reduced motion shows the finished logo for a moment.
+- **Lifted box** (`0 30px 80px rgba(60, 30, 10, .12)`): the sign-in card and other daylight boxes.
+- **Hero frame** (`0 40px 100px rgba(120, 72, 36, .25)`): the arch scene and large daylight pictures. Every slide's picture shares one height, `clamp(440px, 100svh − 250px, 640px)` (on phones `clamp(260px, 100svh − 523px, 380px)`, sized so the controls sit above the tab bar, and each slide's picture grows to fill its slide), so the slide controls stay on the first screen and an owner's slide never leaves an empty band; the arch scene crops from the top, never losing the plinth's names.
+- **Dialog on night** (`0 0 0 1px rgba(243, 220, 154, .3), 0 60px 160px rgba(0, 0, 0, .7)`): the perfume window, with a thin champagne edge.
+- **Gold button** (`0 10px 30px rgba(201, 161, 59, .28)`): the buying button on night.
+- **Copper button on light** (`0 10px 24px -10px rgba(110, 58, 28, .55)`): main buttons in the bag, sign-in and checkout.
+- **Toast** (`0 18px 50px rgba(0, 0, 0, .4)`): the short message at the foot of the screen; on phones it drops in under the header instead (over the search bar), so it never covers a price, an Add button or the tab bar. At checkout it stays at the foot.
 
 ### Named Rules
-**The Never Wait Rule.** Price and Add to bag never fade, and never move out of reach, for an animation. When the perfume changes, its name and text may soften briefly, but the price and button appear at full strength at once.
+**The Never Wait Rule.** Nothing a customer needs to buy is held back by motion. The intro plays once per browser and only when arriving on the plain home page; every other arrival gets the finished logo for as long as the page takes to paint. The intro itself (six pictures dealt onto a pile, the room opening out, the logo writing itself) takes about 3 seconds and is cut off at 5 whatever happens; a tap anywhere skips it, and a 48px "Skip intro" pill sits where the thumb rests (bottom centre on phones, bottom right on wide screens). Price and Add to bag never fade in, and the carousel's first turn waits until the intro is over.
 
-**The Shopper Turns It Rule.** Perfumes never change by themselves; they wait for the customer. Only the owner's offer slides turn automatically, every 7 seconds. They wait while someone is pointing at or using them, have a Pause button, and stay still with reduced motion.
+**The Shopper Turns It Rule.** Perfumes never move by themselves. Only the hero carousel turns on its own (every 6.5 seconds), and it stops while pointed at, focused, behind an open window or with reduced motion.
 
 ## Shapes
-
-Large, soft corners on anything you look at, and full pills on anything you press.
-
-- **Cards and pictures:** 32px corners (`--r-lg`), 26px on phones. Shelf pictures use 20px on phones.
-- **Buttons, sizes, collection links, badges:** full pills (99px). Arrow, social and quantity buttons are circles.
-- **Fields and small boxes in the bag and account dialog:** 16px. The newsletter field is a pill, to match the button beside it.
-- **Side panels:** rounded only on the edge facing the page. On phones the bag fills the screen with square corners.
-- **Pictures:** product pictures are 4:5 upright.
-- **Icons:** thin outline drawings with a 1.3 stroke and rounded ends, from `client/src/components/Icons.jsx`.
-- **Logo:** a P written with a reed pen, standing on the three dots of the Urdu letter پ, beside the name in Cormorant Garamond SemiBold (kept as outlines; it is not a third typeface for the page). White with warm glow dots on copper; light to deep copper on white; light copper on near black (#151210) in the opening intro, the app icon and emails.
+Every action is a full pill (999px), including size pills, filter chips and the quantity stepper. Shelf panels are nearly square-cornered (6px) so the bottles read as objects on a plinth. Boxes that hold a task are softly rounded (22px; 18px on phones), the bag and phone sheets 26px, the perfume window 30px. Text fields are 12px with a 1px warm border (#D9C8B6).
 
 ## Components
 
 ### Buttons
-Rounded, calm and plainly worded.
-- **Shape:** full pill, at least 48px high (44px on shelves, 52px in the bag and newsletter), with 24px of space at each side.
-- **Copper:** the main action on white. Turns cocoa on hover.
-- **White:** the main action on a copper card. Turns warm glow on hover.
-- **Outline:** a quieter action on white, with a half-strength copper edge. Fills with copper on hover.
-- **Glass:** a quieter action over the room, with a white edge and white text. Fills white on hover. It has no blur.
-- **States:** pressing adds the inner shadow. Keyboard focus is a 2px copper ring, 3px away (white on copper surfaces). Disabled buttons are half strength. Add to bag changes its own words to "Added to bag" for 1.6 seconds, or "Sold out".
+Rounded, confident and always labelled in words.
+- **Primary (copper):** copper fill, white 600 text, 54px tall, 28px side padding. Hover to deep copper; press scales to .98. Used on cream and white.
+- **Buy on night (gold):** champagne gradient (#F3DC9A to #C9A13B), On Night text at 700, 56px tall, gold glow. Used in the perfume window. On the bag, sign-in and checkout it becomes copper automatically.
+- **Ghost:** transparent with a copper hairline and copper text; the second choice beside a primary.
+- **Danger:** Bad red fill, white text, for deleting an account only.
+- **Link button:** copper 600 text with an underline at 35% opacity, 44px tap height.
+- **Disabled:** 45% opacity, no shadow, not-allowed cursor.
 
-### Size and collection pills
-At least 44px high with a hairline edge. The chosen size has a silk-shade fill and copper edge; on the copper card, a see-through white fill and white edge. Sold-out sizes are crossed out. Size pills appear only when there is more than one size.
+### Shop bar
+A sticky bar under the header, cream by day and night over the shop: the collection tabs, then one row with the search field, an outlined "Filters" pill ("Filters · 2" and filled once any are on) and the count. The pill opens a second row with the type pills, "In stock" and the sort menu, on every screen size. The row stays open while choices are made, so they can be combined, and folds away once the visitor scrolls on to the perfumes or presses Escape (focus returns to the pill).
 
-### Cards
-- **White card:** white, 32px corners, the card shadow, and clamp(26px, 2.6vw, 40px) of space inside.
-- **Copper card:** a diagonal fade from lighter to deeper copper (`linear-gradient(160deg, #98654d, #7c4b35 46%, #4c2c1f)`) with white text.
-- **Silk card:** the copper silk picture with a brown shade on the text side.
+### Shelf card
+A perfume on its stone panel. The picture row holds the bottle (photo or drawn stand-in), a heart to save it, a stock tag ("Sold out", "Only 3 left") with the "Illustration" label on drawings stacked under it in the top-left corner, and the action button in the bottom-right corner: "+ Add" for one size, "Choose size" for several, or a − n + stepper once in the bag. The words row holds the kind in copper (champagne at night), the name, brand and sizes, one note from each stage ("Saffron · Oud · Amber") and the price. On phones the button leaves the picture: every card ends in one row with the price on the left ("from" on a small line above it) and the button on the right, outlined in champagne on the night shop, so prices line up across each row and nothing covers the bottle. Also on phones, the five promises leave the strip above the shop and sit in the shelf as a full-width band after the first rows (free delivery across the top, the rest in two columns), so bottles come first.
 
-### Shelf product
-A 4:5 picture, then name, brand, notes, sizes, and a last row with price and Add to bag. It has no box or shadow. The picture grows by 3.5% on hover. Light and copper backgrounds alternate in a checker pattern across stand-in pictures. Price and button are always visible, never only on hover. On phones the button fills the width under the price.
+### Perfume window (signature)
+A dark window (a bottom sheet on phones) split into a stage and details. On the stage the drawn bottle's cap presses, mist leaves the nozzle and the notes float out as small dark chips, top first, anchored to the stage's right edge so they never cross the bottle; "Spray again" replays it. An attar is never sprayed: its stopper lifts out and moves aside, one golden drop falls from the dauber and gleams where it lands as the notes rise, and the stopper settles back (about 1.4 s to the landing); its button reads "Show again". Details list the kind and brand, name, description, stock, size pills and quantity (on phones these come before the notes, so the size is chosen in view), "What it smells of" as a 24px Cormorant heading with a one-line explanation of top, heart and base under it, and a sticky buy bar with the chosen size above the price (Hanken Grotesk 600) and the gold button. Share and Close sit together at the top; Close takes focus first. A WhatsApp link to ask about the perfume closes the window.
 
 ### Fields
-White, with a copper edge (rgba(124, 75, 53, .45)), at least 48px high, 16px text. Labels sit above the field; the newsletter and coupon boxes are the exceptions. Errors are written out in words next to the field or form.
+White, 48px tall, 12px radius, warm hairline; copper focus ring (2px, 1px offset) and copper border on focus; Bad border when invalid, with the message beneath in Bad text. Labels sit above in 600 weight; hints below in Soft Cocoa.
 
 ### Navigation
-The header stays at the top. It is clear with white text over the room, and turns almost solid white with cocoa text after 24px of scrolling. Links get a thin line drawn under them on hover. Below 860px a menu button opens a panel from the left with 36px serif links. The bag button shows a count.
+A cream header with the mark and wordmark, section links (Shop, Notes, The House, Contact) whose copper underline marks the section on screen, and Sign in and Bag on the right. It turns night with the shop. On phones a tab bar (Home, Shop, Bag, Account) sits under the thumb and hides at checkout.
 
-### Split picture (signature)
-One rounded picture cut down the middle. A stand-in bottle is shown as one bottle, half in white light and half in copper light. An uploaded photo shows the whole bottle on the left and a close-up of the same photo on the right, both in true colour. Changing perfume slides the halves in opposite directions: the old bottle parts and the next one closes. Customers can use the arrows, the dots or a swipe. The next picture gets up to a quarter of a second to load, then the change goes ahead.
+The footer is where Contact lands, so it carries the shop's details in a "Reach us" column: WhatsApp and Call with the number written out, then the email, reply hours and address from Admin › Business & policies, each shown only once it is set, every line with a copper icon. Instagram and Facebook sit apart under "Follow us".
 
-### Stand-in bottle and Illustration tag
-Until the owner uploads a photo, a perfume shows one of four rendered bottles carrying the shop's P mark, each in light and copper. Each bottle picture carries a small white "Illustration" tag, so nobody mistakes it for the real product. The tag disappears when a real photo is uploaded. Small bag thumbnails do not carry it.
+### Bag and checkout summary
+White boxes listing each perfume with a small thumbnail on the same panel colour as its shelf card (`panelOf`) and quantity badge, then subtotal, delivery, gift wrap and a bold total with tabular figures. Guests see the same summary beside the sign-in card, with the total repeated at its top. In the bag, a line's thumbnail and name open that perfume at the size in the bag, in the bag's place. The header's Bag shows no badge while the bag is empty. Checkout fields check themselves in words under the field (on leaving a field once something is typed, and all at once on "Place order", where the first wrong field takes focus), never with the browser's pop-ups.
 
-### Rendered pictures
-The rooms, silks and bottles in `client/public/art` are original 3D renders made for this shop, saved as small WebP files (each under 25 KB). Each has a `.json` file beside it recording where it came from. Phones get their own upright version of the room.
+### Scent finder
+A daylight sheet like the bag (centred on desktop, rising from the bottom on phones), one question per screen: a large display question, then full-width answer boxes (label, one-line plain hint, arrow) with "Back" and "1 of 3" in the head. Results reuse the bag's rows (thumbnail, name, kind, the matching notes in deep copper, price, an outlined Add or Choose size). Budget answers are bands drawn from the live prices. A row that misses an answer says which ("Over your budget", "Below your budget") in soft italic; no scores, no personality labels. It ends on a cream box with the WhatsApp button.
+
+### Help card
+The one place on the home page that offers help choosing: a white card under the hero, "Not sure what suits you?" over "Find your scent", one sentence, then the copper "Answer 3 questions" button beside an outlined "Ask us on WhatsApp" (stacked full width on phones). When the finder can't run it falls back to "Just ask us" with WhatsApp alone. The shelf has its own, different offer only once it is narrowed (a collection tab, a search or a filter): a night tile at the end of the results, "Not what you were after?" over "Ask us", in night colours (dark panel, fine gold border, gold italic, muted text), never a copper block on night. A search that finds nothing for a known note ("jasmine") names its family and offers that family's notes the shelf does carry as pills with counts, then the finder.
+
+The hero's small outlined pill beside "See all perfumes" names the first in-stock perfume of the owner's first section with a reason above it ("Our pick · Unisex perfume") and its price.
+
+### Notes cards
+The three Perfume, Attar and Oud cards each end in a deep-copper link to that shelf ("See attars" with a count chip and an arrow; Perfume searches "perfume", Oud searches "oud", Attar sets the Attar type). The whole card is the link; it lifts slightly on hover and takes the focus ring. A card with nothing on the shelf has no link. The outlined button below reads "Find yours in 3 questions" and opens the scent finder (a plain "Find yours" link to the shop when the finder can't run).
+
+### Stand-in bottle and Illustration label
+Until a photo is uploaded, a perfume is drawn: glass, metal and liquid follow its kind, and proportions vary a little by perfume. Perfumes are spray bottles with a cap and nozzle; attars are a cut-glass flacon of golden oil with a gold collar and a glass stopper whose dauber reaches into the oil, in the same family as the flacon in the hero, everywhere an attar appears (shelf, bag, checkout, finder, perfume window). It always carries a visible "Illustration" label (12px, #4A3426 on panels; light at 70% on the dark stage).
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep a perfume with its price and an Add to bag button on the first screen whenever the shop has stock to show.
-- **Do** write two-size headings as one thought, with the small line at 0.42 of the large one.
-- **Do** let cards overlap and cross bands, on phones as well as on wide screens.
-- **Do** give white text over the lit arch its own travelling shade.
-- **Do** put the "Illustration" tag on every stand-in bottle in the showcase and on shelves.
-- **Do** keep things people tap at least 44px high where there is room.
-- **Do** provide a still or simple fade version of every movement for people who choose reduced motion.
-- **Do** keep old variable names such as `--wine-900` and `--cream`. The bag, account dialog and admin panel depend on them.
-- **Do** keep new pictures small, and save a note of their origin beside them.
+- **Do** use copper (#9A5428) for actions on cream and white, and champagne gold for actions on night (#121110).
+- **Do** write two-size headings as one sentence: italic lead-in, then the large roman line.
+- **Do** set every price in Hanken Grotesk 600 with tabular figures.
+- **Do** let names wrap (up to three lines on shelf cards) instead of truncating them.
+- **Do** put a WhatsApp link wherever a customer might hesitate (perfume window, empty descriptions, checkout errors).
+- **Do** keep every tap target at least 44px and text at 4.5:1 or better against its real background.
+- **Do** honour reduced motion and the owner's motion setting (full, gentle, off).
 
 ### Don't:
-- **Don't** use the small heading line as a separate label, or set it in capitals.
-- **Don't** fade, hide, delay or slide away a price or an Add to bag button.
-- **Don't** make perfumes turn by themselves.
-- **Don't** tint, filter or recolour an uploaded product photo.
-- **Don't** present a stand-in bottle as a photo of the real product.
-- **Don't** fill the first screen with a picture and only a "Shop now" link.
-- **Don't** add another accent colour or a third typeface.
-- **Don't** bring the storefront's large cards and overlaps into the admin panel. It shares colour and type only.
+- **Don't** put a gold button on a light surface or a copper button on night, and don't add a third accent colour.
+- **Don't** fade, delay or move a price or an Add to bag button for an animation.
+- **Don't** play the intro on a return visit or on any link into the site.
+- **Don't** tint or filter an uploaded product photo, or present a drawn bottle as a photo.
+- **Don't** set the small line of a heading in capitals or as a standalone label.
+- **Don't** invent reviews, scarcity, counts or claims; "Only N left" comes from real stock.
+- **Don't** let a message, pop-up or sticky bar cover a price, a total or an Add button.
+- **Don't** bring the storefront's night shop, stone panels or display type into the admin panel.

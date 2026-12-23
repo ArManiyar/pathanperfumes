@@ -50,15 +50,17 @@ export function createOtpService({
     await repo.retireActive(userId, purpose, t);
     await repo.insert({ id, userId, purpose, channel, destination, codeHash: hash(id, code), expiresAt: new Date(t.getTime() + ttlMs) });
 
+    let via = channel === "email" ? "email" : "sms";
     try {
-      await deliver({ channel, destination, name, code, purpose, ttlMinutes: Math.round(ttlMs / 60_000) });
+      const result = await deliver({ channel, destination, name, code, purpose, ttlMinutes: Math.round(ttlMs / 60_000) });
+      if (result?.via) via = result.via;
     } catch (err) {
       await repo.consume(id, now()); // a code the person never received must not stay valid
       if (err instanceof HttpError) throw err;
       console.error("OTP delivery failed:", err.message);
       throw new HttpError(502, "We could not send the code. Please try again shortly");
     }
-    return { channel, destination, expiresAt: new Date(t.getTime() + ttlMs), resendAfterSeconds: cooldownMs / 1000 };
+    return { channel, via, destination, expiresAt: new Date(t.getTime() + ttlMs), resendAfterSeconds: cooldownMs / 1000 };
   }
 
   /** Check a code. Returns { channel, destination } of the code on success, throws 400 otherwise. */

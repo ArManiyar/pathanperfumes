@@ -5,7 +5,7 @@ import { inr, askUrl } from "../lib/catalog.js";
 
 /** Thank you: order number, what happens next, and where to follow it. Reached only right after placing an order. */
 export default function OrderPlaced() {
-  const { placed } = useStore();
+  const { placed, settings } = useStore();
   const { open } = useAuth();
   if (!placed) {
     return (
@@ -17,14 +17,17 @@ export default function OrderPlaced() {
     );
   }
   const a = placed.address || {};
+  const where = [a.name, a.line1, [a.city, a.state].filter(Boolean).join(", "), a.pincode].filter(Boolean).join(" · ");
   const express = placed.delivery === "express";
+  // The delivery time the owner set (Admin › Checkout), as the visitor saw it at checkout: "3–5 working days".
+  const days = (express ? settings.checkout?.express?.days || "1–2 working days" : settings.checkout?.standard?.days || "3–5 working days").trim();
   const steps = [
     ["Order placed", "Just now", true],
     placed.status === "confirmed"
       ? ["Confirmed", "Done. We are getting it ready", true]
       : ["Confirmed", "We check it and confirm, usually within a few hours", false],
     ["Packed and shipped", "You get the tracking number", false],
-    ["Delivered", express ? "In 1–2 working days" : "In 3–5 working days", false],
+    ["Delivered", /^\d/.test(days) ? `In ${days}` : days, false],
   ];
   return (
     <section className="page placed">
@@ -38,7 +41,7 @@ export default function OrderPlaced() {
           {" "}{placed.email ? <>We have emailed the details to <b>{placed.email}</b>.</> : null}</p>
         <ol className="tl">{steps.map(([t, d, on]) => <li key={t} className={on ? "on" : ""}><b>{t}</b><span>{d}</span></li>)}</ol>
         <div className="placed-meta">
-          <div><span className="k">Delivering to</span><span>{[a.name, a.line1, [a.city, a.state].filter(Boolean).join(", "), a.pincode].filter(Boolean).join(" · ")}</span></div>
+          {where && <div><span className="k">Delivering to</span><span>{where}</span></div>}
           <div><span className="k">Delivery</span><span>{express ? "Express" : "Standard"}{placed.giftWrap ? " · Gift wrapped" : ""}</span></div>
           {placed.giftNote && <div><span className="k">Card message</span><span>“{placed.giftNote}”</span></div>}
         </div>

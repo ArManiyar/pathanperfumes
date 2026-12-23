@@ -35,6 +35,66 @@ function Spray({ u, top }) {
  * `spray` adds the mist and droplets the product view plays; `vb` widens the frame so the spray has room.
  */
 export function Bottle({ p, spray = false, vb = "110 60 180 240", className = "bottle", label = true }) {
+  if (p.category === "attar") return <Flacon p={p} animate={spray} vb={vb} className={className} label={label} />;
+  return <SprayBottle p={p} spray={spray} vb={vb} className={className} label={label} />;
+}
+
+/**
+ * An attar: oil in a cut-glass flacon with a gold collar and a glass stopper whose dauber reaches into the oil. Attar is
+ * dabbed on, never sprayed, so `animate` (the product view) lifts the stopper aside, lets one drop fall from the dauber
+ * and sets the stopper back. Proportions vary a little per attar, like the bottles.
+ */
+function Flacon({ p, animate, vb, className, label }) {
+  const u = useId().replace(/:/g, "");
+  const L = lookOf(p);
+  const W = Math.round(L.w * 1.22), H = Math.round(L.h * 1.12), w2 = W / 2, top = 286 - H, sh = 286 - H * 0.46; // body width and height, top and shoulder
+  const oil = top + H * 0.3; // oil level
+  const tip = top + H * 0.42; // the dauber's tip, in the oil
+  const m = METAL[L.metal];
+  const monoW = Math.max(20, W / 4.4), monoH = monoW * 214 / 140;
+  const body = `M${200 - w2 + 6} 281L${200 - w2} ${sh}L${200 - w2 * 0.56} ${top}H${200 + w2 * 0.56}L${200 + w2} ${sh}L${200 + w2 - 6} 281Q200 290 ${200 - w2 + 6} 281Z`;
+  const fill = `M${200 - w2 + 10} 278L${200 - w2 + 5} ${sh + 2}L${200 - w2 * 0.6 + 3} ${oil}H${200 + w2 * 0.6 - 3}L${200 + w2 - 5} ${sh + 2}L${200 + w2 - 10} 278Q200 285 ${200 - w2 + 10} 278Z`;
+  return (
+    <svg className={className} viewBox={vb} style={{ overflow: "visible" }} {...(label ? { role: "img", "aria-label": `Illustration of an attar flacon of ${p.name}` } : { "aria-hidden": true })} focusable="false">
+      <defs>
+        <linearGradient id={`fg${u}`} x1={200 - w2} x2={200 + w2} y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#E9D3B4" stopOpacity=".9" /><stop offset=".3" stopColor="#FFF8EE" stopOpacity=".55" /><stop offset=".7" stopColor="#F4E3CC" stopOpacity=".35" /><stop offset="1" stopColor="#CDAE88" stopOpacity=".9" /></linearGradient>
+        <linearGradient id={`fo${u}`} x1="0" x2="0" y1={oil} y2="280" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#D99A3A" /><stop offset=".55" stopColor="#A9661C" /><stop offset="1" stopColor="#6E3A0E" /></linearGradient>
+        <linearGradient id={`fm${u}`} x1="0" x2="1" y1="0" y2="0"><Stops list={m} /></linearGradient>
+        <radialGradient id={`fs${u}`}><stop offset="0" stopColor="#000" stopOpacity=".55" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient>
+      </defs>
+      <ellipse cx="200" cy="289" rx={w2 * 1.2} ry="7" fill={`url(#fs${u})`} />
+      <path d={body} fill={`url(#fg${u})`} />
+      <path d={fill} fill={`url(#fo${u})`} />
+      <path d={`M${200 - w2 * 0.6 + 3} ${oil}H${200 + w2 * 0.6 - 3}`} stroke="#F2C878" strokeOpacity=".8" strokeWidth="2" />
+      <svg x={200 - monoW / 2} y={sh + (281 - sh) / 2 - monoH / 2} width={monoW} height={monoH} viewBox="30 20 140 214" opacity=".9">
+        <path d={STEM} fill={m[2]} /><path d={BOWL} fill={m[2]} />{DOTS.map((d) => <path key={d} d={d} fill={m[4]} />)}
+      </svg>
+      {/* The stopper: finial, neck and the glass dauber, one piece that lifts out. */}
+      <g className="stopper">
+        <rect x="197.6" y={top - 52} width="4.8" height={tip - top + 52} rx="2.4" fill="#FFF8EE" opacity=".75" stroke="#B48C62" strokeOpacity=".5" />
+        <path d={`M200 ${top - 92}C210 ${top - 78} 214 ${top - 66} 200 ${top - 52}C186 ${top - 66} 190 ${top - 78} 200 ${top - 92}Z`} fill={`url(#fm${u})`} />
+        <path d={`M197 ${top - 80}C194 ${top - 73} 194 ${top - 66} 196 ${top - 61}`} stroke="#FFF8DC" strokeOpacity=".75" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+        {animate && <path d={`M200 ${tip - 1}C203 ${tip + 4} 204 ${tip + 8} 200 ${tip + 10}C196 ${tip + 8} 197 ${tip + 4} 200 ${tip - 1}Z`} fill="#E3A548" className="bead" />}
+      </g>
+      {/* The facets and the collar sit over the dauber, so it reads as inside the glass. */}
+      <path d={`M${200 - w2 * 0.22} ${top + 2}L${200 - w2 * 0.3} 283M${200 + w2 * 0.22} ${top + 2}L${200 + w2 * 0.3} 283M${200 - w2} ${sh}H${200 + w2}`} stroke="#FFF6E6" strokeOpacity=".45" strokeWidth="1.3" />
+      <path d={`M${200 - w2 + 5} ${sh + 6}L${200 - w2 + 9} 270`} stroke="#fff" strokeOpacity=".75" strokeWidth="4" strokeLinecap="round" />
+      <path d={body} fill="none" stroke="#B48C62" strokeOpacity=".75" strokeWidth="1.5" />
+      <rect x="187" y={top - 22} width="26" height="23" rx="3.5" fill={`url(#fm${u})`} />
+      <path d={`M187 ${top - 15}H213M187 ${top - 8}H213`} stroke="#3A2A08" strokeOpacity=".45" />
+      <rect x="187" y={top - 22} width="26" height="3" rx="1.5" fill="#FFF8DC" opacity=".55" />
+      {animate && (
+        <>
+          {/* One drop leaves the lifted dauber and lands on the stage. */}
+          <path className="oil" d={`M262 ${tip - 64}C266 ${tip - 58} 267 ${tip - 54} 262 ${tip - 51}C257 ${tip - 54} 258 ${tip - 58} 262 ${tip - 64}Z`} fill="#E3A548" style={{ "--fall": `${289 - (tip - 51)}px` }} />
+          <ellipse className="gleam" cx="262" cy="289" rx="14" ry="3" fill="#F6D28A" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function SprayBottle({ p, spray, vb, className, label }) {
   const u = useId().replace(/:/g, "");
   const L = lookOf(p), W = L.w, H = L.h, x = 200 - W / 2, top = 286 - H, r = Math.min(18, W / 6);
   const g = GLASS[L.glass], m = METAL[L.metal];

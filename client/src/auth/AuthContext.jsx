@@ -28,6 +28,8 @@ async function postWithPassword(path, { password, ...body }, signedIn) {
 
 /** Where to come back to after signing in (for example the checkout), kept for this tab only. */
 const RETURN_KEY = "pp_return";
+/** Where sign-in will lead, without forgetting it. */
+export const peekReturn = () => { try { return sessionStorage.getItem(RETURN_KEY); } catch { return null; } };
 export const takeReturn = () => { try { const r = sessionStorage.getItem(RETURN_KEY); sessionStorage.removeItem(RETURN_KEY); return r; } catch { return null; } };
 function goTo(page, returnTo) {
   try { if (returnTo && !/^#(signin|signup|forgot|verify)$/.test(returnTo)) sessionStorage.setItem(RETURN_KEY, returnTo); } catch { /* storage unavailable */ }

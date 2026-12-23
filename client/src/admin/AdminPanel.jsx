@@ -457,12 +457,12 @@ function ProductForm({ product, sections = [], defaultSectionId = "", onClose, o
     <EditorModal title={product ? "Edit perfume" : "Add perfume"} sub={product ? product.name : "Its name, photo, notes, and each size with its price and stock."}
       formId="ed-product" saveLabel={product ? "Save changes" : "Add perfume"} busy={busy} blocked={pickingRef} onClose={onClose}>
       <form id="ed-product" className="pform ed-form" onSubmit={submit}>
-        <label>Name<input required maxLength={160} value={f.name} onChange={set("name")} /></label>
+        <label>Name<input required maxLength={160} value={f.name} onChange={set("name")} /><Warn text={textWarn(f.name)} /></label>
         <div className="pform-two">
           <label>Brand<input maxLength={120} value={f.brand} onChange={set("brand")} /></label>
           <label>Category<select value={f.category} onChange={set("category")}>{CATS.map((c) => <option key={c}>{c}</option>)}</select></label>
         </div>
-        <label>Description<textarea rows={3} maxLength={4000} value={f.description} onChange={set("description")} /></label>
+        <label>Description<textarea rows={3} maxLength={4000} value={f.description} onChange={set("description")} /><Warn text={textWarn(f.description, "description")} /></label>
         <label>Section
           <select value={f.sectionId} onChange={set("sectionId")}>
             <option value="">No section (shown under “More Perfumes”)</option>
@@ -640,6 +640,19 @@ const SRow = ({ p, children }) => (
   </li>
 );
 
+/** Gentle checks on words the owner types for the store; they warn, never block. */
+function textWarn(value, kind) {
+  const s = String(value || "").trim(); if (!s) return "";
+  if (/['’]S\b/.test(s) && s !== s.toUpperCase()) return "There is a capital S after the apostrophe. Did you mean ’s (as in “Abu’s”)?";
+  if (kind === "section") {
+    if (/^my\b/i.test(s)) return "Shoppers may read “My …” as their own list. Name it from their side, like “Our picks” or “Attars”.";
+    if (s.toLowerCase() === "saved") return "“Saved” is already the shopper’s own list of saved perfumes in the shop. Choose another name.";
+  }
+  if (kind === "description" && s.length < 12) return "Too short to show: the store leaves out descriptions under 12 characters. Write a sentence about how it smells, or leave it empty.";
+  return "";
+}
+const Warn = ({ text }) => (text ? <small className="adm-warn" role="status">{text}</small> : null);
+
 function Sections() {
   const [secs, setSecs] = useState(null);
   const [prods, setProds] = useState(null);
@@ -675,6 +688,7 @@ function Sections() {
         <input aria-label="New section name" maxLength={80} placeholder="New section name, e.g. Attars" value={name} onChange={(e) => setName(e.target.value)} style={{ maxWidth: 320 }} />
         <button className="btn btn-dark" disabled={busy || !name.trim()}>Add section</button>
       </form>
+      <Warn text={textWarn(name, "section")} />
       {err && <p className="adm-err" role="alert">{err}</p>}
 
       {(secs || []).map((sec, i) => (
@@ -685,6 +699,7 @@ function Sections() {
                 <input autoFocus aria-label="Section name" maxLength={80} value={rename.name} onChange={(e) => setRename({ ...rename, name: e.target.value })} style={{ maxWidth: 300 }} />
                 <button className="btn btn-dark" disabled={busy}>Save</button>
                 <button type="button" className="btn btn-outline" onClick={() => setRename(null)}>Cancel</button>
+                <Warn text={textWarn(rename.name, "section")} />
               </form>
             ) : (
               <div style={{ flex: 1, minWidth: 180 }}><b className="prod-name">{sec.name}</b><small>{sec.productCount} perfume{sec.productCount === 1 ? "" : "s"}{sec.productCount === 0 ? " · not shown in the store until it has one" : ""} · link <code>#shop-{sec.slug}</code></small></div>
@@ -895,10 +910,13 @@ function SlideForm({ slide, products, onClose, onSaved }) {
         </label>
         <label>Headline
           <input required maxLength={120} value={f.title} onChange={set("title")} placeholder={`e.g. ${hint.title}`} />
+          <Warn text={textWarn(f.title)} />
         </label>
         <div className="pform-two">
-          <label>Badge<input maxLength={40} value={f.badge} onChange={set("badge")} placeholder={`e.g. ${hint.badge || "NEW"}`} /></label>
-          <label>Small heading<input maxLength={60} value={f.eyebrow} onChange={set("eyebrow")} placeholder={`e.g. ${hint.eyebrow}`} /></label>
+          <label>Small heading<input maxLength={60} value={f.eyebrow} onChange={set("eyebrow")} placeholder={`e.g. ${hint.eyebrow}`} />
+            <small>The small line that starts the headline, e.g. &ldquo;Limited time offer&rdquo; then &ldquo;Flat 20% off on attars&rdquo;.</small></label>
+          <label>Badge<input maxLength={40} value={f.badge} onChange={set("badge")} placeholder={`e.g. ${hint.badge || "NEW"}`} />
+            <small>A short tag on the picture, like &ldquo;20% OFF&rdquo;. It is not repeated in the headline.</small></label>
         </div>
         <label>Description<input maxLength={200} value={f.subtitle} onChange={set("subtitle")} placeholder={hint.subtitle ? `e.g. ${hint.subtitle}` : ""} /></label>
 
@@ -1273,7 +1291,7 @@ function StoreDesign() {
             on={f.announce.enabled} onToggle={(v) => set("announce", "enabled", v)}>
             <div className="sd-prev" aria-hidden="true"><span className="sd-prev-k">Preview</span>
               <div className="sd-prev-bar"><span className={f.announce.link ? "u" : undefined}>{f.announce.text || "Your message appears here"}</span></div></div>
-            <label>Message<input maxLength={140} value={f.announce.text} onChange={field("announce", "text")} placeholder="Free delivery on orders over ₹1,000" required /></label>
+            <label>Message<input maxLength={140} value={f.announce.text} onChange={field("announce", "text")} placeholder="Free delivery on orders of ₹1,000 or more" required /></label>
             <label><span>Link<span className="sd-opt">optional</span></span><input maxLength={300} value={f.announce.link} onChange={field("announce", "link")} placeholder="#shop" />{linkHint}</label>
           </Feature>
 
@@ -1384,6 +1402,7 @@ function StoreDesign() {
                 <label>Email<input type="email" maxLength={254} value={bz.email} onChange={field("business", "email")} placeholder="hello@pathanperfumes.com" required /></label>
                 <label><span>Phone<span className="sd-opt">optional</span></span><input maxLength={30} value={bz.phone} onChange={field("business", "phone")} placeholder="+91 95385 17667" /><small>Leave empty to show the WhatsApp number.</small></label>
               </div>
+              <label><span>When you reply<span className="sd-opt">optional</span></span><input maxLength={80} value={bz.hours || ""} onChange={field("business", "hours")} placeholder="Mon–Sat, 10 am – 8 pm" /><small>Shown in the footer beside your number. Leave empty to show no hours.</small></label>
               <div className="pform-two">
                 <label><span>GSTIN<span className="sd-opt">optional</span></span><input maxLength={20} value={bz.gstin} onChange={field("business", "gstin")} /></label>
                 <label>Minimum age to order<input type="number" inputMode="numeric" min={13} max={21} step={1} value={bz.minAge} onChange={num("minAge")} /></label>

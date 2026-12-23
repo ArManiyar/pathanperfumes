@@ -4,8 +4,10 @@ import { Picture } from "./Bottle.jsx";
 import { Mark } from "./Logo.jsx";
 import { avgText, ratingText } from "./Stars.jsx";
 import { useStore } from "../store/Store.jsx";
-import { askUrl, bagCap, bagKey, firstVariant, inr, KIND, kindOf, panelOf, soldOut, sizesText } from "../lib/catalog.js";
+import { askUrl, bagCap, bagKey, firstVariant, hasNotes, inr, KIND, kindOf, panelOf, soldOut, sizesText } from "../lib/catalog.js";
 import { motionLevel } from "../lib/storeSettings.js";
+import { trust } from "../lib/content.js";
+import { SMELLS, finderWorks } from "../lib/scent.js";
 
 const EASE = "cubic-bezier(.22,1,.36,1)";
 const moving = () => motionLevel() === "full";
@@ -15,8 +17,11 @@ const TYPES = [["men", "Men"], ["women", "Women"], ["unisex", "Unisex"], ["attar
 const SORTS = [["featured", "Featured"], ["price", "Price: low to high"], ["-price", "Price: high to low"], ["name", "Name: A to Z"]];
 /** Search box and controls only appear once there are enough perfumes to need them. */
 const TOOLS_FROM = 4;
+/** The filter slug for the visitor's saved perfumes (#shop-saved). */
+const SAVED = "saved";
 
 /** Lower case with accents removed, so "Oud" finds "oūd" and "OUD". */
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const haystack = (p) => fold([p.name, p.brand, KIND[p.category], p.category, ...p.notes.Top, ...p.notes.Heart, ...p.notes.Base].join(" "));
 /** Every word typed must appear somewhere in the perfume's name, brand, kind or notes. */
@@ -62,6 +67,9 @@ function useNightTone(ref) {
   }, [ref]);
 }
 
+/** One note from each stage (top, heart, base), so the shelf can be read for oud, rose or saffron without opening every bottle. */
+const keyNotes = (p) => ["Top", "Heart", "Base"].map((t) => p.notes[t][0]).filter(Boolean).join(" · ");
+
 /** One perfume on the stone wall: picture panel, kind, name, size, price, and Add (or − n + once it is in the bag). */
 function Card({ p, featured }) {
   const { openProduct, add, qtyOf, setQty, saved, toggleSaved } = useStore();
@@ -74,11 +82,13 @@ function Card({ p, featured }) {
   const tag = out ? "Sold out" : left ? `Only ${left} left` : null;
   return (
     <article className={`card${out ? " out" : ""}`} data-panel={panelOf(p)} data-photo={p.image ? "" : undefined}>
-      <div className="media"><Picture p={p} eager={featured} />{!p.image && <span className="art-note">Illustration</span>}</div>
+      <div className="media"><Picture p={p} eager={featured} /></div>
       <button type="button" className="open" onClick={() => openProduct(p.id)} aria-label={`View ${p.name}, ${kindOf(p)}`} />
       <div className="top">
-        {tag && <span className={`tag${left ? " warm" : ""}`}>{tag}</span>}
-        <span className="grow" />
+        <span className="tl">
+          {tag && <span className={`tag${left ? " warm" : ""}`}>{tag}</span>}
+          {!p.image && <span className="art-note">Illustration</span>}
+        </span>
         <button type="button" className="heart" aria-pressed={isSaved} aria-label={isSaved ? `Remove ${p.name} from saved` : `Save ${p.name} for later`} onClick={() => toggleSaved(p)}>
           <Icon name="heart" fill={isSaved ? "currentColor" : "none"} />
         </button>
@@ -86,12 +96,13 @@ function Card({ p, featured }) {
       <div className="info">
         <div className="meta">
           <span className="kicker">{kindOf(p)}{p.rating && <span className="rate" aria-label={`, rated ${ratingText(p.rating)}`}><span aria-hidden="true"> · ★ {avgText(p.rating.avg)} ({p.rating.count})</span></span>}</span>
-          <h3 title={p.name}>{p.name}</h3>
+          <h3>{p.name}</h3>
           <span className="sub">{[p.brand, sizesText(p)].filter(Boolean).join(" · ")}</span>
-          <span className="price">{many && "from "}{inr(p.price)}</span>
+          {keyNotes(p) && <span className="nts">{keyNotes(p)}</span>}
         </div>
+        <span className="price">{many && <small>from </small>}{inr(p.price)}</span>
         {out ? null : many ? (
-          <button type="button" className="add" onClick={() => openProduct(p.id)} aria-label={`Choose a size of ${p.name}`}><Icon name="plus" /></button>
+          <button type="button" className="add add--txt" onClick={() => openProduct(p.id)} aria-label={`Choose a size of ${p.name}`}>Choose size</button>
         ) : inBag ? (
           <div className="step" role="group" aria-label={`${p.name} in your bag`}>
             <button type="button" onClick={() => setQty(bagKey(v), inBag - 1)} aria-label={inBag === 1 ? `Remove ${p.name} from your bag` : `Remove one ${p.name}`}><Icon name="minus" /></button>
@@ -99,10 +110,19 @@ function Card({ p, featured }) {
             <button type="button" onClick={() => add(p, v, 1, { quiet: true })} disabled={inBag >= bagCap(v)} aria-label={`Add another ${p.name}, ${inBag} in your bag`}><Icon name="plus" /></button>
           </div>
         ) : (
-          <button type="button" className="add" onClick={() => add(p, v)} aria-label={`Add ${p.name} to bag`}><Icon name="plus" /></button>
+          <button type="button" className="add add--txt" onClick={() => add(p, v)} aria-label={`Add ${p.name} to bag`}><Icon name="plus" size={18} />Add</button>
         )}
       </div>
     </article>
+  );
+}
+
+/** On phones the promises sit in the shelf after its first rows, so bottles come first; wider screens show the strip above the shop. */
+function Promises({ freeOver }) {
+  return (
+    <aside className="promises" aria-label="Our promises">
+      <ul>{trust(freeOver).map((t) => <li key={t.title}><Icon name={t.icon} size={20} /><span><b>{t.title}</b> {t.sub}</span></li>)}</ul>
+    </aside>
   );
 }
 
@@ -110,8 +130,8 @@ function AskCell() {
   return (
     <aside className="card askc">
       <span className="ring"><Mark /></span>
-      <div><span className="ital">Not sure what suits you?</span><span className="big">Just ask us</span>
-        <span className="small">Tell us a scent you love, or who it is for. We will help you choose.</span></div>
+      <div><span className="ital">Not what you were after?</span><span className="big">Ask us</span>
+        <span className="small">Tell us a scent you love, or who it is for, and we will suggest a few.</span></div>
       <a className="gold-btn" href={askUrl()} target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>
     </aside>
   );
@@ -151,25 +171,52 @@ function useTilt(grid) {
 }
 
 export default function Shop({ hash }) {
-  const { sections, products, ready, demo } = useStore();
+  const { sections, products, ready, demo, saved, settings, openFinder } = useStore();
   const shop = useRef(null), grid = useRef(null), seg = useRef(null);
   useNightTone(shop);
   useTilt(grid);
 
   // Filters are the owner's sections ("Best Sellers", "Attars", …), plus search, type, sort and in-stock.
   // The hash carries them all (#shop-attar?q=oud&sort=price), so a link opens on the same results.
-  const filters = sections.length > 1 ? [{ slug: "", name: "All" }, ...sections] : [];
+  // "Saved" joins them once something is saved, for guests too, so a heart always leads somewhere.
+  const savedList = products.filter((p) => saved.includes(p.id));
+  const mine = savedList.length ? [{ slug: SAVED, name: `Saved · ${savedList.length}`, products: savedList }] : [];
+  const filters = sections.length > 1 || mine.length ? [{ slug: "", name: "All" }, ...(sections.length > 1 ? sections : []), ...mine] : [];
   const [filter, setFilter] = useState("");
   const [q, setQ] = useState("");
   const [qDeb, setQDeb] = useState("");
   const [type, setType] = useState("");
   const [sort, setSort] = useState("featured");
   const [stockOnly, setStockOnly] = useState(false);
+  // The type, stock and sort controls sit behind one "Filters" button, so the sticky bar stays one quiet row.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const ffilt = useRef(null);
   const touched = useRef(false);
+  // An open panel folds away once the visitor scrolls on to the perfumes (or presses Escape). Picking keeps it open, so a
+  // type and "In stock" can be combined; the scroll mark resets after each pick, because a shorter shelf can move the page.
+  const openedAt = useRef(0);
+  const closeMore = (refocus) => {
+    setMoreOpen(false);
+    if (refocus || document.getElementById("fopts")?.contains(document.activeElement)) ffilt.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (!moreOpen) return;
+    openedAt.current = window.scrollY;
+    const onScroll = () => { if (Math.abs(window.scrollY - openedAt.current) > 140) closeMore(false); };
+    const onKey = (e) => { const a = document.activeElement;
+      if (e.key === "Escape" && (a === document.body || document.querySelector(".fbar")?.contains(a))) closeMore(a !== document.body); };
+    window.addEventListener("scroll", onScroll, { passive: true }); window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("keydown", onKey); };
+  }, [moreOpen]);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const t = setTimeout(() => { openedAt.current = window.scrollY; }, 450);
+    return () => clearTimeout(t);
+  }, [type, stockOnly, sort, moreOpen]);
   useEffect(() => {
     const st = parseShopHash(hash);
     if (!st || !ready || (!st.slug && !st.hasQuery)) return; // plain #shop just scrolls (App does that)
-    const slug = sections.some((s) => s.slug === st.slug) ? st.slug : "";
+    const slug = sections.some((s) => s.slug === st.slug) || st.slug === SAVED ? st.slug : "";
     setFilter(slug); setQ(st.q); setQDeb(st.q); setType(st.type); setSort(st.sort); setStockOnly(st.stock);
     requestAnimationFrame(() => shop.current?.scrollIntoView());
   }, [hash, ready, sections]);
@@ -186,7 +233,9 @@ export default function Shop({ hash }) {
     history.replaceState(null, "", window.location.pathname + window.location.search + shopHash({ slug: filter, q: qDeb, type, sort, stock: stockOnly }));
   }, [filter, qDeb, type, sort, stockOnly]);
 
-  const current = filter && sections.find((s) => s.slug === filter);
+  // Unsaving the last perfume while looking at "Saved" goes back to everything rather than an empty shelf.
+  useEffect(() => { if (filter === SAVED && ready && !savedList.length) setFilter(""); }, [filter, ready, savedList.length]);
+  const current = filter && (filter === SAVED ? { slug: SAVED, name: "Saved", products: savedList } : sections.find((s) => s.slug === filter));
   const base = current ? current.products : products;
   const words = fold(qDeb).split(/\s+/).filter(Boolean);
   const active = words.length > 0 || Boolean(type) || sort !== "featured" || stockOnly;
@@ -195,14 +244,33 @@ export default function Shop({ hash }) {
   const cats = new Set(base.map((p) => p.category));
   const types = TYPES.filter(([k]) => cats.has(k) || k === type);
   const tools = products.length >= TOOLS_FROM;
-  const featuredId = !current && !active && list.length >= 5 ? list[0].id : null;
-  const items = [...list.map((p) => ({ key: p.id, p })), ...(!current || active ? [{ key: "_ask" }] : [])];
+  // The big card goes to the first perfume with notes, so the most space carries the most to read; it leads the shelf.
+  const featuredId = !current && !active && list.length >= 5 ? list.find(hasNotes)?.id || null : null;
+  const shelf = featuredId ? [list.find((p) => p.id === featuredId), ...list.filter((p) => p.id !== featuredId)] : list;
+  const items = [...shelf.map((p) => ({ key: p.id, p })), ...(current || active ? [{ key: "_ask" }] : [])]; // the help card above the shop covers the full shelf
+  if (settings.sections?.trust !== false) items.splice(Math.min(featuredId ? 3 : 4, shelf.length), 0, { key: "_trust" });
 
-  const pick = (slug, btn) => {
-    flip();
-    setFilter(slug);
-    const sg = seg.current; if (sg && btn) sg.scrollTo({ left: btn.offsetLeft - (sg.clientWidth - btn.offsetWidth) / 2, behavior: "smooth" });
-  };
+  // A search that finds nothing, for a note we know ("jasmine"): name its family and the notes of that family the shelf does carry.
+  const near = (() => {
+    if (!active || list.length || !words.length) return null;
+    const said = fold(qDeb.trim());
+    const fam = SMELLS.find((s) => s.words.includes(said));
+    if (!fam) return null;
+    const pool = base.filter((p) => (!type || p.category === type) && (!stockOnly || !soldOut(p)));
+    const notes = fam.words.filter((w) => w !== said)
+      .map((w) => [w, pool.filter((p) => [...p.notes.Top, ...p.notes.Heart, ...p.notes.Base].some((n) => new RegExp(`\\b${w}\\b`, "i").test(n))).length])
+      .filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    return { fam, notes };
+  })();
+  const searchFor = (w) => { flip(); setQ(w); setQDeb(w); };
+  const finder = ready && finderWorks(products, demo);
+
+  const pick = (slug) => { flip(); setFilter(slug); };
+  // The chosen collection is centred in its row however it was chosen (a tap, a link, "See saved"), so it is never off-screen.
+  useEffect(() => {
+    const sg = seg.current, btn = sg?.querySelector(".chip.on");
+    if (sg && btn) sg.scrollTo({ left: btn.offsetLeft - (sg.clientWidth - btn.offsetWidth) / 2, behavior: moving() ? "smooth" : "auto" });
+  }, [filter, filters.length]);
   const clearAll = () => { flip(); setQ(""); setQDeb(""); setType(""); setSort("featured"); setStockOnly(false); };
 
   // Filter change: cards that stay glide from where they were; new ones fade up. Transform and opacity only.
@@ -240,8 +308,8 @@ export default function Shop({ hash }) {
   return (
     <section id="shop" className="shop" ref={shop} aria-labelledby="shop-h">
       <div className="sh">
-        <h2 id="shop-h"><span className="it">The collection</span><span className="big2">{current ? current.name : "All perfumes"}</span></h2>
-        <p>Tap any bottle to see it spray, and what it smells of.</p>
+        <h2 id="shop-h"><span className="it">Browse</span><span className="big2">{current ? current.name : "all perfumes"}</span></h2>
+        <p>Tap any perfume to see what it smells of.</p>
       </div>
       {(filters.length > 0 || tools) && (
         <div className="fbar">
@@ -249,7 +317,7 @@ export default function Shop({ hash }) {
             <div className="fin">
               <div id="seg" ref={seg} role="group" aria-label="Filter by collection">
                 {filters.map((f) => (
-                  <button key={f.slug} type="button" className={`chip${filter === f.slug ? " on" : ""}`} aria-pressed={filter === f.slug} onClick={(e) => pick(f.slug, e.currentTarget)}>{f.name}</button>
+                  <button key={f.slug} type="button" className={`chip${filter === f.slug ? " on" : ""}`} aria-pressed={filter === f.slug} onClick={() => pick(f.slug)}>{f.name}</button>
                 ))}
               </div>
               {!tools && <span id="count" aria-live="polite">{countText}</span>}
@@ -259,11 +327,15 @@ export default function Shop({ hash }) {
             <div className="fin ftools">
               <div className="fsearch" role="search">
                 <Icon name="search" size={18} />
-                <input type="search" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, brand or note"
+                <input type="search" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} placeholder="Name, brand or note"
                   aria-label="Search perfumes by name, brand or note" enterKeyHint="search" autoComplete="off" spellCheck={false} />
                 {q && <button type="button" className="fclear" onClick={() => { flip(); setQ(""); setQDeb(""); }} aria-label="Clear search"><Icon name="close" size={16} /></button>}
               </div>
-              <div className="fopts">
+              <button type="button" ref={ffilt} className={`pill ffilt${type || stockOnly || sort !== "featured" ? " on" : ""}`} aria-expanded={moreOpen} aria-controls="fopts" onClick={() => setMoreOpen((o) => !o)}>
+                Filters{[type, stockOnly, sort !== "featured"].filter(Boolean).length ? ` · ${[type, stockOnly, sort !== "featured"].filter(Boolean).length}` : ""}
+                <Icon name="chevron" size={16} />
+              </button>
+              <div className={`fopts${moreOpen ? " open" : ""}`} id="fopts">
                 {types.length > 1 && (
                   <div className="ftype" role="group" aria-label="Type of fragrance">
                     {types.map(([k, label]) => (
@@ -286,16 +358,24 @@ export default function Shop({ hash }) {
       )}
       <div className="gw">
         {active && !list.length && (
-          <p className="shop-empty shop-none">
-            {words.length ? <>Nothing matches “{qDeb.trim()}”{type || stockOnly ? " with these filters" : ""}</> : "Nothing matches these filters"}{current ? ` in ${current.name}` : ""}.{" "}
-            <button type="button" className="linkbtn" onClick={clearAll}>Clear filters</button> or ask us below.
-          </p>
+          <div className="shop-empty shop-none">
+            <p>{words.length ? <>Nothing matches “{qDeb.trim()}”{type || stockOnly ? " with these filters" : ""}</> : "Nothing matches these filters"}{current ? ` in ${current.name}` : ""}.{" "}
+              <button type="button" className="linkbtn" onClick={clearAll}>Clear filters</button> or ask us below.</p>
+            {near && (
+              <p className="near">
+                {near.notes.length
+                  ? <>{cap(qDeb.trim())} is a {near.fam.say} note. On our shelf: {near.notes.map(([w, n], i) => <span key={w}>{i ? " " : ""}<button type="button" className="pill near-pill" onClick={() => searchFor(w)}>{cap(w)} <span className="note-n">{n}</span></button></span>)}</>
+                  : <>{cap(qDeb.trim())} is a {near.fam.say} note.</>}
+                {finder && <>{" "}<button type="button" className="linkbtn" onClick={openFinder}>Or find your scent in 3 questions</button></>}
+              </p>
+            )}
+          </div>
         )}
         {!base.length ? <p className="shop-empty">Our collection is being updated. Please check back soon.</p> : (
           <div id="grid" ref={grid} className={ready ? "" : "loading"}>
             {items.map((it) => (
-              <div key={it.key} data-key={it.key} className={`cell${it.p && it.p.id === featuredId ? " feat" : ""}${it.p && soldOut(it.p) ? " out" : ""}${it.key === "_ask" ? " ask" : ""}`}>
-                {it.p ? <Card p={it.p} featured={it.p.id === featuredId} /> : <AskCell />}
+              <div key={it.key} data-key={it.key} className={`cell${it.p && it.p.id === featuredId ? " feat" : ""}${it.p && soldOut(it.p) ? " out" : ""}${it.key === "_ask" ? " ask" : ""}${it.key === "_trust" ? " trustcell" : ""}`}>
+                {it.p ? <Card p={it.p} featured={it.p.id === featuredId} /> : it.key === "_trust" ? <Promises freeOver={settings.checkout?.standard?.freeOver ?? 999} /> : <AskCell />}
               </div>
             ))}
           </div>

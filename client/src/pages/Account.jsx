@@ -102,7 +102,7 @@ function DeleteAccount({ onCancel, onDone }) {
   const run = (fn) => async (e) => { e.preventDefault(); setBusy(true); setError(""); try { await fn(new FormData(e.currentTarget)); } catch (err) { setError(err.message); } finally { setBusy(false); } };
   const onPassword = run(async (f) => {
     const info = await auth.requestDelete(f.get("password"));
-    setNotice(`For your safety we sent a code to ${info.destination}. Enter it to delete your account.`);
+    setNotice(`For your safety we sent a code${info.via === "whatsapp" ? " on WhatsApp" : ""} to ${info.destination}. Enter it to delete your account.`);
     setCode(""); setStep("code");
   });
   const onCode = run(async () => {

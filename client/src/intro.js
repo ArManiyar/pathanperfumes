@@ -1,29 +1,43 @@
-// Opening intro, every time the site loads (styles and markup in index.html):
-//  1. On the dark screen, perfume pictures are dealt one by one onto a pile in the middle, quickening as they go, while a
-//     small count at the right edge runs to 100. Product photos uploaded in the admin come first; the shop's own bottle
-//     renders fill in when there are too few.
+// Opening intro, once: the full sequence plays on a visitor's first visit to the plain home page (styles and markup in index.html):
+//  1. On the dark screen, perfume pictures are dealt one by one onto a pile in the middle, quickening as they go.
+//     Product photos uploaded in the admin come first; the shop's own bottle renders fill in when there are too few.
 //  2. The cards slip away and, from where the pile stood, the background opens out to fill the screen: black, with dark
 //     panels edged in thin gold lines (drawn in index.html), whose lines then draw themselves in.
 //  3. On it the logo writes itself: the P, its dots, the name and پٹھان پرفیومز.
-// `introDone` resolves when the logo has finished and been seen, when the visitor skips (button or Escape), or at once for
-// people who ask for reduced motion (they get the finished logo, still); main.jsx then takes the splash away.
+// Every other arrival gets the finished logo, still, for only as long as the store takes to paint: a returning visitor,
+// any link into the site (#perfume-…, #checkout, #shop-…, a shared link), the owner's motion set to off, or a device that
+// asks for reduced motion. Nobody waits for the intro twice, and nobody following a link waits for it at all.
+// `introDone` resolves when the logo has finished and been seen, when the visitor skips (button or Escape), or at once on
+// the quick path; main.jsx then takes the splash away.
 
 import { imgUrl } from "./lib/media.js";
 
 const API = import.meta.env.VITE_API_URL || "";
-const MAX = 14; // product photos at most
-const MIN = 10; // pictures dealt, at least
+// About 3 s from first paint to the store: a short deal, the room opening, the logo writing itself.
+const MAX = 7; // product photos at most
+const MIN = 6; // pictures dealt, at least
 const RENDERS = ["tall-light", "round-dark", "square-light", "dark-dark", "round-light", "square-dark", "dark-light", "tall-dark", "round-light", "house"];
-const HOLD = 600; // let the finished logo be seen before it fades
-const LIMIT = 14000; // never keep anyone from the store if something stalls
+const HOLD = 350; // let the finished logo be seen before it fades
+const LIMIT = 5000; // never keep anyone from the store if something stalls
+
+const SEEN = "pp_intro_seen";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+/** The full intro is for a first visit that starts on the home page itself, with motion allowed. */
+function wantsFullIntro() {
+  if (stored(SEEN)) return false;
+  if (window.location.hash.replace(/^#/, "")) return false;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  try { if (JSON.parse(stored("pp_design"))?.motion === "off") return false; } catch { /* no cached settings yet */ }
+  return true;
+}
 const ease = "cubic-bezier(.16, 1, .3, 1)";
 
 async function productPhotos() {
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 800);
+    const t = setTimeout(() => ctrl.abort(), 450);
     const res = await fetch(`${API}/api/products?limit=50`, { signal: ctrl.signal });
     clearTimeout(t);
     if (!res.ok) return [];
@@ -42,17 +56,15 @@ function load(src, className = "") {
   img.className = className;
   img.src = src;
   const ready = img.decode().then(() => img, () => null);
-  return Promise.race([ready, wait(1600).then(() => (img.complete && img.naturalWidth ? img : null))]);
+  return Promise.race([ready, wait(700).then(() => (img.complete && img.naturalWidth ? img : null))]);
 }
 
 async function play(splash, skip, isSkipped) {
   const stack = splash.querySelector(".splash-stack");
   const bg = splash.querySelector(".splash-bg");
-  const count = splash.querySelector(".splash-count");
   const pause = (ms) => Promise.race([wait(ms), skip]);
 
   splash.classList.add("is-dealing");
-  count.textContent = "0";
   const photos = (await productPhotos()).slice(0, MAX).map((src) => ({ src, kind: "photo" }));
   const fill = RENDERS.slice(0, Math.max(0, MIN - photos.length)).map((n) => ({ src: `/art/${n}.webp`, kind: "render" }));
   // Spread the renders through the product photos rather than bunching them at the end.
@@ -64,7 +76,7 @@ async function play(splash, skip, isSkipped) {
   //    stalling the rhythm. The last card lands straight.
   const dealt = [];
   for (let i = 0; i < pending.length && !isSkipped(); i++) {
-    const img = await Promise.race([pending[i], skip.then(() => null), wait(dealt.length ? 240 : 1600).then(() => null)]);
+    const img = await Promise.race([pending[i], skip.then(() => null), wait(dealt.length ? 160 : 700).then(() => null)]);
     if (img && !isSkipped()) {
       const last = i === pending.length - 1;
       const side = dealt.length % 2 ? 1 : -1;
@@ -79,17 +91,16 @@ async function play(splash, skip, isSkipped) {
           { opacity: 1, offset: 0.13 }, // opaque almost at once, so two photos never show through each other
           { transform: img.dataset.rest, opacity: 1 },
         ],
-        { duration: 560, easing: ease, fill: "forwards" }
+        { duration: 440, easing: ease, fill: "forwards" }
       );
       dealt.push(img);
       if (dealt.length > 6) dealt.shift().remove(); // buried under the pile; nothing to paint
     }
-    count.textContent = String(Math.round(((i + 1) / pending.length) * 100));
     const p = pending.length > 1 ? i / (pending.length - 1) : 1;
-    await pause(Math.round(280 - 150 * Math.sqrt(p)));
+    await pause(Math.round(190 - 100 * Math.sqrt(p))); // 190 ms quickening to 90 ms
   }
   if (isSkipped()) return;
-  await pause(420); // the last card settles and is seen
+  await pause(220); // the last card settles and is seen
   if (isSkipped()) return;
 
   // 2. The pile slips away and the background opens out from the card's place to the whole screen.
@@ -101,15 +112,15 @@ async function play(splash, skip, isSkipped) {
   splash.classList.remove("is-dealing");
   dealt.forEach((img, i) =>
     img.animate([{ transform: img.dataset.rest, opacity: 1 }, { transform: `${img.dataset.rest} scale(.94)`, opacity: 0 }],
-      { duration: 300, delay: (dealt.length - 1 - i) * 25, easing: "cubic-bezier(.5, 0, .75, 0)", fill: "forwards" }));
+      { duration: 240, delay: (dealt.length - 1 - i) * 20, easing: "cubic-bezier(.5, 0, .75, 0)", fill: "forwards" }));
   bg.animate(
     [
       { clipPath: `inset(${card.top}px ${innerWidth - card.right}px ${innerHeight - card.bottom}px ${card.left}px round 6px)`, opacity: 1 },
       { clipPath: "inset(0px 0px 0px 0px round 0px)", opacity: 1 },
     ],
-    { duration: 950, delay: 120, easing: "cubic-bezier(.76, 0, .24, 1)", fill: "forwards" }
+    { duration: 720, delay: 80, easing: "cubic-bezier(.76, 0, .24, 1)", fill: "forwards" }
   );
-  await pause(700); // the lines and the logo start while the background is still opening
+  await pause(440); // the lines and the logo start while the background is still opening
   if (isSkipped()) return;
   stack.remove();
 
@@ -123,9 +134,9 @@ async function play(splash, skip, isSkipped) {
 function start() {
   const splash = document.getElementById("splash");
   if (!splash) return Promise.resolve();
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    splash.classList.add("is-brand");
-    return wait(400);
+  if (!wantsFullIntro()) {
+    splash.classList.add("is-brand", "is-quick"); // the finished logo, still, until the store has painted
+    return Promise.resolve();
   }
 
   let skipped = false;
@@ -135,9 +146,13 @@ function start() {
     onKey = (e) => { if (e.key === "Escape") go(); };
     window.addEventListener("keydown", onKey);
     splash.querySelector(".splash-skip")?.addEventListener("click", go, { once: true });
+    splash.addEventListener("pointerdown", go, { once: true }); // a tap anywhere on the intro skips it
   });
   return Promise.race([play(splash, skip, () => skipped).catch(() => {}), skip, wait(LIMIT)])
-    .finally(() => window.removeEventListener("keydown", onKey));
+    .finally(() => {
+      window.removeEventListener("keydown", onKey);
+      try { localStorage.setItem(SEEN, "1"); } catch { /* storage unavailable: they may see it again */ }
+    });
 }
 
 export const introDone = start();

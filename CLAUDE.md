@@ -50,5 +50,5 @@ Health check: `GET /api/hello` reports whether the database is connected. The RE
 ## Design and product context
 
 - `PRODUCT.md`: audiences, positioning, and operating context (rupees formatted `en-IN`, Indian addresses with 6-digit pincodes, WhatsApp-led help).
-- `DESIGN.md`: the visual system (copper/cocoa palette, Libre Caslon display type, overlapping card layout). Follow its tokens for UI work.
+- `DESIGN.md`: the visual system (cream and copper by day, night and gold over the shop, Cormorant Garamond display with Hanken Grotesk text, perfumes on stone panels). Follow its tokens for UI work.
 - `.claude/skills/impeccable` and `.claude/agents/impeccable-*` hold the project's design workflow, with state under `.impeccable/`.
