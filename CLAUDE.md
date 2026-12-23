@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Pathan Perfumes (pathanperfumes.com) is an Indian online perfume and attar store. It has two separate npm packages: `client/` (React 18 + Vite, plain JSX, no router library) and `server/` (Express 4, ES modules, Node 18+, MySQL 8 via `mysql2`). README.md is the main reference for the API, environment variables, deployment and the account, payment and security rules. Read it before changing auth, orders or payments.
+Pathan Perfumes (pathanperfumes.com) is an Indian online perfume and attar store. It has two separate npm packages: `client/` (React 18 + Vite, plain JSX, no router library) and `server/` (Express 4, ES modules, Node 20+, MySQL 8 via `mysql2`). README.md is the main reference for the API, environment variables, deployment and the account, payment and security rules. Read it before changing auth, orders or payments.
 
 ## Commands
 

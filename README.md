@@ -1,7 +1,7 @@
 # pathanperfumes.com (React + Node/Express + MySQL)
 
 ```
-React (Vite)  ──►  Express API (Node 18+)  ──►  MySQL 8 (any external host, or local Docker)
+React (Vite)  ──►  Express API (Node 20+)  ──►  MySQL 8 (any external host, or local Docker)
  client/             server/                      server/src/db/migrations/*.sql
 ```
 
