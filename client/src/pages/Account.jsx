@@ -5,14 +5,20 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import { useStore } from "../store/Store.jsx";
 import MyOrders from "../auth/MyOrders.jsx";
 import { CodeBoxes, firstName } from "./Auth.jsx";
-import { inr, kindOf, panelOf } from "../lib/catalog.js";
+import { useSignOut } from "../components/Chrome.jsx";
+import { askUrl, inr, kindOf, panelOf } from "../lib/catalog.js";
 
-/** Your account: orders and their progress, saved perfumes, details, the admin way in, sign out and delete account. */
-export default function Account({ focusOrders }) {
+/** The signed-in customer's page: a side list (who they are, Orders / Saved / Details, help, sign out) beside the chosen panel. Orders and their progress, saved perfumes, details, the admin way in, sign out and delete account. */
+export default function Account({ focusOrders, openTab = "orders" }) {
   const { user, checked, open } = useAuth();
-  const [tab, setTab] = useState("orders");
+  const signOut = useSignOut();
+  const [tab, setTab] = useState(openTab);
+  useEffect(() => setTab(openTab), [openTab]);
   const [deleting, setDeleting] = useState(false);
-  useEffect(() => { if (checked && !user && !deleting) open("signin", focusOrders ? "#orders" : "#account"); }, [checked, user]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [counts, setCounts] = useState({ orders: 0 });
+  const { saved, byId } = useStore();
+  const savedCount = saved.filter(byId).length;
+  useEffect(() => { if (checked && !user && !deleting) open("signin", focusOrders ? "#orders" : openTab === "saved" ? "#saved" : "#account"); }, [checked, user]); // eslint-disable-line react-hooks/exhaustive-deps
   if (deleting === "done") {
     return (
       <section className="page"><div className="narrow">
@@ -25,21 +31,45 @@ export default function Account({ focusOrders }) {
   if (!user && deleting) return <section className="page"><div className="narrow"><p className="hint" role="status">Deleting your account…</p></div></section>;
   if (!user) return <section className="page"><div className="narrow"><p className="hint" role="status">Checking your account…</p></div></section>;
 
+  const panels = [
+    ["orders", "Orders", "bag", counts.orders],
+    ["saved", "Saved", "heart", savedCount],
+    ["details", "Details", "user", 0],
+  ];
+  const title = { orders: "Orders", saved: "Saved perfumes", details: "Your details" }[tab];
+  const onKey = (e) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const i = (panels.findIndex(([k]) => k === tab) + step + panels.length) % panels.length;
+    setTab(panels[i][0]);
+    document.getElementById(`acc-t-${panels[i][0]}`)?.focus();
+  };
+
   return (
     <section className="page account">
-      <div className="acc-wrap">
-        <header className="acc-head">
-          <span className="avatar" aria-hidden="true">{firstName(user.name).slice(0, 1).toUpperCase() || "P"}</span>
-          <h1 className="ph"><span className="it">Hello, {firstName(user.name) || "friend"}</span><span className="big2">Your account</span></h1>
-          {user.role === "admin" && <a className="cbtn acc-admin" href="#admin"><Icon name="grid" size={18} />Admin panel</a>}
-        </header>
-        <div className="acc-tabs" role="tablist" aria-label="Your account">
-          {[["orders", "Orders"], ["saved", "Saved"], ["details", "Details"]].map(([k, t]) => (
-            <button key={k} type="button" role="tab" id={`acc-t-${k}`} aria-controls={`acc-p-${k}`} aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{t}</button>
-          ))}
-        </div>
-        <div className="acc-panel" role="tabpanel" id={`acc-p-${tab}`} aria-labelledby={`acc-t-${tab}`}>
-          {tab === "orders" && <MyOrders />}
+      <div className="acc">
+        <aside className="acc-side">
+          <div className="acc-who">
+            <span className="avatar" aria-hidden="true">{firstName(user.name).slice(0, 1).toUpperCase() || "P"}</span>
+            <div><b>{user.name || "Signed in"}</b>{(user.email || user.phone) && <span>{user.email || user.phone}</span>}</div>
+          </div>
+          <div className="acc-nav" role="tablist" aria-label="Your account" aria-orientation="vertical" onKeyDown={onKey}>
+            {panels.map(([k, t, icon, n]) => (
+              <button key={k} type="button" role="tab" id={`acc-t-${k}`} aria-controls={`acc-p-${k}`} aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
+                <Icon name={icon} size={18} /><span>{t}</span>{n > 0 && <small>{n}</small>}
+              </button>
+            ))}
+          </div>
+          <div className="acc-foot">
+            {user.role === "admin" && <a href="#admin"><Icon name="grid" size={18} />Admin panel</a>}
+            <a href={askUrl("Hello Pathan Perfumes, I need help with my order.")} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={18} />Help on WhatsApp</a>
+            <button type="button" onClick={signOut}><Icon name="exit" size={18} />Sign out</button>
+          </div>
+        </aside>
+        <div className="acc-main" role="tabpanel" id={`acc-p-${tab}`} aria-labelledby={`acc-t-${tab}`}>
+          <h1 className="acc-title">{title}</h1>
+          {tab === "orders" && <MyOrders onCount={(n) => setCounts((c) => (c.orders === n ? c : { ...c, orders: n }))} />}
           {tab === "saved" && <Saved />}
           {tab === "details" && (deleting ? <DeleteAccount onCancel={() => setDeleting(false)} onDone={() => setDeleting("done")} /> : <Details user={user} onDelete={() => setDeleting(true)} />)}
         </div>
@@ -75,7 +105,6 @@ function Saved() {
 }
 
 function Details({ user, onDelete }) {
-  const { signOut } = useAuth();
   return (
     <div className="details">
       <dl>
@@ -85,7 +114,6 @@ function Details({ user, onDelete }) {
       </dl>
       <div className="row">
         <a className="ghost" href="#forgot">Change password</a>
-        <button type="button" className="ghost" onClick={() => { signOut(); window.location.hash = ""; }}><Icon name="exit" size={18} />Sign out</button>
       </div>
       <p className="danger-row"><button type="button" className="linkbtn danger" onClick={onDelete}>Delete my account</button></p>
     </div>

@@ -7,6 +7,7 @@ import { useStore, useQuote, API } from "../store/Store.jsx";
 import { openCheckout } from "../cart/razorpay.js";
 import { askUrl, inr, kindOf, panelOf } from "../lib/catalog.js";
 import EmptyHelp from "../components/EmptyHelp.jsx";
+import UnboxNote from "../components/UnboxNote.jsx";
 
 async function call(path, body) {
   let res;
@@ -335,6 +336,7 @@ export default function Checkout() {
               {quoteErr && quoteCode !== "COUPON" && <p className="err" role="alert">{quoteErr}</p>}
               {err && <p className="err" role="alert" tabIndex={-1} ref={errRef}>{err}{" "}
                 <a href={askUrl(`Hello Pathan Perfumes, I couldn't place my order${pending ? ` ${pending.orderNo}` : ""}. Can you help?`)} target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a></p>}
+              <UnboxNote />
               <button type="submit" className="goldbuy goldbuy--wide" disabled={Boolean(busy) || !quote}>{label}</button>
               <p className="fine">{online ? "You will finish paying in the Razorpay window." : "Pay in cash when it arrives."} We will call or WhatsApp you to confirm.</p>
             </aside>

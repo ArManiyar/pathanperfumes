@@ -34,6 +34,12 @@ router.get("/stats", asyncHandler(async (_req, res) => {
   res.json({ ...s, reviewsPending: r.pending });
 }));
 
+// Sales and coupon discounts per week, month or year, for the Sales page's chart.
+router.get("/sales", asyncHandler(async (req, res) => {
+  const range = repo.SALES_RANGES.includes(req.query.range) ? req.query.range : "month";
+  res.json(await repo.salesReport(range));
+}));
+
 // ---------- reviews: new ones wait here until approved ----------
 router.get("/reviews", asyncHandler(async (req, res) => {
   const status = reviews.REVIEW_STATUSES.includes(req.query.status) ? req.query.status : "pending";

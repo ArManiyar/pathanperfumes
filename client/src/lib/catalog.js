@@ -1,7 +1,9 @@
 import { imgUrl } from "./media.js";
 
 export const inr = (n) => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
-export const WHATSAPP_NUMBER = "919538517667";
+// The browser has no process.env: Vite exposes only VITE_* variables, via import.meta.env, fixed at build time.
+// Digits only, country code first. Keep it the same as the server's WHATSAPP_NUMBER (used in the emails).
+export const WHATSAPP_NUMBER = (import.meta.env.VITE_WHATSAPP_NUMBER || "919538217667").replace(/\D/g, "");
 export const askUrl = (text = "Hello Pathan Perfumes, please help me choose a scent. I like ") =>
   `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 

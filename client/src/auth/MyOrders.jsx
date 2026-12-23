@@ -3,6 +3,9 @@ import { authFetch } from "./session.js";
 import { inr } from "../lib/catalog.js";
 import { Icon } from "../components/Icons.jsx";
 import { StarInput } from "../components/Stars.jsx";
+import { Picture } from "../components/Bottle.jsx";
+import { useStore } from "../store/Store.jsx";
+import { panelOf } from "../lib/catalog.js";
 
 /** What each status is called for the customer. */
 const LABEL = {
@@ -32,7 +35,7 @@ function Track({ o }) {
   const last = closed ? steps.length - 1 : reached;
   const at = (s) => (s === "pending" ? o.createdAt : lastEvent(o, s)?.at);
   return (
-    <ol className="track" aria-label="Order progress">
+    <ol className="track" aria-label="Order progress" style={{ "--n": steps.length }}>
       {steps.map((s, i) => {
         const done = i <= last;
         const when = done && at(s);
@@ -100,17 +103,23 @@ function Order({ o, toReview = [], thanks = [], onReviewed }) {
     ? (paid === "paid" ? "Paid online" : refunded ? "Paid online, refunded" : "Online payment, not completed")
     : (paid === "paid" ? "Cash on delivery, paid" : "Cash on delivery");
   const tone = closed ? "stop" : o.status === "delivered" ? "done" : o.status === "awaiting" ? "wait" : "live";
+  // Order lines carry the perfume's name, not its id: find it in the shop for its photo, else draw a stand-in bottle.
+  const { products } = useStore();
+  const pic = products.find((p) => p.name === first.name) || { id: first.name, name: first.name, category: "" };
   return (
     <li className="myo">
-      <p className="myo-meta">
-        <span>Order {o.orderNo} · {dayTime(o.createdAt)}</span>
-        <span className={`myo-status myo-status--${tone}`}>{LABEL[o.status] || o.status}</span>
-      </p>
-      <div className="myo-head">
-        <h3>{first.name}{more > 0 && <span> and {more} more</span>}</h3>
-        <b className="myo-price">{inr(o.total)}</b>
+      <div className="myo-top">
+        <span className="myo-pic" data-panel={panelOf(pic)} aria-hidden="true"><Picture p={pic} /></span>
+        <div className="myo-what">
+          <h3>{first.name}{more > 0 && <span> and {more} more</span>}</h3>
+          <p className="myo-sub">{more > 0 ? o.items.map((i) => `${i.name} ${i.sizeMl} ml × ${i.qty}`).join(", ") : [first.brand, `${first.sizeMl} ml × ${first.qty}`].filter(Boolean).join(", ")}</p>
+          <p className="myo-meta">Order <span className="myo-no">{o.orderNo}</span> · {dayTime(o.createdAt)}</p>
+        </div>
+        <div className="myo-end">
+          <b className="myo-price">{inr(o.total)}</b>
+          <span className={`myo-status myo-status--${tone}`}>{LABEL[o.status] || o.status}</span>
+        </div>
       </div>
-      <p className="myo-sub">{more > 0 ? o.items.map((i) => `${i.name} ${i.sizeMl} ml × ${i.qty}`).join(", ") : [first.brand, `${first.sizeMl} ml × ${first.qty}`].filter(Boolean).join(", ")}</p>
 
       {o.status === "awaiting"
         ? <p className="myo-line">We are waiting for your online payment. Unpaid orders are released after a short while.</p>
@@ -152,7 +161,7 @@ function Order({ o, toReview = [], thanks = [], onReviewed }) {
 }
 
 /** The signed-in customer's orders and where each one has got to. Checks again every minute and when the tab comes back. */
-export default function MyOrders() {
+export default function MyOrders({ onCount }) {
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -168,11 +177,11 @@ export default function MyOrders() {
       const res = await authFetch("/api/orders/mine", { headers: { Accept: "application/json" } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not load your orders");
-      setOrders(data.items); setError("");
+      setOrders(data.items); setError(""); onCount?.(data.items.length);
     } catch (e) {
       setError(e.message === "Failed to fetch" || e.message === "Load failed" ? "Cannot reach the server. Check your connection and try again." : e.message);
     } finally { setBusy(false); }
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     load();

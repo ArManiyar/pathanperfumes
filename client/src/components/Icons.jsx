@@ -38,6 +38,8 @@ export const Icon = ({ name, size, ...rest }) => {
     case "eye-off": return <svg {...p} strokeWidth="1.8"><path d="M4 4l16 16"/><path d="M9.9 5.8A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4M6.4 7.4A17 17 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.2-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>;
     case "check": return <svg {...p} strokeWidth="2.2"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>;
     // admin
+    case "chart": return <svg {...p}><path d="M3.5 20.5h17"/><path d="M6.5 16.5v-5M11 16.5V6.5M15.5 16.5v-7M20 16.5v-10"/></svg>;
+    case "video": return <svg {...p}><rect x="2.5" y="6" width="13.5" height="12" rx="2.5"/><path d="M16 10.5l5.5-3v9l-5.5-3z"/><circle cx="6.5" cy="10" r=".9" fill="currentColor" stroke="none"/></svg>;
     case "grid": return <svg {...p}><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>;
     case "cash": return <svg {...p}><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></svg>;
     case "box": return <svg {...p}><path d="M4 7l8-4 8 4v10l-8 4-8-4Z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg>;

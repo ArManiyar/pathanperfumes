@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import "./admin.css";
 import { imgUrl } from "../lib/media.js";
+import { WHATSAPP_NUMBER } from "../lib/catalog.js";
 import { authFetch } from "../auth/session.js";
 import { OfferPopup } from "../components/OfferPopup.jsx";
 import { Icon } from "../components/Icons.jsx";
@@ -109,6 +111,146 @@ function CopyBtn({ text, label }) {
   );
 }
 
+/** The store's business details for the slip's letterhead, fetched once per visit to the admin. */
+let bizOnce = null;
+const loadBusiness = () => (bizOnce ||= api("/settings").then((s) => s.business || {}).catch(() => { bizOnce = null; return {}; }));
+const slipDate = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+const spacedPhone = (digits) => `+${digits.slice(0, 2)} ${digits.slice(2, 7)} ${digits.slice(7)}`;
+/** Who packs and who checks every order, printed in the slip's sign-off. */
+const SLIP_PACKED_BY = "Pathan Perfumes";
+const SLIP_CHECKED_BY = "Yaseen Pathan";
+/** An Indian mobile number as "+91 93535 50955"; anything else is shown as it was typed. */
+const slipPhone = (raw = "") => {
+  const d = raw.replace(/\D/g, "");
+  if (d.length === 10) return spacedPhone(`91${d}`);
+  if (d.length === 12 && d.startsWith("91")) return spacedPhone(d);
+  return raw;
+};
+/** Print the slip. The document title becomes the PDF's file name, so it names the order rather than the admin page. */
+const printSlip = (orderNo) => {
+  const was = document.title;
+  document.title = `Packing slip ${orderNo}`;
+  window.addEventListener("afterprint", () => { document.title = was; }, { once: true });
+  window.print();
+};
+
+/**
+ * The printed packing slip: an A4 business document that goes in the box. It is mounted straight on <body>, hidden on
+ * screen, and is the only thing the print stylesheet shows. A gift order's slip leaves the prices off.
+ */
+function PackingSlip({ o }) {
+  const [biz, setBiz] = useState({});
+  useEffect(() => { let on = true; loadBusiness().then((b) => on && setBiz(b)); return () => { on = false; }; }, []);
+  const units = o.items.reduce((n, i) => n + i.qty, 0);
+  const gift = o.giftWrap;
+  const collect = o.payment.method === "cod" && o.payment.status !== "paid";
+  const phone = (biz.phone || "").trim() || spacedPhone(WHATSAPP_NUMBER);
+  const name = (biz.legalName || "").trim();
+  return createPortal(
+    <article className="slip" aria-hidden="true">
+      <header className="slip-head">
+        <div className="slip-brand">
+          <Mark className="slip-mark" />
+          <div>
+            <b className="slip-word">Pathan Perfumes</b>
+            {name && name !== "Pathan Perfumes" && <span>{name}</span>}
+            {biz.address && <span>{biz.address}</span>}
+            <span>{[phone, biz.email, "pathanperfumes.com"].filter(Boolean).join("  ·  ")}</span>
+            {biz.gstin && <span>GSTIN {biz.gstin}</span>}
+          </div>
+        </div>
+        <div className="slip-title">
+          <h1>Packing slip</h1>
+          <dl>
+            <div><dt>Order</dt><dd><b>{o.orderNo}</b></dd></div>
+            <div><dt>Order date</dt><dd>{slipDate(o.createdAt)}</dd></div>
+            <div><dt>Delivery</dt><dd>{o.delivery === "express" ? "Express" : "Standard"}</dd></div>
+            {o.courier && <div><dt>Courier</dt><dd>{o.courier}{o.trackingNo ? `, ${o.trackingNo}` : ""}</dd></div>}
+          </dl>
+        </div>
+      </header>
+
+      <section className="slip-parties">
+        <div className="slip-to">
+          <h2>Ship to</h2>
+          <p className="slip-name">{o.customer.name}</p>
+          <address>{o.address.line1}<br />{o.address.city}, {o.address.state}<br /><b>{o.address.pincode}</b></address>
+          <p>Phone {slipPhone(o.customer.phone)}</p>
+        </div>
+        <div className={`slip-pay${collect ? " is-collect" : ""}`}>
+          <h2>Payment</h2>
+          {collect ? <>
+            <p className="slip-pay-big">Collect {inr(o.total)}</p>
+            <p>Cash on delivery. Collect this amount when handing over the parcel.</p>
+          </> : <>
+            <p className="slip-pay-big">Prepaid</p>
+            <p>{o.payment.method === "cod" ? "Cash on delivery, already paid." : "Paid online."} Nothing to collect.</p>
+          </>}
+        </div>
+      </section>
+
+      <table className="slip-items">
+        <thead>
+          <tr>
+            <th scope="col" className="slip-n">#</th>
+            <th scope="col">Item</th>
+            <th scope="col">SKU</th>
+            <th scope="col" className="slip-r">Size</th>
+            <th scope="col" className="slip-r">Qty</th>
+            {!gift && <><th scope="col" className="slip-r">Unit price</th><th scope="col" className="slip-r">Amount</th></>}
+            <th scope="col" className="slip-c">Packed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {o.items.map((i, n) => (
+            <tr key={i.sku}>
+              <td className="slip-n">{n + 1}</td>
+              <td><b>{i.name}</b></td>
+              <td className="slip-sku">{i.sku}</td>
+              <td className="slip-r">{i.sizeMl} ml</td>
+              <td className="slip-r"><b>{i.qty}</b></td>
+              {!gift && <><td className="slip-r">{inr(i.unitPrice)}</td><td className="slip-r">{inr(i.unitPrice * i.qty)}</td></>}
+              <td className="slip-c"><span className="slip-box" /></td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr><td colSpan={4} className="slip-r">Total bottles</td><td className="slip-r"><b>{units}</b></td>{!gift && <td colSpan={2} />}<td /></tr>
+        </tfoot>
+      </table>
+
+      <div className="slip-lower">
+        {gift ? (
+          <section className="slip-card">
+            <h2>Gift wrap and card</h2>
+            <p className="slip-quote">{o.giftNote ? `“${o.giftNote}”` : "No message. Wrap with a blank card."}</p>
+            <small>This is a gift, so the prices are left off.</small>
+          </section>
+        ) : <div />}
+        {!gift && (
+          <dl className="slip-sum">
+            <div><dt>Subtotal</dt><dd>{inr(o.subtotal)}</dd></div>
+            {o.discount > 0 && <div><dt>Discount{o.couponCode ? ` (${o.couponCode})` : ""}</dt><dd>−{inr(o.discount)}</dd></div>}
+            <div><dt>{o.delivery === "express" ? "Express delivery" : "Delivery"}</dt><dd>{o.shippingFee ? inr(o.shippingFee) : "Free"}</dd></div>
+            <div className="slip-total"><dt>Total</dt><dd>{inr(o.total)}</dd></div>
+          </dl>
+        )}
+      </div>
+
+      <section className="slip-sign">
+        <div><b>{SLIP_PACKED_BY}</b><span>Packed by</span></div>
+        <div><b>{SLIP_CHECKED_BY}</b><span>Checked by</span></div>
+        <div><b>{slipDate(new Date())}</b><span>Date</span></div>
+      </section>
+
+      <footer className="slip-foot">
+        <p><b>Thank you for shopping with Pathan Perfumes.</b> Questions about this order? Message us on WhatsApp at {spacedPhone(WHATSAPP_NUMBER)} with your order number, {o.orderNo}.</p>
+      </footer>
+    </article>,
+    document.body,
+  );
+}
+
 /** One order, in a window over the list: everything needed to act on it, and the arrows step through the list. */
 function Detail({ id, ids = [], onPick, onClose, onChanged }) {
   const ref = useRef(null);
@@ -166,11 +308,12 @@ function Detail({ id, ids = [], onPick, onClose, onChanged }) {
               <span className="om-pos">{at + 1} of {ids.length}</span>
               <button type="button" className="om-icon" disabled={!next} onClick={() => onPick(next)} aria-label="Next order" title="Next order (→)"><Icon name="next" size={18} /></button>
             </>}
-            {o && <button type="button" className="btn btn-outline om-print" onClick={() => window.print()}>Packing slip</button>}
+            {o && <button type="button" className="btn btn-outline om-print" onClick={() => printSlip(o.orderNo)} title="Print an A4 packing slip for the box">Print packing slip</button>}
             <button type="button" className="om-icon xbtn" onClick={onClose} aria-label="Close order"><Icon name="close" size={18} /></button>
           </div>
         </header>
 
+        {o && <PackingSlip o={o} />}
         <div className="om-scroll">
           {!o ? <p className="om-wait">{err || "Loading order…"}</p> : (<>
             <section className="om-flow">
@@ -388,6 +531,210 @@ function Orders() {
       </div>
 
       {sel && <Detail id={sel} ids={data.items.map((o) => o.id)} onPick={setSel} onClose={() => setSel(null)} onChanged={load} />}
+    </>
+  );
+}
+
+// ---------- sales: a line chart of money taken in or coupon discounts given, per week, month or year ----------
+const SALES_RANGES = [["week", "Weeks"], ["month", "Months"], ["year", "Years"]];
+const SALES_METRICS = [["sales", "Sales"], ["offers", "Offers"], ["returns", "Returns"]];
+/** The figure each view plots: money taken in, coupon discounts given, or the value of orders returned. */
+const METRIC_FIELD = { sales: "sales", offers: "discount", returns: "returned" };
+const RANGE_WORDS = { week: ["the last 12 weeks", "This week"], month: ["the last 12 months", "This month"], year: ["", "This year"] };
+/** Rupees the Indian way for an axis: ₹850, ₹12k, ₹1.5L, ₹2Cr. */
+const inrShort = (n) => {
+  const t = (v, u) => `₹${Number(v.toFixed(v < 10 ? 1 : 0))}${u}`;
+  return n >= 1e7 ? t(n / 1e7, "Cr") : n >= 1e5 ? t(n / 1e5, "L") : n >= 1e3 ? t(n / 1e3, "k") : `₹${Math.round(n)}`;
+};
+/** A round top for the axis and its step, so the grid lines land on whole numbers. */
+const niceScale = (max) => {
+  if (max <= 0) return { top: 1000, step: 250 };
+  const raw = max / 4, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  return { top: Math.ceil(max / step) * step, step };
+};
+const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
+
+/** The line, with a light grid, the axis in short rupees, and a crosshair and tooltip on hover or keyboard focus. */
+function SalesChart({ buckets, metric, range }) {
+  const wrap = useRef(null);
+  const [w, setW] = useState(760);
+  const [hover, setHover] = useState(null);
+  useEffect(() => {
+    const el = wrap.current; if (!el) return undefined;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+  const value = (b) => b[METRIC_FIELD[metric]];
+  const H = 280, padL = 52, padR = 8, padT = 12, padB = 30;
+  const { top, step } = niceScale(Math.max(...buckets.map(value)));
+  const plotW = w - padL - padR, plotH = H - padT - padB;
+  const band = plotW / buckets.length;
+  const y = (v) => padT + plotH - (v / top) * plotH;
+  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+  const pts = buckets.map((b, i) => [padL + band * i + band / 2, y(value(b))]);
+  const line = (list) => list.map(([px, py], i) => `${i ? "L" : "M"}${px} ${py}`).join("");
+  const running = buckets[buckets.length - 1]?.current && pts.length > 1;
+  const done = running ? pts.slice(0, -1) : pts, open = running ? pts.slice(-2) : [];
+  // Every label fits on wide screens; on narrow ones every other month or week is left off.
+  const every = band < 34 ? 3 : band < 52 ? 2 : 1;
+  const now = RANGE_WORDS[range][1];
+  const tip = hover !== null && buckets[hover];
+  const words = (b) => (metric === "sales" ? `${inr(b.sales)} from ${plural(b.orders, "order")}`
+    : metric === "offers" ? `${inr(b.discount)} off on ${plural(b.offerOrders, "order")}`
+    : `${plural(b.returns, "order")} returned, worth ${inr(b.returned)}`);
+  return (
+    <div className="sl-chart" ref={wrap}>
+      <svg width={w} height={H} role="img" aria-label={`${{ sales: "Sales", offers: "Coupon discounts", returns: "Returned orders" }[metric]} per ${range}. The table below has the figures.`}>
+        {ticks.map((t) => (
+          <g key={t} className="sl-grid">
+            <line x1={padL} x2={w - padR} y1={y(t)} y2={y(t)} />
+            <text x={padL - 10} y={y(t)} dy="0.32em" textAnchor="end">{inrShort(t)}</text>
+          </g>
+        ))}
+        <line className="sl-base" x1={padL} x2={w - padR} y1={padT + plotH} y2={padT + plotH} />
+        {/* The area and the line: solid through finished periods, dashed into the one still running. */}
+        <path className="sl-area" d={`${line(pts)}L${pts[pts.length - 1][0]} ${padT + plotH}L${pts[0][0]} ${padT + plotH}Z`} />
+        <path className="sl-line" d={line(done)} />
+        {open.length > 1 && <path className="sl-line is-now" d={line(open)} />}
+        {tip && <line className="sl-cross" x1={pts[hover][0]} x2={pts[hover][0]} y1={padT} y2={padT + plotH} />}
+        {buckets.map((b, i) => {
+          const [cx, cy] = pts[i];
+          return (
+            <g key={b.key} className={`sl-pt${b.current ? " is-now" : ""}${hover === i ? " is-on" : ""}`} tabIndex={0}
+              aria-label={`${b.long}${b.current ? ", so far" : ""}: ${words(b)}`}
+              onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}>
+              <rect className="sl-hit" x={padL + band * i} y={padT} width={band} height={plotH + padB} />
+              <circle cx={cx} cy={cy} r={hover === i ? 5.5 : 4} />
+              {(i % every === (buckets.length - 1) % every || b.current) && (
+                <text className="sl-x" x={cx} y={H - 8} textAnchor="middle">{b.current && every > 1 ? now : b.label}</text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      {tip && (
+        <div className="sl-tip" role="presentation" style={{ left: Math.min(Math.max(padL + band * hover + band / 2, 90), w - 90), top: Math.max(0, y(value(tip)) - 10) }}>
+          <b>{tip.long}{tip.current ? " (so far)" : ""}</b>
+          <span>{words(tip)}</span>
+          {metric !== "sales" && tip.sales > 0 && <small>{inr(tip.sales)} in sales that {range}</small>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A row of joined buttons where one choice is on, like a physical switch. */
+function Seg({ label, options, value, onPick }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={value === k} className={value === k ? "on" : ""} onClick={() => onPick(k)}>{t}</button>)}
+    </div>
+  );
+}
+
+function Sales() {
+  const [range, setRange] = useState("month");
+  const [metric, setMetric] = useState("sales");
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let on = true;
+    setErr("");
+    api(`/sales?range=${range}`).then((d) => on && setData(d)).catch((e) => on && setErr(e.message));
+    return () => { on = false; };
+  }, [range]);
+
+  const b = data?.range === range ? data.buckets : null;
+  const sum = (k) => (b ? b.reduce((n, x) => n + x[k], 0) : 0);
+  const sales = sum("sales"), orders = sum("orders"), discount = sum("discount"), offerOrders = sum("offerOrders"), returned = sum("returned"), returnCount = sum("returns");
+  const span = range === "year" && b ? (b.length > 1 ? `${b[0].label} to ${b[b.length - 1].label}` : b[0].label) : RANGE_WORDS[range][0];
+  const value = (x) => x[METRIC_FIELD[metric]];
+  const best = b && b.reduce((m, x) => (value(x) > value(m) ? x : m), b[0]);
+  const coupons = data?.range === range ? data.coupons : [];
+  const returnsList = data?.range === range ? data.returns || [] : [];
+
+  return (
+    <>
+      <header className="adm-head">
+        <h1>Sales</h1>
+        <div className="sl-ctrl">
+          <Seg label="Show" options={SALES_METRICS} value={metric} onPick={setMetric} />
+          <Seg label="Group by" options={SALES_RANGES} value={range} onPick={setRange} />
+        </div>
+      </header>
+
+      {err && <p className="adm-err" role="alert">{err}</p>}
+      <section className="sl-card" aria-busy={!b}>
+        {!b ? <p className="sl-wait">{err ? "The figures could not be loaded." : "Adding up your orders…"}</p> : (<>
+          <div className="sl-sum">
+            {metric === "sales" ? (
+              <p><b>{inr(sales)}</b> from {plural(orders, "order")}{span ? ` in ${span}` : ""}{orders > 0 && <span>{inr(Math.round(sales / orders))} an order on average</span>}</p>
+            ) : metric === "offers" ? (
+              <p><b>{inr(discount)}</b> given off with coupons on {plural(offerOrders, "order")}{span ? ` in ${span}` : ""}{sales > 0 && discount > 0 && <span>{(discount / (sales + discount) * 100).toFixed(1)}% of the value before discounts</span>}</p>
+            ) : (
+              <p><b>{inr(returned)}</b> in {plural(returnCount, "returned order")}{span ? ` in ${span}` : ""}{returnCount > 0 && <span>about {(returnCount / (orders + returnCount) * 100).toFixed(1)}% of orders</span>}</p>
+            )}
+            {best && value(best) > 0 && b.filter((x) => value(x) > 0).length > 1 && <small>{metric === "returns" ? "Most returned" : "Best"} {range}: {best.long}, {inr(value(best))}</small>}
+          </div>
+          {sum(METRIC_FIELD[metric]) === 0
+            ? <p className="sl-empty">{{
+              sales: `No sales ${span ? `in ${span}` : "yet"}. Orders count here once they are placed, and drop out if cancelled or returned.`,
+              offers: `No coupon discounts ${span ? `in ${span}` : "yet"}. Create a code under Coupons and share it with customers.`,
+              returns: `No returns ${span ? `in ${span}` : "yet"}. An order counts here on the day you mark it returned.`,
+            }[metric]}</p>
+            : <SalesChart buckets={b} metric={metric} range={range} />}
+          <p className="sl-key"><i aria-hidden="true" />Dashed end: the {range} still running. {metric === "returns" ? "A return counts on the day the order was marked returned." : "Sales count orders placed, except cancelled, returned and unpaid online orders."}</p>
+          <details className="sl-table">
+            <summary>View as table <Icon name="chevron" size={16} /></summary>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>{range === "week" ? "Week starting" : range === "month" ? "Month" : "Year"}</th><th className="num">Sales</th><th className="num">Orders</th><th className="num">Coupon discounts</th><th className="num">Orders with a coupon</th><th className="num">Returned</th><th className="num">Returns</th></tr></thead>
+                <tbody>
+                  {[...b].reverse().map((x) => (
+                    <tr key={x.key}><td>{x.long}{x.current && <small>so far</small>}</td><td className="num">{inr(x.sales)}</td><td className="num">{x.orders}</td><td className="num">{x.discount ? `−${inr(x.discount)}` : "–"}</td><td className="num">{x.offerOrders || "–"}</td><td className="num">{x.returned ? inr(x.returned) : "–"}</td><td className="num">{x.returns || "–"}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>)}
+      </section>
+
+      {metric === "returns" && b && (
+        <section className="sl-card">
+          <h3 className="om-k">Returned orders{span ? ` in ${span}` : ""}</h3>
+          {returnsList.length === 0 ? <p className="muted">No order was returned in this time.</p> : (
+            <ul className="sl-codes sl-returns">
+              {returnsList.map((r) => (
+                <li key={r.id}>
+                  <code>{r.orderNo}</code>
+                  <span>{new Date(r.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}{r.reason ? ` · ${r.reason}` : ""}{r.refunded ? " · Refunded" : ""}</span>
+                  <b>{inr(r.total)}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {metric === "offers" && b && (
+        <section className="sl-card">
+          <h3 className="om-k">Coupons used{span ? ` in ${span}` : ""}</h3>
+          {coupons.length === 0 ? <p className="muted">No coupon was used in this time.</p> : (
+            <ul className="sl-codes">
+              {coupons.map((c) => (
+                <li key={c.code}>
+                  <code>{c.code}</code>
+                  <span>{plural(c.uses, "order")} · {inr(c.sales)} in sales</span>
+                  <b>−{inr(c.discount)}</b>
+                  <i aria-hidden="true"><em style={{ width: `${(c.discount / coupons[0].discount) * 100}%` }} /></i>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </>
   );
 }
@@ -1400,7 +1747,7 @@ function StoreDesign() {
               <label>Registered address<textarea rows={2} maxLength={400} value={bz.address} onChange={field("business", "address")} placeholder="Shop no., street, city, state, pincode" required /></label>
               <div className="pform-two">
                 <label>Email<input type="email" maxLength={254} value={bz.email} onChange={field("business", "email")} placeholder="hello@pathanperfumes.com" required /></label>
-                <label><span>Phone<span className="sd-opt">optional</span></span><input maxLength={30} value={bz.phone} onChange={field("business", "phone")} placeholder="+91 95385 17667" /><small>Leave empty to show the WhatsApp number.</small></label>
+                <label><span>Phone<span className="sd-opt">optional</span></span><input maxLength={30} value={bz.phone} onChange={field("business", "phone")} placeholder="+91 95385 45667" /><small>Leave empty to show the WhatsApp number.</small></label>
               </div>
               <label><span>When you reply<span className="sd-opt">optional</span></span><input maxLength={80} value={bz.hours || ""} onChange={field("business", "hours")} placeholder="Mon–Sat, 10 am – 8 pm" /><small>Shown in the footer beside your number. Leave empty to show no hours.</small></label>
               <div className="pform-two">
@@ -1451,6 +1798,7 @@ function StoreDesign() {
 
 const NAV = [
   ["orders", "Orders", "bag", "Everything customers have ordered, and what to do next."],
+  ["sales", "Sales", "chart", "What you have sold, week by week, month by month or year by year, and what coupons gave away."],
   ["stock", "Products", "box", "Perfumes, sizes, prices and stock."],
   ["hero", "Hero banner", "slides", "The rotating slides at the top of the homepage."],
   ["design", "Store design", "store", "What your store shows and offers. Switch features on and off."],
@@ -1460,7 +1808,7 @@ const NAV = [
   ["subscribers", "Subscribers", "mail", "People who joined the newsletter."],
   ["reviews", "Reviews", "star", "What customers say about their perfumes. Approve before they show."],
 ];
-const PAGES = { orders: Orders, stock: Products, hero: HeroSlides, design: StoreDesign, sections: Sections, photos: Photos, coupons: Coupons, subscribers: Subscribers, reviews: Reviews };
+const PAGES = { orders: Orders, sales: Sales, stock: Products, hero: HeroSlides, design: StoreDesign, sections: Sections, photos: Photos, coupons: Coupons, subscribers: Subscribers, reviews: Reviews };
 
 export default function AdminPanel({ user }) {
   const [tab, setTab] = useState("orders");

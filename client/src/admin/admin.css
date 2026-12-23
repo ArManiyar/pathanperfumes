@@ -367,15 +367,70 @@
   .om-items li { grid-template-columns: 44px minmax(0, 1fr) auto; } .om-qty { grid-column: 2; grid-row: 2; margin-top: -6px; } .om-amt { grid-row: 1 / 3; grid-column: 3; }
   .om-thumb { width: 44px; height: 52px; }
 }
-/* packing slip: print just the order */
+/* ---------- packing slip: an A4 document mounted on <body>, shown only when printing ---------- */
+.slip { display: none; }
 @media print {
-  body * { visibility: hidden; }
-  .om, .om * { visibility: visible; }
-  .om-scrim { position: static; background: none; padding: 0; }
-  .om { position: absolute; inset: 0 auto auto 0; width: 100%; max-height: none; box-shadow: none; overflow: visible; background: #fff; }
-  .om-scroll { overflow: visible; }
-  .om-noprint, .om-tools { display: none !important; }
-  .om-grid { grid-template-columns: 1.4fr 1fr; }
+  /* No page margin: the browser prints its date, page title, URL and page count in the margin, so with none they are left off.
+     The slip keeps its own white space instead, repeated on every page it runs to. */
+  @page { size: A4; margin: 0; }
+  html, body { background: #fff !important; }
+  body > :not(.slip) { display: none !important; }
+  .slip {
+    --s-ink: #1C140F; --s-soft: #5A4A3F; --s-line: #CFC3B6; --s-rule: #1C140F; --s-tint: #F6F1EB;
+    display: flex; flex-direction: column; gap: 9mm; color: var(--s-ink); font: 400 10pt/1.45 var(--sans);
+    box-sizing: border-box; min-height: 296mm; padding: 14mm 15mm 12mm; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .slip h1, .slip h2, .slip p, .slip dl, .slip dd { margin: 0; }
+  .slip h2 { margin-bottom: 2.5mm; font: 700 7.5pt/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--s-soft); }
+  .slip b { font-weight: 700; }
+
+  .slip-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10mm; padding-bottom: 6mm; border-bottom: 1.5pt solid var(--s-rule); }
+  .slip-brand { display: flex; gap: 4mm; align-items: flex-start; max-width: 68%; }
+  .slip-mark { width: 9mm; height: auto; flex: none; --logo-a: #9A5428; --logo-b: #9A5428; --logo-dot: #C98A5C; }
+  .slip-brand div { display: flex; flex-direction: column; gap: .6mm; font-size: 8.5pt; color: var(--s-soft); }
+  .slip-word { font: 600 20pt/1 var(--serif); color: var(--s-ink); margin-bottom: 1.5mm; }
+  .slip-title { text-align: right; }
+  .slip-title h1 { font: 700 18pt/1 var(--sans); letter-spacing: -.01em; margin-bottom: 3mm; }
+  .slip-title dl { display: grid; grid-template-columns: auto auto; gap: .8mm 5mm; justify-content: end; font-size: 9pt; }
+  .slip-title dl div { display: contents; }
+  .slip-title dt { color: var(--s-soft); text-align: left; } .slip-title dd { text-align: right; font-variant-numeric: tabular-nums; }
+  .slip-title dd b { font-size: 10.5pt; letter-spacing: .02em; }
+
+  .slip-parties { display: grid; grid-template-columns: 1.3fr 1fr; gap: 8mm; }
+  .slip-name { font: 700 13pt/1.25 var(--sans); margin-bottom: 1mm; }
+  .slip-to address { font-style: normal; font-size: 10.5pt; line-height: 1.5; margin-bottom: 1.5mm; }
+  .slip-to p:last-child { font-size: 9.5pt; color: var(--s-soft); }
+  .slip-pay { padding: 4mm 5mm; border: .75pt solid var(--s-line); border-radius: 2mm; background: var(--s-tint); }
+  .slip-pay p { font-size: 9pt; color: var(--s-soft); }
+  .slip-pay .slip-pay-big { font: 700 15pt/1.2 var(--sans); color: var(--s-ink); margin-bottom: 1mm; font-variant-numeric: tabular-nums; }
+  .slip-pay.is-collect { border: 1.5pt solid var(--s-rule); background: #fff; }
+
+  .slip-items { width: 100%; border-collapse: collapse; font-size: 9.5pt; font-variant-numeric: tabular-nums; }
+  .slip-items th { padding: 2.2mm 2mm; border-top: 1.5pt solid var(--s-rule); border-bottom: .75pt solid var(--s-rule); font: 700 7.5pt/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--s-soft); text-align: left; }
+  .slip-items td { padding: 2.6mm 2mm; border-bottom: .5pt solid var(--s-line); vertical-align: middle; }
+  .slip-items tr { break-inside: avoid; }
+  .slip-items tfoot td { border-bottom: 0; border-top: .75pt solid var(--s-rule); color: var(--s-soft); }
+  .slip-items tfoot b { color: var(--s-ink); }
+  .slip-items .slip-n { width: 7mm; color: var(--s-soft); } .slip-items .slip-r { text-align: right; white-space: nowrap; } .slip-items .slip-c { width: 16mm; text-align: center; }
+  .slip-sku { font: 8.5pt ui-monospace, Menlo, monospace; color: var(--s-soft); white-space: nowrap; }
+  .slip-box { display: inline-block; width: 4mm; height: 4mm; border: .9pt solid var(--s-ink); border-radius: .6mm; vertical-align: middle; }
+
+  .slip-lower { display: grid; grid-template-columns: 1fr 68mm; gap: 8mm; align-items: start; break-inside: avoid; }
+  .slip-card { padding: 4mm 5mm; border: .75pt dashed var(--s-line); border-radius: 2mm; }
+  .slip-quote { font: italic 500 13pt/1.4 var(--serif); margin-bottom: 2mm; white-space: pre-line; }
+  .slip-card small { font-size: 8pt; color: var(--s-soft); }
+  .slip-sum { display: grid; gap: 1.4mm; font-size: 9.5pt; font-variant-numeric: tabular-nums; }
+  .slip-sum div { display: flex; justify-content: space-between; gap: 4mm; } .slip-sum dt { color: var(--s-soft); }
+  .slip-total { margin-top: 1.2mm; padding-top: 2mm; border-top: 1.5pt solid var(--s-rule); font-size: 12pt; font-weight: 700; } .slip-total dt { color: var(--s-ink) !important; }
+
+  .slip-sign { display: grid; grid-template-columns: 1fr 1fr .7fr; gap: 8mm; margin-top: auto; padding-top: 6mm; break-inside: avoid; }
+  .slip-sign div { display: flex; flex-direction: column; gap: 1.5mm; }
+  .slip-sign b { padding: 0 0 1.5mm; border-bottom: .75pt solid var(--s-ink); font: 600 10.5pt/1.2 var(--sans); }
+  .slip-sign span { font-size: 8pt; color: var(--s-soft); }
+
+  .slip-foot { margin-top: 2mm; padding-top: 4mm; border-top: .5pt solid var(--s-line); font-size: 8.5pt; color: var(--s-soft); break-inside: avoid; }
+  .slip-foot b { color: var(--s-ink); }
 }
 
 /* editors (perfume, banner slide): the order window's frame, narrower, with Save pinned in the footer */
@@ -403,3 +458,54 @@
 .rv-meta { font-size: 13px; color: var(--a-soft); }
 
 .adm-warn, .pform label > small.adm-warn { display: block; flex-basis: 100%; margin-top: 4px; font-size: 12.5px; font-weight: 500; line-height: 1.4; color: #8A4B12; }
+
+/* sales: one copper bar per week, month or year */
+.sl-ctrl { display: flex; flex-wrap: wrap; gap: 10px; }
+.seg { display: inline-flex; padding: 3px; border: 1px solid var(--a-field); border-radius: 99px; background: #fff; }
+.seg button { min-height: 36px; padding: 0 16px; border: 0; border-radius: 99px; background: none; color: var(--a-soft); font-weight: 600; font-size: 14px; transition: background-color .15s, color .15s; }
+.seg button:hover:not(.on) { color: var(--a-ink); }
+.seg button.on { background: var(--a-ink); color: #F7EBDD; }
+.sl-card { display: grid; gap: 14px; margin-top: 18px; padding: 20px 22px; border: 1px solid var(--a-line); border-radius: 18px; background: #fff; }
+.sl-wait, .sl-empty { padding: 70px 12px; text-align: center; color: var(--a-soft); }
+.sl-empty { padding: 60px 12px; border: 1px dashed var(--a-field); border-radius: 14px; }
+.sl-sum p { font-size: 15px; color: var(--a-soft); }
+.sl-sum p b { margin-right: 6px; font: 600 34px/1.1 var(--serif); color: var(--a-ink); font-variant-numeric: lining-nums tabular-nums; }
+.sl-sum p span { white-space: nowrap; } .sl-sum p span::before { content: " · "; }
+.sl-sum small { margin-top: 4px; font-size: 13.5px; color: var(--a-soft); }
+.sl-chart { position: relative; width: 100%; }
+.sl-chart svg { display: block; overflow: visible; font: 500 12px var(--sans); font-variant-numeric: tabular-nums; }
+.sl-grid line { stroke: var(--a-line2); }
+.sl-grid text, .sl-x { fill: var(--a-mute); }
+.sl-base { stroke: var(--a-field); }
+.adm .sl-pt, .adm .sl-pt:focus-visible { outline: none; cursor: default; }
+.sl-area { fill: rgba(154, 84, 40, .08); }
+.sl-line { fill: none; stroke: var(--a-copper); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.sl-line.is-now { stroke-dasharray: 4 5; }
+.sl-cross { stroke: var(--a-field); stroke-width: 1; }
+.sl-pt circle { fill: var(--a-copper); stroke: #fff; stroke-width: 2; transition: r .12s; }
+.sl-pt.is-now circle { fill: #fff; stroke: var(--a-copper); }
+.sl-hit { fill: transparent; }
+.sl-pt:focus-visible circle { stroke: var(--a-ink); }
+.sl-pt.is-on .sl-x { fill: var(--a-ink); font-weight: 600; }
+.sl-tip { position: absolute; z-index: 2; transform: translate(-50%, -100%); display: grid; gap: 2px; min-width: 150px; padding: 9px 12px; border-radius: 12px; background: #1A130E; color: #F7EBDD; font-size: 13px; white-space: nowrap; pointer-events: none; box-shadow: 0 12px 28px -10px rgba(26, 19, 14, .5); }
+.sl-tip b { color: #fff; font-weight: 600; } .sl-tip small { color: #C9B49E; font-size: 12px; }
+.sl-key { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; color: var(--a-soft); }
+.sl-key i { flex: none; align-self: flex-start; margin-top: 8px; width: 16px; height: 0; border-top: 2px dashed var(--a-copper); }
+.sl-table summary { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--a-copper); font-weight: 600; font-size: 14px; cursor: pointer; list-style: none; }
+.sl-table summary::-webkit-details-marker { display: none; }
+.sl-table[open] summary svg { transform: rotate(180deg); }
+.sl-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.sl-table td small { display: inline; margin-left: 6px; }
+.sl-codes { list-style: none; margin: 0; padding: 0; display: grid; }
+.sl-codes li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 14px; padding: 12px 0; border-top: 1px solid var(--a-line2); }
+.sl-codes li:first-child { border-top: 0; padding-top: 0; }
+.sl-codes span { font-size: 13.5px; color: var(--a-soft); }
+.sl-codes b { font-variant-numeric: tabular-nums; }
+.sl-codes i { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: var(--a-line2); overflow: hidden; }
+.sl-codes em { display: block; height: 100%; border-radius: 99px; background: var(--a-copper); }
+@media (max-width: 700px) {
+  .sl-ctrl { width: 100%; flex-direction: column; } .seg { display: flex; } .seg button { flex: 1; padding: 0 8px; }
+  .sl-card { padding: 16px 14px; }
+  .sl-returns li { grid-template-columns: 1fr auto; } .sl-returns code { justify-self: start; } .sl-returns span { grid-column: 1 / -1; order: 3; }
+  .sl-sum p b { display: block; font-size: 30px; } .sl-sum p span { display: block; white-space: normal; margin-top: 2px; } .sl-sum p span::before { content: none; }
+}
