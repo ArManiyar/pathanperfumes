@@ -45,6 +45,11 @@ const base = url
     }
   : null;
 if (base) base.ssl = sslOptions(base.host);
+// MySQL 8's caching_sha2_password needs the server's RSA key for a full login without TLS
+// (e.g. the first login after the local Docker DB restarts). Fetching it is only safe
+// when the connection never leaves this machine, so allow it for loopback hosts only.
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+if (base && !base.ssl && LOOPBACK_HOSTS.has(base.host)) base.allowPublicKeyRetrieval = true;
 
 export const pool = base
   ? mysql.createPool({
