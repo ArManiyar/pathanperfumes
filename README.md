@@ -330,6 +330,8 @@ before marking the order `paid`, and the order moves to `pending` ("New") like a
   (browsers only allow the encryption on `https://` or `localhost`). Deploy the client and server together.
   The key is created at each server start; if you run several API processes, set the same `PASSWORD_PRIVATE_KEY` (RSA 2048 PEM, `\n` for line breaks) on all.
 - Login gives the same error for an unknown account and a wrong password, and verification endpoints don't reveal who has an account.
+- Codes go to the email or phone saved on the account, never to the address someone typed, and emails are compared letter for letter
+  (migration `024`). Otherwise `name@gmáil.com`, which anyone could own, would match `name@gmail.com` and receive its reset code.
 - No token is stored where page scripts can read it later (see "Staying signed in"). An XSS bug could still act as the user while the page is open, so keep the site free of untrusted HTML.
 - Keep `DATABASE_URL` and `JWT_SECRET` on the server only. Do not put them in `client/.env`.
 - All SQL uses `?` placeholders (values are never concatenated into queries).

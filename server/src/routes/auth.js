@@ -80,7 +80,7 @@ router.post("/register", otpLimiter, readEncryptedPassword, asyncHandler(async (
   // role is never taken from the request: new accounts are always customers
   else user = await users.create({ name, channel, destination, passwordHash });
 
-  const info = await otp.issue({ userId: user.id, name, purpose: "register", channel, destination });
+  const info = await otp.issue({ userId: user.id, name, purpose: "register", channel, destination: users.contactOf(user, channel) });
   res.status(202).json(sent(info));
 }));
 
@@ -104,7 +104,7 @@ router.post("/resend", otpLimiter, asyncHandler(async (req, res) => {
   const user = await users.findByContact(id.channel, id.value);
   // Always answer "sent" so the endpoint doesn't reveal who has an account.
   if (!user || users.isVerified(user, id.channel)) return res.status(202).json({ sent: true });
-  const info = await otp.issue({ userId: user.id, name: user.name, purpose: "register", channel: id.channel, destination: id.value });
+  const info = await otp.issue({ userId: user.id, name: user.name, purpose: "register", channel: id.channel, destination: users.contactOf(user, id.channel) });
   res.status(202).json(sent(info));
 }));
 
@@ -130,13 +130,12 @@ router.post("/forgot", otpLimiter, asyncHandler(async (req, res) => {
   // only a contact the person has already proven can receive a reset code
   if (!user || !users.isVerified(user, id.channel)) return res.status(202).json(generic);
   try {
-    const info = await otp.issue({ userId: user.id, name: user.name, purpose: "reset", channel: id.channel, destination: id.value });
-    // `via` stays the generic one: a WhatsApp-to-SMS fallback must not reveal that this number has an account
-    res.status(202).json({ ...sent(info), via: generic.via });
+    await otp.issue({ userId: user.id, name: user.name, purpose: "reset", channel: id.channel, destination: users.contactOf(user, id.channel) });
   } catch (err) {
-    if (err.code === "OTP_COOLDOWN") return res.status(202).json(generic); // the code sent a moment ago still works
-    throw err;
+    if (err.code !== "OTP_COOLDOWN") throw err; // on a cooldown, the code sent a moment ago still works
   }
+  // Not what `issue` returned: even a WhatsApp-to-SMS fallback would reveal that this number has an account
+  res.status(202).json(generic);
 }));
 
 router.post("/forgot/verify", otpLimiter, asyncHandler(async (req, res) => {

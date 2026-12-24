@@ -22,9 +22,12 @@ export const findBySession = async (id, sessionId) =>
 export const findByIdWithHash = async (id) =>
   (await query(`SELECT ${PUBLIC}, password_hash FROM users WHERE id = ?`, [id]))[0] || null;
 
-// Emails are stored lowercase and the column collation is case-insensitive; phones are stored as
+// Emails are stored and looked up in lowercase and compared letter for letter (migration 024); phones are stored as
 // +E.164. A plain equality check therefore uses the unique index.
 const COLUMN = { email: "email", sms: "phone" };
+
+/** The account's own email or phone. Codes go here, never to the address someone typed. */
+export const contactOf = (user, channel) => user[COLUMN[channel]];
 
 export const findByContact = async (channel, value) =>
   (await query(`SELECT ${PUBLIC}, password_hash FROM users WHERE ${COLUMN[channel]} = ?`, [value]))[0] || null;
