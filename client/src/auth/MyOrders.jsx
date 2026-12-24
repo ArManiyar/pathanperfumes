@@ -202,6 +202,9 @@ function Order({ o, toReview = [], thanks = [], onReviewed }) {
   );
 }
 
+/** One turn of the refresh icon, in ms: the same as .myo-refresh in styles.css. */
+const TURN = 700;
+
 /** The signed-in customer's orders and where each one has got to. Checks again every minute and when the tab comes back. */
 export default function MyOrders({ onCount }) {
   const [orders, setOrders] = useState(null);
@@ -225,6 +228,17 @@ export default function MyOrders({ onCount }) {
     } finally { setBusy(false); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The icon turns only when it is pressed, not for the checks the page makes by itself, and always finishes the turn it is on.
+  const [turning, setTurning] = useState(false);
+  const refresh = async () => {
+    if (turning) return;
+    const since = Date.now();
+    setTurning(true);
+    await load();
+    await new Promise((r) => setTimeout(r, TURN - ((Date.now() - since) % TURN)));
+    setTurning(false);
+  };
+
   useEffect(() => {
     load();
     const t = setInterval(load, 60_000);
@@ -235,6 +249,7 @@ export default function MyOrders({ onCount }) {
 
   return (
     <div className="myorders">
+      <button type="button" className="xbtn myo-refresh" onClick={refresh} aria-busy={turning} aria-label={turning ? "Refreshing your orders" : "Refresh your orders"} title="Refresh"><Icon name="refresh" /></button>
       {error && <p className="err" role="alert">{error}</p>}
       {!orders && !error && <p className="hint" role="status">Loading your orders…</p>}
       {orders && orders.length === 0 && <p className="hint">You have not placed any orders yet. <a href="#shop">See all perfumes</a>.</p>}
@@ -243,7 +258,6 @@ export default function MyOrders({ onCount }) {
           thanks={thanks.filter(([no]) => no === o.orderNo).map(([, n]) => n)}
           onReviewed={(it) => { setThanks((t) => [...t, [it.orderNo, it.name]]); setCanReview((c) => c.filter((e) => e.productId !== it.productId)); }} />
       ))}</ul>}
-      <p className="myo-refresh"><button type="button" className="linkbtn" onClick={load} disabled={busy}>{busy ? "Refreshing…" : "Refresh"}</button></p>
     </div>
   );
 }
