@@ -21,6 +21,8 @@ export const loginLimiter = make(10, 15, "Too many sign-in attempts. Please try 
 export const orderLimiter = make(60, 15, "Too many requests. Please try again in a few minutes");
 /** Newsletter sign-ups, per IP. */
 export const subscribeLimiter = make(10, 15, "Too many requests. Please try again in a few minutes");
+/** "Email me when it is back" requests, per IP. */
+export const stockAlertLimiter = make(20, 15, "Too many requests. Please try again in a few minutes");
 /** Pincode to city/state lookups at checkout, per IP. */
 export const pincodeLimiter = make(60, 15, "Too many requests. Please try again in a few minutes");
 /** Writing reviews, per IP. */

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icons.jsx";
 import { Bottle } from "./Bottle.jsx";
 import { shareUrl, useStore } from "../store/Store.jsx";
+import { useAuth } from "../auth/AuthContext.jsx";
 import { bagCap, bagKey, firstVariant, hasNotes, inr } from "../lib/catalog.js";
 import { photoClass } from "../lib/media.js";
 import { reached } from "../lib/visits.js";
@@ -48,7 +49,7 @@ export function useBuying(p, size) {
   };
   return {
     v, pick, qty, setQty, added, inBag, room, out, onShare,
-    stockLine: out ? "Sold out. Check back soon." : v.stock <= 5 ? `Only ${v.stock} left in ${v.sizeMl} ml` : "In stock",
+    stockLine: out ? "Sold out for now" : v.stock <= 5 ? `Only ${v.stock} left in ${v.sizeMl} ml` : "In stock",
     onAdd: (e) => { if (add(p, v, qty, { quiet: true, from: e.currentTarget })) setAdded(true); }, // the button and the line below say so; no message over the buy bar
   };
 }
@@ -102,6 +103,50 @@ export function Pick({ p, buy: { v, pick, qty, setQty, room, out }, prices = fal
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * One email when a sold-out size is back. Open when the whole perfume is sold out; when only some sizes are, a line that opens it.
+ * The server sends it (services/stockAlerts.js).
+ */
+export function BackInStock({ p, buy: { v, out } }) {
+  const { user } = useAuth();
+  const gone = p.variants.filter((x) => x.stock < 1);
+  const [open, setOpen] = useState(false);
+  const [ml, setMl] = useState(() => (gone.find((x) => x.id === v?.id) || gone[0])?.sizeMl);
+  const [typed, setTyped] = useState(null); // null = untouched, so the account's address shows once it is known
+  const [state, setState] = useState({ busy: false, err: "", done: null });
+  if (!gone.length) return null;
+  const email = typed ?? user?.email ?? "";
+  const sizes = gone.map((x) => `${x.sizeMl} ml`).join(", ").replace(/, ([^,]*)$/, " and $1");
+
+  const send = async (e) => {
+    e.preventDefault();
+    if (state.busy) return;
+    setState({ busy: true, err: "", done: null });
+    try {
+      const res = await fetch(`${API}/api/stock-alerts`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: p.id, sizeMl: ml, email }) });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) setState({ busy: false, err: "", done: { ml, email } });
+      else setState({ busy: false, done: null, err: data.error && (res.status < 500 || data.code) ? data.error : "We couldn’t save your request. Please try again in a few minutes." });
+    } catch { setState({ busy: false, done: null, err: "We couldn’t save your request. Check your connection and try again." }); }
+  };
+
+  if (state.done) return <p className="bis-done" role="status"><Icon name="check" size={18} /><span>We’ll email {state.done.email} when {state.done.ml} ml is back.</span></p>;
+  if (!out && !open) return <button type="button" className="linkbtn bis-open" onClick={() => setOpen(true)}>{sizes} sold out. Email me when {gone.length > 1 ? "one is" : "it is"} back</button>;
+  return (
+    <form className="bis" onSubmit={send}>
+      <label className="bis-lbl" htmlFor="bis-email">Email me when {gone.length > 1 ? "it" : `${ml} ml`} is back in stock</label>
+      <div className="bis-row">
+        {gone.length > 1 && <select aria-label="Size to wait for" value={ml} onChange={(e) => setMl(Number(e.target.value))}>{gone.map((x) => <option key={x.id} value={x.sizeMl}>{x.sizeMl} ml</option>)}</select>}
+        <input id="bis-email" type="email" required maxLength={254} autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setTyped(e.target.value)}
+          aria-invalid={Boolean(state.err)} aria-describedby={state.err ? "bis-err bis-hint" : "bis-hint"} />
+        <button className="ghost" disabled={state.busy}>{state.busy ? "Saving…" : "Email me"}</button>
+      </div>
+      {state.err && <p className="err" id="bis-err" role="alert">{state.err}</p>}
+      <small id="bis-hint">One email about this perfume, nothing else.</small>
+    </form>
   );
 }
 

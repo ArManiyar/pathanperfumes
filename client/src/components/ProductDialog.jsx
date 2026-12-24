@@ -3,7 +3,7 @@ import { Icon } from "./Icons.jsx";
 import { useStore } from "../store/Store.jsx";
 import { askUrl, hasNotes, kindOf } from "../lib/catalog.js";
 import { goToPage, perfumePath, plainClick } from "../lib/address.js";
-import { BuyBar, Pick, RatingLink, Reviews, Stage, TIERS, useBuying } from "./PerfumeParts.jsx";
+import { BackInStock, BuyBar, Pick, RatingLink, Reviews, Stage, TIERS, useBuying } from "./PerfumeParts.jsx";
 import { useDialog } from "./useDialog.js";
 import { growFrom, shrinkBack } from "../lib/motion.js";
 
@@ -60,6 +60,7 @@ function Sheet({ p, onClose, size }) {
             </div>
           )}
           <Pick p={p} buy={buy} />
+          <BackInStock p={p} buy={buy} />
           <BuyBar buy={buy} />
           <div className="pd-more">
             {(hasNotes(p) || text) && (

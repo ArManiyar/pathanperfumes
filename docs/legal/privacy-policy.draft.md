@@ -16,6 +16,8 @@ This policy explains what personal information Pathan Perfumes collects on patha
 
 **When you join our newsletter:** your email address and the date you joined.
 
+**When you ask us to tell you that a perfume is back in stock:** your email address, and the perfume and size.
+
 **When you contact us:** whatever you choose to tell us by phone, WhatsApp, Instagram, Facebook or email.
 
 **When you visit the site:** your internet (IP) address, which our servers use to load the site and to block repeated or abusive requests.
@@ -28,6 +30,7 @@ We do not ask for card or bank details on this site. Orders are paid for in cash
 - To confirm, pack, deliver and support your orders, including returns and refunds.
 - To answer your questions.
 - To send news and offers, only if you joined the newsletter.
+- To send you the one email you asked for when a perfume is back in stock.
 - To keep the site secure and prevent misuse.
 - To meet our legal duties, such as keeping sales records.
 
@@ -56,6 +59,7 @@ The site keeps two things in your browser's storage: a sign-in token, so you sta
 - **Account details and loyalty points:** until you delete your account.
 - **Orders:** [number] years, so we can handle returns and meet tax and accounting rules. Order records, including your name, mobile number and address, are kept for this time even if you delete your account.
 - **Newsletter email:** until you ask us to remove it. Deleting your account does not remove you from the newsletter.
+- **Back in stock requests:** until we have emailed you, or for one year.
 
 ## Your choices and rights
 

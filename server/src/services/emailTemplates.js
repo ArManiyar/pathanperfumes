@@ -131,8 +131,24 @@ const itemRows = (items, struck) => table(items.map((i) => {
     ? `<img src="${esc(i.photo)}" width="64" height="64" alt="" style="display:block;border:0;width:64px;height:64px;border-radius:12px;object-fit:contain;background:${C.tile}">`
     : `<div style="width:64px;height:64px;border-radius:12px;background:${C.tile};text-align:center;font:600 28px/64px ${SERIF};color:${C.copper}">${esc(String(i.name).trim().charAt(0).toUpperCase())}</div>`;
   const cell = `border-top:1px solid ${C.line};padding:14px 0`;
-  return `<tr><td width="80" valign="middle" style="${cell}">${photo}</td><td valign="middle" style="${cell}"><div style="font:600 16px/1.4 ${SANS};color:${C.ink};${struck ? "text-decoration:line-through" : ""}">${esc(i.name)}</div><div style="font:400 14px/1.5 ${SANS};color:${C.muted}">${esc(i.sizeMl)} ml · Qty ${esc(i.qty)}</div></td><td align="right" valign="middle" style="${cell};padding-left:12px;white-space:nowrap;font:400 16px/1.4 ${SANS};color:${C.ink}">${esc(inr(i.unitPrice * i.qty))}</td></tr>`;
+  return `<tr><td width="80" valign="middle" style="${cell}">${photo}</td><td valign="middle" style="${cell}"><div style="font:600 16px/1.4 ${SANS};color:${C.ink};${struck ? "text-decoration:line-through" : ""}">${esc(i.name)}</div><div style="font:400 14px/1.5 ${SANS};color:${C.muted}">${esc(i.sizeMl)} ml${i.qty ? ` · Qty ${esc(i.qty)}` : ""}</div></td><td align="right" valign="middle" style="${cell};padding-left:12px;white-space:nowrap;font:400 16px/1.4 ${SANS};color:${C.ink}">${esc(inr(i.unitPrice * (i.qty || 1)))}</td></tr>`;
 }).join(""));
+
+/** The one email a person asked for with "Email me when it is back". */
+export function backInStockEmail({ name, brand, slug, sizeMl, price, photo, ctx }) {
+  const title = `${name} is back`;
+  const why = `You are getting this because you asked us to tell you when ${name} (${sizeMl} ml) is back in stock. This is the only email we will send you about it.`;
+  const lead = `You asked us to tell you when ${name}${brand && brand !== "Pathan Perfumes" ? ` by ${brand}` : ""} in ${sizeMl} ml is back in stock. You can order it again now.`;
+  const small = "We have not kept one aside for you, so it may sell out again.";
+  const url = `${ctx.storeUrl}/perfume/${encodeURIComponent(slug)}?size=${sizeMl}`;
+  return {
+    subject: `Back in stock: ${name}, ${sizeMl} ml`,
+    text: [lead, "", `${name} ${sizeMl} ml: ${inr(price)}`, url, "", small, ...footerText(ctx, why)].join("\n"),
+    html: shell({ title, preview: `${sizeMl} ml, ${inr(price)}. You can order it again now.`, why, ctx,
+      body: stack([`${label("Back in stock", C.copper)}${h1(title)}${p(esc(lead))}`, itemRows([{ name, sizeMl, unitPrice: price, photo }]), button(url, "See the perfume"), p(esc(small), C.muted)]) }),
+    attachments: [LOGO],
+  };
+}
 
 const STEPS = [["confirmed", "Confirmed"], ["packed", "Packed"], ["shipped", "Shipped"], ["delivered", "Delivered"]];
 function progress(status) {

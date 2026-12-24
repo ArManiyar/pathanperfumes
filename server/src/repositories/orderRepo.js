@@ -219,7 +219,7 @@ export async function listForUser(userId, limit = 50) {
   const ids = orders.map((o) => o.id);
   const [items, events] = await Promise.all([
     query(
-      `SELECT i.order_id, i.product_name, p.brand, i.size_ml, i.unit_price, i.qty
+      `SELECT i.order_id, i.variant_id, i.product_name, p.brand, i.size_ml, i.unit_price, i.qty
          FROM order_items i LEFT JOIN product_variants v ON v.id = i.variant_id LEFT JOIN products p ON p.id = v.product_id
         WHERE i.order_id IN (?) ORDER BY i.id`, [ids]
     ),
@@ -235,7 +235,7 @@ export async function listForUser(userId, limit = 50) {
     giftWrap: Boolean(o.gift_wrap), giftFee: Number(o.gift_fee ?? 0), giftNote: o.gift_note ?? null, couponCode: o.coupon_code ?? null, discount: Number(o.discount ?? 0), points: { used: o.points_used, earn: o.points_earn }, total: Number(o.total),
     address: { line1: o.ship_line1, city: o.ship_city, state: o.ship_state, pincode: o.ship_pincode },
     courier: o.courier ?? null, trackingNo: o.tracking_no ?? null, expectedDelivery: ymd(o.expected_delivery),
-    items: items.filter((i) => i.order_id === o.id).map((i) => ({ name: i.product_name, brand: i.brand || null, sizeMl: i.size_ml, unitPrice: Number(i.unit_price), qty: i.qty })),
+    items: items.filter((i) => i.order_id === o.id).map((i) => ({ variantId: i.variant_id, name: i.product_name, brand: i.brand || null, sizeMl: i.size_ml, unitPrice: Number(i.unit_price), qty: i.qty })),
     events: events.filter((e) => e.order_id === o.id).map((e) => ({
       status: e.to_status, at: e.created_at, ...(["cancelled", "returned"].includes(e.to_status) && e.note && { note: e.note }),
     })),

@@ -32,6 +32,9 @@ client/src/           storefront UI (components/, data/dummy.js)
 - GET  /api/hero                the homepage hero carousel: `{ slides: [...] }`, only slides that are switched on and inside their dates, in order.
                                  Empty list = the site shows the first five perfumes in the shop
 - POST /api/subscribe           newsletter sign-up (`{ email }`), saved in the `newsletter_subscribers` table
+- POST /api/stock-alerts        "Email me when it is back" (`{ productId, sizeMl, email }`), for a sold-out size; 409 `IN_STOCK` if it can be bought already.
+                                 Saved in `stock_alerts`. The 5-minute sweep sends one email once the size has stock again, then deletes the row.
+                                 `GET /api/admin/products` gives each size's number of people waiting (`waiting`), shown under Products
 - GET  /api/media/:id            a photo uploaded from the admin panel (public, cached for a year)
 - GET  /api/settings             how the store looks and moves, plus `announce` (the bar above the header), `sale` (the countdown slide) and
                                  `checkout: { standard: { fee, freeOver, days }, express: { price, days } | null, giftWrap: { price } | null }`.

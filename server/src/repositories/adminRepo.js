@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { query, withTransaction } from "../config/db.js";
 import { HttpError } from "../utils/errors.js";
+import { counts as waitingCounts } from "./stockAlertRepo.js";
 import * as points from "./pointsRepo.js";
 
 export const STATUSES = ["awaiting", "pending", "confirmed", "packed", "shipped", "delivered", "cancelled", "returned"];
@@ -255,7 +256,12 @@ async function loadProducts(where, params, db) {
     variants: vs.filter((v) => v.product_id === r.id).map((v) => ({ id: v.id, sizeMl: v.size_ml, price: v.price, stock: v.stock, sku: v.sku })),
   }));
 }
-export const listProducts = () => loadProducts("1=1", []);
+/** Each size also says how many people asked for an email when it is back (`waiting`). */
+export async function listProducts() {
+  const [items, waits] = await Promise.all([loadProducts("1=1", []), waitingCounts()]);
+  const n = new Map(waits.map((w) => [`${w.productId} ${w.sizeMl}`, w.n]));
+  return items.map((p) => ({ ...p, variants: p.variants.map((v) => ({ ...v, waiting: n.get(`${p.id} ${v.sizeMl}`) || 0 })) }));
+}
 
 /** Open orders (not yet delivered or closed) that still contain these variants. */
 async function openOrdersWith(db, variantSql, params) {

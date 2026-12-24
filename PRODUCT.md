@@ -46,6 +46,8 @@ The combination matters: knowledgeable, personal help across both modern perfume
 - Shop search (name, brand, kind or note), type chips, in-stock toggle and price/name sort, all in the browser. The state lives in the hash (`#shop-<section>?q=oud&type=attar&sort=price&stock=1`), so a shared link opens the same results.
 - Hero carousel with offers, optional live product price, and start/end dates. A default banner shows when there are no slides.
 - Visitor counts for the owner (Admin › Visitors): visits, where they stop on the way to an order, sources and most-opened perfumes. The store's own count, with no cookie, no personal details and no outside tracker.
+- Buy again: a delivered, cancelled or returned order in My orders can go back in the bag in one tap, at today's prices and stock.
+- Back in stock emails: on a sold-out size, anyone can leave an email address and gets one email when it can be bought again. Nothing is set aside for them.
 - Newsletter sign-up, saved to the database. The owner can search, remove and download the list in the admin panel. The site does not send newsletters itself.
 - Cart, coupons, server-calculated totals; cash on delivery, or online payment through Razorpay when its keys are set. Express delivery and gift wrapping when the owner turns them on. Guests see their items, delivery and total before signing in.
 - Sign up (by WhatsApp number when the server can send codes to phones, otherwise email), sign in, password reset and account deletion.

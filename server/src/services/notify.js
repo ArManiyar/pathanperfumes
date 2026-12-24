@@ -26,6 +26,9 @@ function devLog(channel, destination, message) {
 // ---------- Email (SMTP, e.g. your Hostinger mailbox) ----------
 let transporter;
 
+/** Whether an email can be sent at all (SMTP, or the terminal in development). */
+export const emailWorks = () => Boolean(process.env.SMTP_HOST) || !isProd();
+
 /** Send one email. Without SMTP_HOST it is printed in the terminal in development, and refused in production. */
 export async function sendMail({ to, replyTo, subject, text: body, html, attachments }) {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM } = process.env;

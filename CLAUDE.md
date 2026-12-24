@@ -28,7 +28,7 @@ Health check: `GET /api/hello` reports whether the database is connected. The RE
 
 **Server layering** (`server/src`): `routes/` → `services/` (business rules) → `repositories/` (all SQL lives here, always with `?` placeholders). `config/db.js` holds the pool and transaction helper, and handles TLS automatically for remote hosts. Errors go through `utils/errors.js` and the central `errorHandler`. In `index.js`, `/api/payments` is mounted *before* `express.json()` so the Razorpay webhook can check its signature against the raw body. Keep that order.
 
-**Startup side effects** (`index.js` `boot()`): on every start, migrations run automatically (`db/runMigrations.js`; turn this off with `AUTO_MIGRATE=false`). A 5-minute sweep (`paymentService.sweepExpired`) also starts. It cancels unpaid online orders and gives back their stock and coupon use. `SERVE_CLIENT=true` makes Express serve `client/dist` as a single deployment.
+**Startup side effects** (`index.js` `boot()`): on every start, migrations run automatically (`db/runMigrations.js`; turn this off with `AUTO_MIGRATE=false`). A 5-minute sweep (`paymentService.sweepExpired`) also starts. It cancels unpaid online orders and gives back their stock and coupon use, then emails people waiting for a size that is back (`services/stockAlerts.js`), so code that changes stock needs no hook of its own. `SERVE_CLIENT=true` makes Express serve `client/dist` as a single deployment.
 
 **Migrations**: numbered `.sql` files in `server/src/db/migrations/`. Add a new `NNN_name.sql` and never edit one that has already been applied. MySQL can't roll back DDL, so keep each migration small. IDs are UUID `CHAR(36)` values that the API generates, not auto-increment.
 

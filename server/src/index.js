@@ -26,8 +26,10 @@ import shareRoutes from "./routes/share.js";
 import pageRoutes, { askedSize, originOf } from "./routes/pages.js";
 import visitRoutes from "./routes/visits.js";
 import pointsRoutes from "./routes/points.js";
+import stockAlertRoutes from "./routes/stockAlerts.js";
 import { sweepExpired } from "./services/paymentService.js";
 import { retryAlerts } from "./services/ownerAlert.js";
+import { sendStockAlerts } from "./services/stockAlerts.js";
 import { fillShell, isClosed, perfumePage, sitemap } from "./services/perfumePage.js";
 import { forgetOld } from "./repositories/visitRepo.js";
 
@@ -78,6 +80,7 @@ app.use("/api/saved", savedRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/visits", visitRoutes);
 app.use("/api/points", pointsRoutes);
+app.use("/api/stock-alerts", stockAlertRoutes);
 app.use("/api/pages", pageRoutes);
 
 // Older shared links (/p/<slug>) lead to the perfume's own page.
@@ -129,9 +132,11 @@ async function startDatabase() {
     }
   }
   // Release online orders that were never paid (their stock is held meanwhile).
-  // Then tell the owner about any order whose alert could not be sent at the time.
+  // Then tell the owner about any order whose alert could not be sent at the time,
+  // and everyone waiting for a size that is back in stock (after the release above, which can bring one back).
   const sweep = () => sweepExpired().catch((err) => console.error("Payment sweep failed:", err.message))
     .then(retryAlerts).catch((err) => console.error("Order alert sweep failed:", err.message))
+    .then(sendStockAlerts).catch((err) => console.error("Back in stock sweep failed:", err.message))
     .then(forgetOld).catch((err) => console.error("Old visits could not be cleared:", err.message));
   setInterval(sweep, 5 * 60_000).unref();
   sweep();

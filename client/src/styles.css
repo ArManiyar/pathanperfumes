@@ -476,6 +476,15 @@ body.dark .notes .ghost { color: var(--gold2); border-color: var(--gold); } body
   #pd .pdd { padding-bottom: 0; } #pd .pdd::after { content: ""; flex: none; height: 14px; }
   #pd .pd-buy { position: sticky; bottom: 0; z-index: 1; padding-bottom: 14px; margin-bottom: -14px; background: #120E0B; }
 }
+/* "Email me when it is back", for a sold-out size */
+.bis { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border: 1px solid rgba(217, 180, 90, .28); border-radius: 16px; }
+.bis-lbl { font-weight: 600; color: #EFE6DD; }
+.bis-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.bis-row input { flex: 1 1 150px; width: auto; min-width: 0; } .bis-row select { flex: 0 0 auto; width: 108px; padding-right: 8px; }
+.bis .ghost { flex: 0 0 auto; color: #F3DC9A; border-color: #C9A13B; } .bis .ghost:hover:not(:disabled) { background: #C9A13B; color: #0E0B09; }
+.bis small { font-size: 13px; color: #B9A897; } .bis .err { color: #F2A58C; }
+.bis-open { align-self: flex-start; text-align: left; color: #E3C9A8; } .bis-open:hover:not(:disabled) { color: #fff; }
+.bis-done { display: flex; align-items: flex-start; gap: 10px; color: #EFE6DD; overflow-wrap: anywhere; } .bis-done svg { flex: none; margin-top: 3px; color: #D9B45A; }
 /* rating, WhatsApp ask and reviews in the product dialog */
 .stars { display: inline-flex; flex: none; line-height: 0; }
 .stars-off { fill: rgba(217, 180, 90, .22); } .stars-on { fill: #D9B45A; }
@@ -826,6 +835,7 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 .myo-price { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .myo-sub, .myo-line { font-size: 14.5px; color: var(--soft); } .myo-line b { color: var(--ink); } .myo-line--stop { color: var(--bad); }
 .myo > .track, .myo > .myo-line, .myo > .myo-review { margin-left: 82px; }
+.myo-again { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-left: 82px; } .myo-again .linkbtn { text-align: left; font-size: 14.5px; }
 .myo-num { font-family: ui-monospace, Menlo, monospace; letter-spacing: .03em; }
 .myo .track { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); max-width: calc(var(--n, 5) * 150px); margin-top: 2px; overflow: visible; scroll-snap-type: none; font-size: 12.5px; color: #8E7B6C; }
 .myo .track li { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding-right: 8px; }
@@ -1051,12 +1061,12 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 .pp .pd-reviews { margin-top: clamp(72px, 9vw, 120px); padding-top: 0; border-top: 0; max-width: 72ch; scroll-margin-top: 110px; }
 .pp .pd-reviews h2 { font: 500 clamp(34px, 3.6vw, 52px)/1.05 var(--serif); color: var(--ivory); margin-bottom: 8px; }
 .pp .pd-rev-note { color: var(--mute) !important; }
-.more { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 22px; margin-top: 40px; }
+.pp-next { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 22px; margin-top: 40px; }
 .pp-all { margin-top: 36px; }
 .pp .ghost { color: var(--gold2); border-color: var(--gold); } .pp .ghost:hover { background: var(--gold); color: var(--on); }
 .pp-wait { min-height: 60svh; } .pp-wait .pd-stage { background: rgba(246, 241, 233, .05); } .pp-wait p { color: var(--mute); }
 .pp-none { color: var(--ink); min-height: 56svh; } .pp-none .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-@media (max-width: 1100px) { .more { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .pp-next { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .pp-top { grid-template-columns: minmax(0, 1fr); gap: 0; } .pp .pd-stage { position: relative; top: 0; height: clamp(300px, 46svh, 520px); } .pp-info { padding-top: 18px; } }
 @media (max-width: 700px) {
   .pp { padding: 0 5% 64px; }
@@ -1072,7 +1082,7 @@ input[aria-invalid="true"] { border-color: var(--bad); }
   .wear::before { left: 5px; right: auto; top: 6px; bottom: 6px; width: 2px; height: auto; background: linear-gradient(180deg, #F3DC9A, #C9A13B 45%, #7D4A22); }
   .wear > li::before { left: -30px; top: 5px; }
   .wear ul { margin-top: 4px; } .wear ul li { font-size: 30px; }
-  .more { gap: 26px 12px; margin-top: 26px; }
+  .pp-next { gap: 26px 12px; margin-top: 26px; }
 }
 
 /* ====================== Store design: what the owner sets in the admin panel ======================
@@ -1157,7 +1167,7 @@ body.dark .hr a.hadmin:hover { border-color: var(--gold2); background: rgba(229,
   .myo-pic { width: 52px; height: 66px; padding: 6px; }
   .myo-what h3 { font-size: 22px; }
   .myo-end { grid-column: 1 / -1; flex-direction: row-reverse; justify-content: space-between; align-items: center; padding-top: 0; }
-  .myo > .track, .myo > .myo-line, .myo > .myo-review { margin-left: 0; }
+  .myo > .track, .myo > .myo-line, .myo > .myo-review, .myo-again { margin-left: 0; }
 }
 
 /* The signed-in name in the header: a menu with Sign out set apart at its end. */

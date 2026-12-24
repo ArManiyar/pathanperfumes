@@ -1074,6 +1074,7 @@ function Products() {
   const [err, setErr] = useState("");
   const [sections, setSections] = useState([]);
   const [sec, setSec] = useState(""); // "" = all, "none" = not in a section, otherwise a section id
+  const [waitOnly, setWaitOnly] = useState(false); // only perfumes someone is waiting for
   const load = () => api("/products").then((d) => setRows(d.items)).catch((e) => setErr(e.message));
   useEffect(() => { load(); api("/sections").then((d) => setSections(d.items)).catch(() => {}); }, []);
   const sectionName = (p) => sections.find((x) => x.id === p.sectionId)?.name;
@@ -1089,8 +1090,10 @@ function Products() {
   const remove = (p) => window.confirm(`Delete ${p.name} for good? Past orders keep their details.`)
     && api(`/products/${p.id}`, { method: "DELETE" }).then(() => { setErr(""); load(); }).catch(fail);
 
+  const waitingFor = (p) => p.variants.reduce((n, v) => n + v.waiting, 0);
+  const waiting = (rows || []).reduce((n, p) => n + waitingFor(p), 0);
   const shown = (rows || []).filter((p) => `${p.name} ${p.brand}`.toLowerCase().includes(q.trim().toLowerCase())
-    && (!sec || (sec === "none" ? !p.sectionId : p.sectionId === sec)));
+    && (!sec || (sec === "none" ? !p.sectionId : p.sectionId === sec)) && (!waitOnly || !waiting || waitingFor(p) > 0));
   const low = (rows || []).reduce((n, p) => n + p.variants.filter((v) => v.stock <= 5).length, 0);
 
   return (
@@ -1106,6 +1109,8 @@ function Products() {
           <button className="btn btn-dark" onClick={() => setEdit({ product: null, sectionId: sec && sec !== "none" ? sec : "" })}>Add perfume</button>
         </div></header>
       {rows && rows.length > 0 && <p className="muted">{rows.length} perfumes{low ? ` · ${low} size${low > 1 ? "s" : ""} low on stock` : ""}</p>}
+      {waiting > 0 && <p className="adm-waiting"><span><b>{waiting}</b> {waiting === 1 ? "request" : "requests"} for an email when a size is back. Emails go out automatically once you add stock.</span>
+        <button type="button" className="btn btn-outline" onClick={() => setWaitOnly(!waitOnly)}>{waitOnly ? "Show all perfumes" : "Show these perfumes"}</button></p>}
       {err && <p className="adm-err" role="alert">{err}</p>}
 
       {shown.map((p) => (
@@ -1124,13 +1129,14 @@ function Products() {
             </div>
           </div>
           <div className="table-wrap">
-            <table>
+            <table className="stock-table">
               <thead><tr><th>Size</th><th className="hide-sm">SKU</th><th>Price</th><th>In stock</th><th>Add stock</th></tr></thead>
               <tbody>
                 {p.variants.map((v) => (
                   <tr key={v.id} className="plain">
                     <td>{v.sizeMl} ml{p.variants.length > 1 && v.sizeMl === p.defaultSizeMl && <small>Default</small>}</td><td className="hide-sm">{v.sku}</td><td>{inr(v.price)}</td>
-                    <td><b>{v.stock}</b> {v.stock === 0 ? <span className="pill pill-returned">Sold out</span> : v.stock <= 5 && <span className="pill pill-pending">Low</span>}</td>
+                    <td><b>{v.stock}</b> {v.stock === 0 ? <span className="pill pill-returned">Sold out</span> : v.stock <= 5 && <span className="pill pill-pending">Low</span>}
+                      {v.waiting > 0 && <> <span className="pill pill-manual">{v.stock > 0 && p.isActive ? `Emailing ${v.waiting}` : `${v.waiting} waiting`}</span></>}</td>
                     <td className="adm-row tight">
                       <input type="number" min="1" placeholder="Qty" aria-label={`Bottles to add to ${p.name} ${v.sizeMl} ml`} value={qty[v.id] ?? ""}
                         onChange={(e) => setQty({ ...qty, [v.id]: e.target.value })} onKeyDown={(e) => e.key === "Enter" && addStock(v)} />
@@ -1144,7 +1150,7 @@ function Products() {
           </div>
         </section>
       ))}
-      {rows && !shown.length && <p className="empty">{q ? "No perfume matches that search." : "No perfumes yet. Press Add perfume to create your first one."}</p>}
+      {rows && !shown.length && <p className="empty">{q || waitOnly ? "No perfume matches that search." : "No perfumes yet. Press Add perfume to create your first one."}</p>}
 
       {edit && <ProductForm key={edit.product?.id || "new"} product={edit.product} sections={sections} defaultSectionId={edit.sectionId || ""} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); setErr(""); load(); }} />}
     </>

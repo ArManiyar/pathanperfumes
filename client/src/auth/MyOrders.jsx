@@ -6,7 +6,7 @@ import { Icon } from "../components/Icons.jsx";
 import { StarInput } from "../components/Stars.jsx";
 import { Picture } from "../components/Bottle.jsx";
 import { useStore } from "../store/Store.jsx";
-import { panelOf } from "../lib/catalog.js";
+import { bagCap, bagKey, panelOf } from "../lib/catalog.js";
 
 /** What each status is called for the customer. */
 const LABEL = {
@@ -93,6 +93,42 @@ function ReviewItem({ item, onDone }) {
   );
 }
 
+/**
+ * Puts a finished order's perfumes back in the bag, at today's price and stock. It tops the bag up to what was ordered, so a second
+ * press never doubles it. A perfume that is sold out leads to "Email me when it is back"; one no longer sold is left out.
+ */
+function BuyAgain({ o }) {
+  const { products, demo, ready, add, qtyOf, toast, openBag, openProduct } = useStore();
+  if (demo || !ready) return null;
+  const lines = o.items.flatMap((i) => {
+    for (const p of products) { const v = p.variants.find((x) => x.id === i.variantId); if (v) return [{ i, p, v }]; }
+    return [];
+  });
+  const can = lines.filter((l) => l.v.stock > 0), out = lines.filter((l) => l.v.stock < 1);
+  if (!lines.length) return null;
+  const missing = ({ i, v }) => Math.min(i.qty, bagCap(v)) - qtyOf(bagKey(v));
+  const held = can.every((l) => missing(l) <= 0);
+  const onAgain = (e) => {
+    const from = e.currentTarget;
+    const added = can.filter((l) => missing(l) > 0).filter((l, n) => add(l.p, l.v, missing(l), { quiet: true, from: n ? null : from }));
+    if (!added.length) return;
+    toast([
+      `${added.length === 1 ? added[0].p.name : `${added.length} perfumes`} added to your bag.`,
+      can.length < o.items.length && "Some of this order is not available now.",
+      added.some(({ i, v }) => i.qty > bagCap(v)) && "We have fewer than you ordered last time.",
+      added.some(({ i, v }) => i.unitPrice !== Number(v.price)) && "Prices have changed since then.",
+    ].filter(Boolean).join(" "), { label: "View bag", run: openBag });
+  };
+  return (
+    <div className="myo-again">
+      {can.length > 0 && (held
+        ? <button type="button" className="ghost" onClick={openBag}><Icon name="check" size={18} />In your bag</button>
+        : <button type="button" className="ghost" onClick={onAgain}>Buy again</button>)}
+      {out.map(({ i, p }) => <button key={i.variantId} type="button" className="linkbtn" onClick={() => openProduct(p.id)}>{i.name} {i.sizeMl} ml is sold out. Get an email when it is back</button>)}
+    </div>
+  );
+}
+
 function Order({ o, toReview = [], thanks = [], onReviewed }) {
   const closed = o.status === "cancelled" || o.status === "returned";
   const reason = closed && lastEvent(o, o.status)?.note;
@@ -135,6 +171,8 @@ function Order({ o, toReview = [], thanks = [], onReviewed }) {
       {o.status === "shipped" && o.expectedDelivery && (
         <p className="myo-line">Expected delivery <b>{longDay(o.expectedDelivery)}</b></p>
       )}
+
+      {(closed || o.status === "delivered") && <BuyAgain o={o} />}
 
       {(toReview.length > 0 || thanks.length > 0) && (
         <div className="myo-review">

@@ -62,6 +62,7 @@ function Privacy({ b, points }) {
       <p><b>When you pay online:</b> payments are handled by Razorpay. Your card, UPI or bank details go straight to Razorpay and are never seen or stored by us. Razorpay tells us whether the payment succeeded and gives us a payment reference.</p>
       <p><b>When you write a review:</b> your rating, what you wrote, and your first name and the initial of your last name, which are shown with the review.</p>
       <p><b>When you join our newsletter:</b> your email address and the date you joined.</p>
+      <p><b>When you ask us to tell you that a perfume is back in stock:</b> your email address, and the perfume and size.</p>
       <p><b>When you contact us:</b> whatever you choose to tell us by phone, WhatsApp, Instagram, Facebook or email.</p>
       <p><b>When you visit the site:</b> your internet (IP) address, which our servers use to load the site and to block repeated or abusive requests.</p>
       <p><b>To see how the shop is used:</b> we count visits: which perfumes were opened, how far towards an order a visit got, whether it was on a phone or a computer, and the site or link that led here. This count does not hold your name, your account, your order or your IP address, so it does not tell us who you are.</p>
@@ -73,6 +74,7 @@ function Privacy({ b, points }) {
         <li>To answer your questions.</li>
         <li>To see which perfumes people look at and where they stop, so we can improve the shop.</li>
         <li>To send news and offers, only if you joined the newsletter.</li>
+        <li>To send you the one email you asked for when a perfume is back in stock.</li>
         <li>To keep the site secure and prevent misuse.</li>
         <li>To meet our legal duties, such as keeping sales records.</li>
       </ul>
@@ -97,6 +99,7 @@ function Privacy({ b, points }) {
         <li><b>Account details{points ? " and points" : ""}:</b> until you delete your account.</li>
         <li><b>Orders:</b> for as long as tax and accounting rules require, so we can also handle returns. Order records, including your name, mobile number and address, are kept for this time even if you delete your account.</li>
         <li><b>Newsletter email:</b> until you ask us to remove it. Deleting your account does not remove you from the newsletter.</li>
+        <li><b>Back in stock requests:</b> until we have emailed you, or for one year.</li>
         <li><b>Visit counts:</b> about 13 months.</li>
       </ul>
 

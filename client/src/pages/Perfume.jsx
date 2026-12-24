@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Icon } from "../components/Icons.jsx";
 import { Card } from "../components/Shop.jsx";
-import { BuyBar, Pick, RatingLink, Reviews, Stage, TIERS, useBuying } from "../components/PerfumeParts.jsx";
+import { BackInStock, BuyBar, Pick, RatingLink, Reviews, Stage, TIERS, useBuying } from "../components/PerfumeParts.jsx";
 import { useStore } from "../store/Store.jsx";
 import { pts } from "../lib/points.js";
 import { fillHeart } from "../lib/motion.js";
@@ -114,6 +114,7 @@ function Room({ p, size }) {
           {!hasNotes(p) && !p.description && <p className="pd-thin pp-text">We haven&rsquo;t written up how {p.name} smells yet. Ask us below and we&rsquo;ll tell you.</p>}
           <span className={`pdst${buy.out ? " is-out" : ""}`}>{buy.stockLine}</span>
           <Pick p={p} buy={buy} prices />
+          <BackInStock p={p} buy={buy} />
           <BuyBar buy={buy} />
           <ul className="pp-facts">
             <li><Icon name="truck" size={20} /><span><b>{free ? "Free delivery" : `Delivery ${inr(std.fee)}`}</b>{std.days ? ` in ${std.days}` : ""}{free ? "" : `. Free on orders of ${inr(std.freeOver)} or more`}{express ? `. Express in ${express.days} for ${inr(express.price)}` : ""}.</span></li>
@@ -149,7 +150,7 @@ function Room({ p, size }) {
       {next?.list.length > 0 && (
         <section className="pp-sec shop-like" aria-labelledby="more-h">
           <h2 id="more-h"><span className="it">{next.title[0]}</span><span className="big2">{next.title[1]}</span></h2>
-          <div className="more">{next.list.map((x) => <div key={x.id} className="cell"><Card p={x} /></div>)}</div>
+          <div className="pp-next">{next.list.map((x) => <div key={x.id} className="cell"><Card p={x} /></div>)}</div>
           <p className="pp-all"><a className="ghost" href="#shop">See all perfumes</a></p>
         </section>
       )}
