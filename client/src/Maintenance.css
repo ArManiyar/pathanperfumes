@@ -5,10 +5,14 @@
 .maint-urdu { width: 150px; height: auto; margin-top: 18px; color: var(--gold); opacity: .8; }
 .maint-eye { margin: 28px 0 0; font-size: 13px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
 .maint h1 { margin: 14px 0 0; font: 500 clamp(40px, 6vw, 72px)/1.02 var(--serif); letter-spacing: -.01em; color: var(--ivory); text-wrap: balance; }
-.maint-line { margin: 20px 0 0; font-size: 18px; color: var(--mute); max-width: 32ch; }
+.maint-sale { margin: 22px 0 0; font: italic 500 clamp(26px, 3.4vw, 40px)/1.15 var(--serif); color: #F3DC9A; }
+.maint-sale + .maint-line { margin-top: 10px; }
+.maint-line { margin: 20px 0 0; font-size: 18px; color: var(--mute); max-width: 32ch; text-wrap: balance; } .maint-date { max-width: none; } .maint-date b { color: var(--gold2); font-weight: 600; }
+.maint .cd { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; max-width: 26rem; margin: 30px 0 0; } .maint .cd div { width: auto; }
+@media (max-height: 640px) { .maint { padding-block: 24px; } .maint-mark { width: 42px; } .maint-urdu { width: 120px; margin-top: 10px; } .maint-eye { margin-top: 16px; } .maint-sale { margin-top: 14px; } .maint-sale + .maint-line { margin-top: 6px; } .maint .cd { margin-top: 20px; } } /* small phones: the countdown stays on the first screen */
 @media (prefers-reduced-motion: no-preference) {
   .maint-in > * { animation: maint-up .9s var(--ease) backwards; }
-  .maint-in > :nth-child(2) { animation-delay: .1s; } .maint-in > :nth-child(3) { animation-delay: .2s; } .maint-in > :nth-child(4) { animation-delay: .28s; } .maint-in > :nth-child(5) { animation-delay: .36s; }
+  .maint-in > :nth-child(2) { animation-delay: .1s; } .maint-in > :nth-child(3) { animation-delay: .2s; } .maint-in > :nth-child(4) { animation-delay: .28s; } .maint-in > :nth-child(5) { animation-delay: .36s; } .maint-in > :nth-child(6) { animation-delay: .44s; } .maint-in > :nth-child(7) { animation-delay: .52s; }
 }
 @keyframes maint-up { from { opacity: 0; transform: translateY(14px); } }
 /* The same night lockup when a page crashes (components/Broken.jsx), with a way on. Shown at once: nobody should wait for the button to fade in. */

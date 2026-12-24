@@ -49,7 +49,7 @@ Health check: `GET /api/hello` reports whether the database is connected. The RE
 - `lib/motion.js` has the movements CSS cannot do (the drop into the bag, a perfume growing out of its card and back). Movement starts from what the visitor did, never moves or covers a price, and must respect `motionLevel()`: "gentle" keeps only a glow, "off" nothing. CSS movements go under `:root[data-motion="full"]` inside `@media (prefers-reduced-motion: no-preference)`.
 - The cart is in `cart/` (`BagContext`, `CartDrawer`, `razorpay.js` for Checkout).
 - Homepage content (sections, hero slides, store settings, uploaded photos stored in the DB `media` table) comes from the API and is edited by the owner. Layouts must cope with any number of items, long names and missing photos (`ProductArt` draws a stand-in bottle).
-- `Maintenance.jsx` is shown while maintenance mode is on. `/#admin` still works then.
+- `Maintenance.jsx` is shown while maintenance mode is on (`VITE_MAINTENANCE_MODE=true`), with the Launch Sale and a countdown to `VITE_LAUNCH_DATE` when that is set. `/#admin` still works then.
 
 ## Design and product context
 

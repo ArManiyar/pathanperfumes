@@ -228,6 +228,11 @@ Then rebuild the client pointing at the live API and re-upload dist/:
 cd client && VITE_API_URL=https://api.pathanperfumes.com npm run build
 ```
 
+**Before the store opens.** With `VITE_MAINTENANCE_MODE=true` in `client/.env`, visitors see a "coming soon" page instead of the store.
+Set `VITE_LAUNCH_DATE` beside it, in Indian time (`2027-01-15 10:00`, or only `2027-01-15`), and the page also says the store opens
+with a Launch Sale, with the date and a countdown; leave it empty to show none of that. Both are read when the client is built, so rebuild and upload after a change. The store does
+not open by itself at zero: the page then says it is opening any moment, until you build with `VITE_MAINTENANCE_MODE=false`.
+
 ## Accounts and verification
 
 **Sign up.** The customer picks *Email* or *WhatsApp number*, enters that contact, a name and a password. The

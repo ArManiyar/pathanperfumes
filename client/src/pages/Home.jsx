@@ -4,6 +4,7 @@ import { Picture } from "../components/Bottle.jsx";
 import { Mark } from "../components/Logo.jsx";
 import BrandScene from "../components/BrandScene.jsx";
 import Shop from "../components/Shop.jsx";
+import { Countdown, useSecondsTo } from "../components/Countdown.jsx";
 import { finderWorks } from "../lib/scent.js";
 import { useStore, API } from "../store/Store.jsx";
 import { askUrl, inr, kindOf } from "../lib/catalog.js";
@@ -106,13 +107,6 @@ function OwnerSlide({ s }) {
 }
 
 /** "Sale starts in": counts down to the owner's start time, and adds it to the shopper's calendar. */
-function useCountdown(to) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  let s = Math.max(0, Math.floor((new Date(to) - now) / 1000));
-  const d = Math.floor(s / 86400); s %= 86400; const h = Math.floor(s / 3600); s %= 3600;
-  return [d, h, Math.floor(s / 60), s % 60].map((n) => String(n).padStart(2, "0"));
-}
 const icsText = (t) => String(t || "").replace(/([,;\\])/g, "\\$1").replace(/\n/g, "\\n");
 function addToCalendar(sale) {
   const start = new Date(sale.startsAt), end = new Date(start.getTime() + 3600e3);
@@ -129,7 +123,7 @@ function addToCalendar(sale) {
 }
 function SaleSlide({ sale }) {
   const { byId, toast } = useStore();
-  const [d, h, m, s] = useCountdown(sale.startsAt);
+  const left = useSecondsTo(sale.startsAt);
   const p = sale.productId && byId(sale.productId);
   const when = new Date(sale.startsAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
   return (
@@ -140,9 +134,7 @@ function SaleSlide({ sale }) {
       </SlideText>
       <div className="svis sale">
         <span className="lbl2">Sale starts in</span>
-        <div className="cd" role="timer" aria-label={`Starts in ${+d} days, ${+h} hours and ${+m} minutes`}>
-          {[[d, "days"], [h, "hours"], [m, "min"], [s, "sec"]].map(([n, l]) => <div key={l}><b>{n}</b><span>{l}</span></div>)}
-        </div>
+        <Countdown left={left} label="Starts in" />
         <div className="solo">{p ? <Picture p={p} /> : <Mark className="sale-mark" />}</div>
       </div>
     </div>
