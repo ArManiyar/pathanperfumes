@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { query, withTransaction } from "../config/db.js";
 
 const COLUMNS = `p.id, p.slug, p.name, p.brand, p.description, p.category, p.image,
-  p.notes_top, p.notes_heart, p.notes_base, p.section_id, p.is_active, p.created_at, p.updated_at`;
+  p.notes_top, p.notes_heart, p.notes_base, p.default_size_ml, p.section_id, p.is_active, p.created_at, p.updated_at`;
 
 // Shape a row the way the React app expects: notes nested, variants attached, camelCase keys.
 const toProduct = (r, variants = []) => ({
@@ -13,6 +13,7 @@ const toProduct = (r, variants = []) => ({
   description: r.description,
   category: r.category,
   image: r.image,
+  defaultSizeMl: r.default_size_ml ?? null,
   sectionId: r.section_id ?? null,
   isActive: Boolean(r.is_active),
   createdAt: r.created_at,

@@ -165,7 +165,9 @@ A warm, low-saturation palette of cream, cocoa ink and copper by day, with near-
 ### Named Rules
 **The One Colour per Ground Rule.** Copper is the action colour on cream and white; champagne gold is the action colour on night. A light surface never carries a gold button and a night surface never carries a copper one, and there is no third accent for sales, badges or categories.
 
-**The True Photo Rule.** An uploaded product photo keeps its real colour. The only treatment allowed is multiply onto its panel so its white background disappears; never tint or filter it.
+**The True Photo Rule.** An uploaded product photo keeps its real colour; never tint or filter it.
+
+**The One Backdrop Rule.** Every product photo stands on the same backdrop: Stone (#E4DCD0) with a soft light behind and a soft shadow on the floor, 4:5, the product filling the same box and standing on the same line. The admin panel does this on upload, and the picture's edge is exactly Stone, so it fills a Stone panel of any shape without a seam. A photo's panel is always Stone; Sand, Clay and Shade are for drawn bottles. A photo that keeps its own background is multiplied onto Stone so a white background disappears.
 
 ## Typography
 **Display Font:** Cormorant Garamond (500 and 600, roman and italic, self-hosted), with Georgia as fallback. A high-contrast book serif for names, headings and prices' neighbours, never for prices themselves.

@@ -38,7 +38,8 @@ app.use(
     // Razorpay Checkout loads its script and opens frames/popups (cards, netbanking, UPI) from its own domains.
     contentSecurityPolicy: {
       directives: {
-        "script-src": ["'self'", "https://checkout.razorpay.com"],
+        // wasm-unsafe-eval: the admin panel's background tool (client/src/admin/backdrop.worker.js) is WebAssembly.
+        "script-src": ["'self'", "'wasm-unsafe-eval'", "https://checkout.razorpay.com"],
         "frame-src": ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"],
         "connect-src": ["'self'", "https://api.razorpay.com", "https://lumberjack.razorpay.com"],
       },

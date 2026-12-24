@@ -239,7 +239,7 @@ const OPEN = "('awaiting','pending','confirmed','packed','shipped')";
 
 async function loadProducts(where, params, db) {
   const rows = await query(
-    `SELECT id, slug, name, brand, description, category, image, notes_top, notes_heart, notes_base, section_id, is_active, manual_confirm
+    `SELECT id, slug, name, brand, description, category, image, notes_top, notes_heart, notes_base, section_id, is_active, manual_confirm, default_size_ml
        FROM products WHERE ${where} ORDER BY created_at DESC, name`, params, db);
   const vs = rows.length
     ? await query("SELECT id, product_id, size_ml, price, stock, sku FROM product_variants WHERE product_id IN (?) ORDER BY size_ml", [rows.map((r) => r.id)], db)
@@ -247,7 +247,7 @@ async function loadProducts(where, params, db) {
   return rows.map((r) => ({
     id: r.id, slug: r.slug, name: r.name, brand: r.brand, description: r.description, category: r.category, image: r.image,
     notes: { top: r.notes_top, heart: r.notes_heart, base: r.notes_base }, sectionId: r.section_id ?? null, isActive: Boolean(r.is_active),
-    manualConfirm: Boolean(r.manual_confirm),
+    manualConfirm: Boolean(r.manual_confirm), defaultSizeMl: r.default_size_ml ?? null,
     variants: vs.filter((v) => v.product_id === r.id).map((v) => ({ id: v.id, sizeMl: v.size_ml, price: v.price, stock: v.stock, sku: v.sku })),
   }));
 }

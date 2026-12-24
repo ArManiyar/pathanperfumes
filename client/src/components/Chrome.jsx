@@ -153,8 +153,8 @@ function Reach({ b }) {
   return (
     <div className="fo-reach">
       <b>Reach us</b>
-      <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=Hello%20Pathan%20Perfumes`} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={18} /><span>WhatsApp <span className="fo-num">{spaced(WHATSAPP_NUMBER)}</span></span></a>
-      <a href={`tel:${callDigits}`}><Icon name="phone" size={18} /><span>Call <span className="fo-num">{phone || spaced(WHATSAPP_NUMBER)}</span></span></a>
+      <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=Hello%20Pathan%20Perfumes`} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={18} /><span>WhatsApp <span className="fo-num"></span></span></a>
+      <a href={`tel:${callDigits}`}><Icon name="phone" size={18} /><span>Call <span className="fo-num">{phone}</span></span></a>
       {email && <a href={`mailto:${email}`}><Icon name="mail" size={18} /><span className="fo-mail">{email}</span></a>}
       {hours && <p className="fo-line"><Icon name="clock" size={18} /><span>{hours}</span></p>}
       {address && <address className="fo-line"><Icon name="pin" size={18} /><span>{address}</span></address>}

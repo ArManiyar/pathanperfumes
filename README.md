@@ -78,7 +78,7 @@ Accounts (all under `/api/auth`, see "Accounts and verification" below):
 - POST   /delete/request         signed in: password -> sends a confirmation code
 - DELETE /me                     signed in: code -> permanently deletes the account
 
-Products come back as `{ id, slug, name, brand, description, category, image, notes:{top,heart,base}, variants:[{id,sizeMl,price,stock,sku}] }`. Prices are in rupees.
+Products come back as `{ id, slug, name, brand, description, category, image, notes:{top,heart,base}, variants:[{id,sizeMl,price,stock,sku}], defaultSizeMl }`. Prices are in rupees.
 In `/api/sections` each product also has `rating: { avg, count }` from approved reviews, or `null`.
 
 ## Managing the store from the admin panel (`/#admin`)
@@ -86,7 +86,8 @@ In `/api/sections` each product also has `rating: { avg, count }` from approved 
 Sign in with an admin account and press **Admin panel**: it sits in the header next to your name on a computer, and at the top of **Account** on a phone. Only admins see it. Anyone else who
 opens `/#admin` is sent back to the store, and the API refuses their requests. While the maintenance page is on, open `/#admin` to sign in.
 
-- **Products**: add or edit a perfume, its sizes, prices and stock. A perfume with "Show in the store" ticked is on the website straight away.
+- **Products**: add or edit a perfume, its sizes, prices and stock. With two or more sizes, **Default size** picks the one already selected when a
+  customer opens it (migration `018`, column `products.default_size_ml`; empty, or sold out, means the smallest size in stock). A perfume with "Show in the store" ticked is on the website straight away.
   **Orders confirm themselves**: a cash-on-delivery order is confirmed the moment it is placed, and an online order as soon as its payment
   is verified; the customer gets the "order confirmed" email. Tick **"I confirm orders for this perfume myself"** on a perfume to stop that:
   any order containing it waits under **New** until you confirm it (migration `014`, column `products.manual_confirm`).
@@ -95,8 +96,14 @@ opens `/#admin` is sent back to the store, and the API refuses their requests. W
 - **Hero banner**: the rotating banner at the top of the homepage. Add a slide for each discount offer or premium perfume (badge such as "20% OFF", headline,
   description, photo, button text and link), optionally linked to a perfume so it shows the live price. Reorder slides, switch them off, or give a
   start/end date so a sale banner appears and disappears by itself. With no slides showing, the first five perfumes in the shop are shown.
-- **Photos**: upload pictures of the bottles (several at once), then choose one when adding or editing a perfume. Photos are shrunk in the
-  browser first and stored in the database (table `media`), so they survive redeploys on any host. Perfumes without a photo show a stand-in bottle marked "Illustration".
+- **Photos**: upload pictures of the bottles (several at once), then choose one when adding or editing a perfume. **Every perfume photo gets the same
+  background**: the admin panel cuts the product out of whatever is uploaded and stands it on the shop's stone backdrop, at the same size and on the
+  same line. If a photo does not suit it, "Use my photo with its own background" keeps the original, and photos added before this can be changed
+  together from the Photos page (originals stay in the library). Hero slide and offer popup photos are left as they are.
+  The work happens in the owner's browser (`client/src/admin/backdrop.worker.js`, about 6 seconds a photo) with a 47 MB model in `client/public/cutout/`
+  and a 15 MB WebAssembly file in the build; only the admin panel downloads them, once. Upload both with the site. If the website sends its own
+  Content-Security-Policy, `script-src` needs `'wasm-unsafe-eval'` (the API's own policy has it). Such photos are marked by `media.backdrop`
+  (migration `017`) and `?bg=shop` in their address. Photos are stored in the database (table `media`), so they survive redeploys on any host. Perfumes without a photo show a stand-in bottle marked "Illustration".
 - **Store design**: motion and hover effects, which homepage sections show, and four switches that each start off:
   the **announcement bar** (one line above the header, with an optional link), **checkout extras** (gift wrapping with a card message, and
   express delivery with its price and delivery time; express replaces the standard fee), the **sale countdown** (a banner slide counting down

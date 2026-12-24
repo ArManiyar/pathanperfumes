@@ -36,8 +36,8 @@ export function lookOf(p) {
   const [w, h] = p.category === "attar" ? [[86, 118], [76, 104], [86, 112]][hash(p.slug || p.id) % 3] : SHAPES[hash(p.slug || p.id) % SHAPES.length];
   return { ...base, w, h };
 }
-/** The panel colour behind a perfume on the shop's stone wall. */
-export const panelOf = (p) => (p.category === "attar" ? "clay" : lookOf(p).glass === "clear" ? "shade" : p.category === "gift-set" ? "sand" : "stone");
+/** The panel colour behind a perfume on the shop's stone wall: by kind for a drawn bottle, always the same stone for a photo. */
+export const panelOf = (p) => (p.image ? "stone" : p.category === "attar" ? "clay" : lookOf(p).glass === "clear" ? "shade" : p.category === "gift-set" ? "sand" : "stone");
 
 /** An API perfume in the shape the storefront uses. */
 export function toProduct(p) {
@@ -45,7 +45,7 @@ export function toProduct(p) {
   const prices = variants.map((v) => v.price);
   return {
     id: p.id, slug: p.slug, name: p.name, brand: p.brand || "", category: p.category || "", description: realDescription(p),
-    image: imgUrl(p.image), variants,
+    image: imgUrl(p.image), variants, defaultSizeMl: p.defaultSizeMl ?? null,
     price: prices.length ? Math.min(...prices) : 0,
     notes: { Top: split(p.notes?.top), Heart: split(p.notes?.heart), Base: split(p.notes?.base) },
     rating: p.rating?.count > 0 ? { avg: Number(p.rating.avg), count: Number(p.rating.count) } : null,
@@ -55,8 +55,8 @@ export function toProduct(p) {
 export const hasNotes = (p) => p.notes.Top.length + p.notes.Heart.length + p.notes.Base.length > 0;
 export const soldOut = (p) => p.variants.length > 0 && p.variants.every((v) => v.stock < 1);
 export const stockLeft = (p) => p.variants.reduce((n, v) => n + Math.max(0, v.stock), 0);
-/** The size picked first: the smallest one in stock. */
-export const firstVariant = (p) => p.variants.find((v) => v.stock > 0) || p.variants[0] || null;
+/** The size picked first: the owner's default if it is in stock, otherwise the smallest one that is. */
+export const firstVariant = (p) => p.variants.find((v) => v.sizeMl === p.defaultSizeMl && v.stock > 0) || p.variants.find((v) => v.stock > 0) || p.variants[0] || null;
 export const sizesText = (p) => p.variants.map((v) => `${v.sizeMl} ml`).join(" · ");
 
 /** The bag line a size lands in, and how many of it the bag may hold (the stock, never more than 10). */

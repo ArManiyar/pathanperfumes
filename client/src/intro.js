@@ -10,7 +10,7 @@
 // `introDone` resolves when the logo has finished and been seen, when the visitor skips (button or Escape), or at once on
 // the quick path; main.jsx then takes the splash away.
 
-import { imgUrl } from "./lib/media.js";
+import { imgUrl, onShopBackdrop } from "./lib/media.js";
 
 const API = import.meta.env.VITE_API_URL || "";
 // About 3 s from first paint to the store: a short deal, the room opening, the logo writing itself.
@@ -65,7 +65,7 @@ async function play(splash, skip, isSkipped) {
   const pause = (ms) => Promise.race([wait(ms), skip]);
 
   splash.classList.add("is-dealing");
-  const photos = (await productPhotos()).slice(0, MAX).map((src) => ({ src, kind: "photo" }));
+  const photos = (await productPhotos()).slice(0, MAX).map((src) => ({ src, kind: onShopBackdrop(src) ? "render" : "photo" }));
   const fill = RENDERS.slice(0, Math.max(0, MIN - photos.length)).map((n) => ({ src: `/art/${n}.webp`, kind: "render" }));
   // Spread the renders through the product photos rather than bunching them at the end.
   const list = [...photos];

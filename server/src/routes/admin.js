@@ -120,11 +120,17 @@ function parseSizes(list) {
 }
 
 function parseProductBody(body = {}, isEdit) {
-  const { variants, slug, sectionId, manualConfirm, ...rest } = body; // slug is never changed after creation, so links keep working
+  const { variants, slug, sectionId, manualConfirm, defaultSizeMl, ...rest } = body; // slug is never changed after creation, so links keep working
   const { fields } = parseProduct(isEdit ? rest : { ...rest, slug }, { partial: isEdit });
   if (manualConfirm !== undefined) {
     if (typeof manualConfirm !== "boolean") throw new HttpError(400, "manualConfirm must be true or false");
     fields.manual_confirm = manualConfirm;
+  }
+  if (defaultSizeMl !== undefined) {
+    // null = no choice: the store opens on the smallest size in stock.
+    if (defaultSizeMl !== null && !(Number.isInteger(defaultSizeMl) && defaultSizeMl > 0)) throw new HttpError(400, "The default size is not valid");
+    if (defaultSizeMl !== null && Array.isArray(variants) && !variants.some((v) => Number(v?.sizeMl) === defaultSizeMl)) throw new HttpError(400, "The default size must be one of this perfume's sizes");
+    fields.default_size_ml = defaultSizeMl;
   }
   if (sectionId !== undefined) {
     if (sectionId !== null && typeof sectionId !== "string") throw new HttpError(400, "Pick a section from the list");
@@ -243,7 +249,9 @@ router.post("/media",
     const mime = media.sniff(req.body);
     if (!mime) throw new HttpError(400, "Upload a JPG, PNG, WebP or GIF photo");
     const filename = text(String(req.query.name || ""), 200).replace(/[\\/]/g, "") || "photo";
-    res.status(201).json(await media.add({ filename, mime, data: req.body }));
+    const replaces = String(req.query.replaces || "");
+    if (replaces && !/^[0-9a-f-]{36}$/i.test(replaces)) throw new HttpError(400, "The photo to replace is not valid");
+    res.status(201).json(await media.add({ filename, mime, data: req.body, backdrop: req.query.backdrop === "1", replaces: replaces || null }));
   }));
 router.delete("/media/:id", asyncHandler(async (req, res) => {
   const r = await media.remove(req.params.id);

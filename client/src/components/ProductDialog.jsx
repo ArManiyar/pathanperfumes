@@ -3,6 +3,7 @@ import { Icon } from "./Icons.jsx";
 import { Bottle } from "./Bottle.jsx";
 import { shareUrl, useStore } from "../store/Store.jsx";
 import { askUrl, bagCap, bagKey, firstVariant, hasNotes, inr, kindOf } from "../lib/catalog.js";
+import { photoClass } from "../lib/media.js";
 import { Stars, avgText, ratingText } from "./Stars.jsx";
 import { useDialog } from "./useDialog.js";
 
@@ -78,7 +79,7 @@ function Sheet({ p, onClose, size }) {
       <button type="button" className="scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
       <section id="pd" ref={ref} role="dialog" aria-modal="true" aria-labelledby="pd-name">
         <div id="pd-stage" className={`${run ? "run" : ""}${p.image ? " has-photo" : ""}`}>
-          {p.image ? <img className="pd-photo" src={p.image} alt={p.name} /> : <Bottle key={run} p={p} spray vb={p.category === "attar" ? "110 0 240 300" : "110 60 240 240"} className="bottle pd-bottle" />}
+          {p.image ? <img className={`pd-photo ${photoClass(p.image)}`} src={p.image} alt={p.name} /> : <Bottle key={run} p={p} spray vb={p.category === "attar" ? "110 0 240 300" : "110 60 240 240"} className="bottle pd-bottle" />}
           {!p.image && <span className="art-note">Illustration</span>}
           {chips}
           {!p.image && hasNotes(p) && <button type="button" className="again" onClick={() => setRun((r) => r + 1)}>{p.category === "attar" ? "Show again" : "Spray again"}</button>}

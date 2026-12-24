@@ -277,6 +277,14 @@ body.dark .card { color: var(--ivory); }
 .feat .card .media { padding: 70px 30px 50px; }
 .card .media > svg, .card .media > img { height: 100%; width: auto; max-width: 100%; object-fit: contain; transition: transform 1s var(--ease2); }
 .card[data-photo] .media > img { mix-blend-mode: multiply; }
+/* A photo on the shop's backdrop already ends in the panel's stone, so it fills the panel in its true colours, with no blending. */
+.card .media > img.shopbg { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (min-width: 701px) { .cell:not(.feat) .card .media > img.shopbg { height: calc(100% - 30px); } } /* the bottle stands above the Add button; on phones the button is off the picture */
+img.photo.shopbg { mix-blend-mode: normal !important; }
+:is(.bthumb, .sv-pic, .myo-pic):has(> .shopbg) { padding: 0; }
+:is(.bthumb, .sv-pic, .myo-pic) > .shopbg { width: 100%; border-radius: 6px; }
+:is(.nb-pic, .sale .solo) > .shopbg { border-radius: 14px; }
+.pd-photo.shopbg { padding: 0; }
 .art-note { position: absolute; left: 14px; bottom: 10px; font-size: 12px; letter-spacing: .04em; color: #4A3426; pointer-events: none; } /* ≥5.3:1 on every panel */
 .cell.out .media > * { opacity: .5; filter: grayscale(.6); }
 .card .open { position: absolute; inset: 0; z-index: 1; border: 0; background: none; border-radius: 6px; }

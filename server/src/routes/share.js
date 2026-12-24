@@ -27,7 +27,7 @@ router.get("/:slug", asyncHandler(async (req, res) => {
   if (!p) return res.redirect(302, `${site}/#shop`);
 
   const ml = Number(req.query.size) || null;
-  const v = (ml && p.variants.find((x) => x.sizeMl === ml)) || p.variants.find((x) => x.stock > 0) || p.variants[0] || null;
+  const v = (ml && p.variants.find((x) => x.sizeMl === ml)) || p.variants.find((x) => x.sizeMl === p.defaultSizeMl && x.stock > 0) || p.variants.find((x) => x.stock > 0) || p.variants[0] || null;
   const target = `${site}/#perfume-${p.slug}${ml && v?.sizeMl === ml ? `?size=${ml}` : ""}`;
   if (!ROBOT.test(req.get("user-agent") || "")) return res.redirect(302, target);
 

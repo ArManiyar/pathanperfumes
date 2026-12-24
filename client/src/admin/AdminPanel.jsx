@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./admin.css";
-import { imgUrl } from "../lib/media.js";
+import { imgUrl, onShopBackdrop } from "../lib/media.js";
+import { onBackdrop } from "./backdrop.js";
 import { WHATSAPP_NUMBER } from "../lib/catalog.js";
 import { authFetch } from "../auth/session.js";
 import { OfferPopup } from "../components/OfferPopup.jsx";
@@ -48,12 +49,15 @@ async function shrink(file, max = 1600) {
   return blob && blob.size < file.size ? blob : file;
 }
 
-async function uploadPhoto(file) {
-  if (!PHOTO_TYPES.split(",").includes(file.type)) throw new Error(`${file.name}: use a JPG, PNG, WebP or GIF photo`);
+const checkType = (file) => { if (!PHOTO_TYPES.split(",").includes(file.type)) throw new Error(`${file.name}: use a JPG, PNG, WebP or GIF photo`); };
+
+/** Saves a photo as it is. `backdrop`: it is already on the shop's backdrop. `replaces`: the photo whose perfumes should use this one instead. */
+async function uploadPhoto(file, { backdrop = false, replaces = "" } = {}) {
+  checkType(file);
   const body = await shrink(file);
   let res;
   try {
-    res = await authFetch(`/api/admin/media?name=${encodeURIComponent(file.name)}`, {
+    res = await authFetch(`/api/admin/media?name=${encodeURIComponent(file.name)}${backdrop ? "&backdrop=1" : ""}${replaces ? `&replaces=${replaces}` : ""}`, {
       method: "POST", headers: { "Content-Type": body.type || file.type }, body,
     });
   } catch { throw new Error("Cannot reach the server. Check your connection and try again."); }
@@ -62,6 +66,23 @@ async function uploadPhoto(file) {
   if (!res.ok) throw new Error(data.error || "Upload failed");
   return data;
 }
+
+/** Every perfume photo goes through here: its own background is swapped for the shop's, then it is saved. */
+async function addPerfumePhoto(file, { onStep, replaces } = {}) {
+  checkType(file);
+  const { file: done, cropped } = await onBackdrop(file, onStep);
+  onStep?.("Saving the photo…");
+  return { ...(await uploadPhoto(done, { backdrop: true, replaces })), cropped };
+}
+
+/** A photo already in the library, as a file again. */
+async function libraryFile(url, name = "photo.jpg") {
+  const res = await fetch(imgUrl(url), { cache: "no-store" }).catch(() => null);
+  if (!res?.ok) throw new Error(`${name} could not be loaded from the library. Try again.`);
+  const blob = await res.blob();
+  return new File([blob], name, { type: blob.type });
+}
+const inLibrary = (url) => /^\/api\/media\//.test(url || "");
 
 const LABEL = { awaiting: "Awaiting payment", pending: "New", confirmed: "Confirmed", packed: "Packed", shipped: "Shipped", delivered: "Delivered",
   cancelled: "Cancelled", returned: "Returned", active: "Active", off: "Off", expired: "Expired", scheduled: "Scheduled", exhausted: "Fully used", unpaid: "Unpaid", paid: "Paid", refunded: "Refunded" };
@@ -740,16 +761,20 @@ function Sales() {
 }
 
 const CATS = ["men", "women", "unisex", "attar", "gift-set"];
-const blankForm = (sectionId = "") => ({ name: "", brand: "", category: "unisex", sectionId, description: "", image: "", top: "", heart: "", base: "", isActive: true, manualConfirm: false,
-  variants: [{ id: null, sizeMl: "50", price: "", stock: "0", sku: "" }] });
+/** Names a size's row while the form is open, so the default size stays on it when its ml is retyped or another row goes. */
+let lastKey = 0;
+const newKey = () => `new${++lastKey}`;
+const blankForm = (sectionId = "") => ({ name: "", brand: "", category: "unisex", sectionId, description: "", image: "", top: "", heart: "", base: "", isActive: true, manualConfirm: false, defaultKey: "",
+  variants: [{ key: newKey(), id: null, sizeMl: "50", price: "", stock: "0", sku: "" }] });
 const toForm = (p) => ({ name: p.name, brand: p.brand || "", category: p.category, sectionId: p.sectionId || "", description: p.description || "", image: p.image || "",
   top: p.notes.top || "", heart: p.notes.heart || "", base: p.notes.base || "", isActive: p.isActive, manualConfirm: Boolean(p.manualConfirm),
-  variants: p.variants.map((v) => ({ id: v.id, sizeMl: String(v.sizeMl), price: String(v.price), stock: String(v.stock), sku: v.sku })) });
+  defaultKey: p.variants.find((v) => v.sizeMl === p.defaultSizeMl)?.id || "",
+  variants: p.variants.map((v) => ({ key: v.id, id: v.id, sizeMl: String(v.sizeMl), price: String(v.price), stock: String(v.stock), sku: v.sku })) });
 const skuFor = (name, ml) => `${name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 16)}-${ml}ML`;
 
 /** The window an editor opens in. Escape or the close button leave it (not while the photo picker is open);
  *  a stray click outside does not, so a half-filled form is never lost. Save sits in the footer, always in reach. */
-function EditorModal({ title, sub, formId, saveLabel, busy, blocked, onClose, children }) {
+function EditorModal({ title, sub, formId, saveLabel, busy, wait = false, blocked, onClose, children }) {
   const ref = useRef(null);
   useDialog(ref, () => { if (!blocked.current) onClose(); });
   return (
@@ -762,7 +787,7 @@ function EditorModal({ title, sub, formId, saveLabel, busy, blocked, onClose, ch
         <div className="om-scroll">{children}</div>
         <footer className="om-foot">
           <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
-          <button type="submit" form={formId} className="btn btn-dark" disabled={busy}>{busy ? "Saving…" : saveLabel}</button>
+          <button type="submit" form={formId} className="btn btn-dark" disabled={busy || wait}>{busy ? "Saving…" : saveLabel}</button>
         </footer>
       </div>
     </div>
@@ -773,25 +798,47 @@ function ProductForm({ product, sections = [], defaultSectionId = "", onClose, o
   const [f, setF] = useState(product ? toForm(product) : blankForm(defaultSectionId));
   const [picking, setPicking] = useState(false);
   const pickingRef = useRef(false); pickingRef.current = picking;
-  const [uploading, setUploading] = useState(false);
+  const [step, setStep] = useState(""); // what is happening to the photo right now, "" when nothing is
+  const [asIs, setAsIs] = useState(null); // the owner's last photo, untouched, in case the new background does not suit it
+  const [cropped, setCropped] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const setV = (i, k) => (e) => setF({ ...f, variants: f.variants.map((v, j) => (j === i ? { ...v, [k]: e.target.value } : v)) });
-  const addSize = () => setF({ ...f, variants: [...f.variants, { id: null, sizeMl: "", price: "", stock: "0", sku: "" }] });
-  const dropSize = (i) => setF({ ...f, variants: f.variants.filter((_, j) => j !== i) });
+  const addSize = () => setF({ ...f, variants: [...f.variants, { key: newKey(), id: null, sizeMl: "", price: "", stock: "0", sku: "" }] });
+  const dropSize = (i) => setF({ ...f, defaultKey: f.variants[i].key === f.defaultKey ? "" : f.defaultKey, variants: f.variants.filter((_, j) => j !== i) });
 
-  const onFile = async (e) => {
-    const file = e.target.files?.[0]; e.target.value = "";
-    if (!file) return;
-    setUploading(true); setErr("");
-    try { const m = await uploadPhoto(file); setF((cur) => ({ ...cur, image: m.url })); }
-    catch (e2) { setErr(e2.message); } finally { setUploading(false); }
+  /** Puts a photo (a file, or a promise of one) on the shop's backdrop and uses it for this perfume. */
+  const takePhoto = async (from) => {
+    setStep("Opening the photo…"); setErr(""); setCropped(false); setAsIs(null);
+    try {
+      const file = await from; checkType(file); setAsIs(file);
+      const m = await addPerfumePhoto(file, { onStep: setStep });
+      setF((cur) => ({ ...cur, image: m.url })); setCropped(m.cropped);
+    } catch (e2) { setErr(e2.message); } finally { setStep(""); }
   };
+  const onFile = (e) => {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (file) takePhoto(file);
+  };
+  const keepAsIs = async () => {
+    setStep("Saving the photo…"); setErr(""); setCropped(false);
+    try { const m = await uploadPhoto(asIs); setF((cur) => ({ ...cur, image: m.url })); setAsIs(null); }
+    catch (e2) { setErr(e2.message); } finally { setStep(""); }
+  };
+  const onPick = (m) => {
+    setPicking(false);
+    if (m.backdrop) { setF((cur) => ({ ...cur, image: m.url })); setAsIs(null); setCropped(false); setErr(""); }
+    else takePhoto(libraryFile(m.url, m.filename));
+  };
+  const onShop = onShopBackdrop(f.image);
+
+  const defaultRow = f.variants.length > 1 ? f.variants.find((v) => v.key === f.defaultKey) : null;
 
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setErr("");
     const body = {
+      defaultSizeMl: defaultRow ? Number(defaultRow.sizeMl) : null,
       name: f.name, brand: f.brand, category: f.category, sectionId: f.sectionId || null, description: f.description, image: f.image, isActive: f.isActive, manualConfirm: f.manualConfirm,
       notes: { top: f.top, heart: f.heart, base: f.base },
       variants: f.variants.map((v) => ({ id: v.id, sizeMl: Number(v.sizeMl), price: Number(v.price), stock: Number(v.stock || 0), sku: v.sku.trim() || skuFor(f.name, v.sizeMl) })),
@@ -802,7 +849,7 @@ function ProductForm({ product, sections = [], defaultSectionId = "", onClose, o
 
   return (
     <EditorModal title={product ? "Edit perfume" : "Add perfume"} sub={product ? product.name : "Its name, photo, notes, and each size with its price and stock."}
-      formId="ed-product" saveLabel={product ? "Save changes" : "Add perfume"} busy={busy} blocked={pickingRef} onClose={onClose}>
+      formId="ed-product" saveLabel={product ? "Save changes" : "Add perfume"} busy={busy} wait={!!step} blocked={pickingRef} onClose={onClose}>
       <form id="ed-product" className="pform ed-form" onSubmit={submit}>
         <label>Name<input required maxLength={160} value={f.name} onChange={set("name")} /><Warn text={textWarn(f.name)} /></label>
         <div className="pform-two">
@@ -819,17 +866,22 @@ function ProductForm({ product, sections = [], defaultSectionId = "", onClose, o
         <div className="photo-field">
           <span>Photo</span>
           <div className="photo-row">
-            <div className="photo-prev">{f.image ? <img src={imgUrl(f.image)} alt="Selected photo" /> : <small>No photo yet</small>}</div>
+            <div className="photo-prev" aria-busy={!!step}>{f.image ? <img src={imgUrl(f.image)} alt="Selected photo" /> : <small>No photo yet</small>}</div>
             <div className="photo-actions">
-              <label className="btn btn-outline">{uploading ? "Uploading…" : "Upload photo"}
-                <input type="file" accept={PHOTO_TYPES} hidden disabled={uploading} onChange={onFile} /></label>
-              <button type="button" className="btn btn-outline" onClick={() => setPicking(true)}>Choose from library</button>
-              {f.image && <button type="button" className="btn btn-outline" onClick={() => setF({ ...f, image: "" })}>Remove photo</button>}
+              <label className="btn btn-outline" aria-disabled={!!step}>{f.image ? "Upload another" : "Upload photo"}
+                <input type="file" accept={PHOTO_TYPES} hidden disabled={!!step} onChange={onFile} /></label>
+              <button type="button" className="btn btn-outline" disabled={!!step} onClick={() => setPicking(true)}>Choose from library</button>
+              {f.image && <button type="button" className="btn btn-outline" disabled={!!step} onClick={() => { setF({ ...f, image: "" }); setAsIs(null); setCropped(false); }}>Remove photo</button>}
             </div>
           </div>
+          <p className="photo-note" role="status">{step
+            || (cropped && "Part of the product is cut off at the edge of this photo. One that shows all of it will look better.")
+            || (onShop ? "On the shop’s background, like your other perfumes." : f.image ? "This photo still has its own background." : "Any photo works. Its background is changed to the shop’s, so all your perfumes match.")}</p>
+          {!step && asIs && (onShop || err) && <button type="button" className="photo-alt" onClick={keepAsIs}>Use my photo with its own background</button>}
+          {!step && !asIs && !onShop && inLibrary(f.image) && <button type="button" className="photo-alt" onClick={() => takePhoto(libraryFile(f.image))}>Change it to the shop’s background</button>}
           <details>
             <summary>Use a link to a photo instead</summary>
-            <input type="text" inputMode="url" maxLength={1000} aria-label="Photo link" value={f.image} onChange={set("image")} placeholder="https://" />
+            <input type="text" inputMode="url" maxLength={1000} aria-label="Photo link" value={f.image} onChange={(e) => { setF({ ...f, image: e.target.value }); setAsIs(null); setCropped(false); }} placeholder="https://" />
           </details>
         </div>
         <div className="pform-three">
@@ -841,7 +893,7 @@ function ProductForm({ product, sections = [], defaultSectionId = "", onClose, o
         <h3>Sizes and stock</h3>
         <div className="vrow head" aria-hidden="true"><span>ml</span><span>Price ₹</span><span>Stock</span><span>SKU</span><span /></div>
         {f.variants.map((v, i) => (
-          <div className="vrow" key={v.id || `new${i}`}>
+          <div className="vrow" key={v.key}>
             <input required type="number" min="1" aria-label="Size in ml" value={v.sizeMl} onChange={setV(i, "sizeMl")} />
             <input required type="number" min="0" step="any" aria-label="Price in rupees" value={v.price} onChange={setV(i, "price")} />
             <input required type="number" min="0" aria-label="Stock" value={v.stock} onChange={setV(i, "stock")} />
@@ -850,6 +902,15 @@ function ProductForm({ product, sections = [], defaultSectionId = "", onClose, o
           </div>
         ))}
         <button type="button" className="btn btn-outline" onClick={addSize}>Add another size</button>
+        {f.variants.length > 1 && (
+          <label>Default size
+            <select value={defaultRow ? f.defaultKey : ""} onChange={set("defaultKey")}>
+              <option value="">Smallest size in stock</option>
+              {f.variants.filter((v) => Number(v.sizeMl) > 0).map((v) => <option key={v.key} value={v.key}>{v.sizeMl} ml{v.price !== "" ? `, ${inr(v.price)}` : ""}{Number(v.stock) > 0 ? "" : " (out of stock)"}</option>)}
+            </select>
+            <small>Already selected when a customer opens this perfume.{defaultRow ? " If it sells out, the smallest size in stock is selected until you restock it." : ""}</small>
+          </label>
+        )}
 
         <label className="check"><input type="checkbox" checked={f.isActive} onChange={(e) => setF({ ...f, isActive: e.target.checked })} /> Show in the store</label>
         <label className="check check--hint"><input type="checkbox" checked={f.manualConfirm} onChange={(e) => setF({ ...f, manualConfirm: e.target.checked })} />
@@ -857,7 +918,7 @@ function ProductForm({ product, sections = [], defaultSectionId = "", onClose, o
             <small>Orders confirm themselves as soon as they are placed, or paid online. Tick this for a perfume you want to check first, such as one made to order or with stock you count by hand. Any order that includes it waits under New until you confirm it.</small></span></label>
         {err && <p className="adm-err" role="alert">{err}</p>}
       </form>
-      {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(m) => { setF({ ...f, image: m.url }); setPicking(false); }} />}
+      {picking && <MediaPicker onClose={() => setPicking(false)} onPick={onPick} />}
     </EditorModal>
   );
 }
@@ -955,7 +1016,7 @@ function Products() {
               <tbody>
                 {p.variants.map((v) => (
                   <tr key={v.id} className="plain">
-                    <td>{v.sizeMl} ml</td><td className="hide-sm">{v.sku}</td><td>{inr(v.price)}</td>
+                    <td>{v.sizeMl} ml{p.variants.length > 1 && v.sizeMl === p.defaultSizeMl && <small>Default</small>}</td><td className="hide-sm">{v.sku}</td><td>{inr(v.price)}</td>
                     <td><b>{v.stock}</b> {v.stock === 0 ? <span className="pill pill-returned">Sold out</span> : v.stock <= 5 && <span className="pill pill-pending">Low</span>}</td>
                     <td className="adm-row tight">
                       <input type="number" min="1" placeholder="Qty" aria-label={`Bottles to add to ${p.name} ${v.sizeMl} ml`} value={qty[v.id] ?? ""}
@@ -1104,25 +1165,39 @@ function Photos() {
   const load = useCallback(() => api("/media").then((d) => setItems(d.items)).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
 
-  const onFiles = async (e) => {
-    const files = [...(e.target.files || [])]; e.target.value = "";
-    if (!files.length) return;
+  /** Works through a list one at a time, so one bad photo never stops the rest. */
+  const each = async (list, nameOf, doing, job) => {
     const problems = [];
-    for (let i = 0; i < files.length; i++) {
-      setStatus(`Uploading ${i + 1} of ${files.length}…`);
-      try { await uploadPhoto(files[i]); } catch (e2) { problems.push(e2.message); }
+    setErr("");
+    for (let i = 0; i < list.length; i++) {
+      const count = list.length > 1 ? `${doing} ${i + 1} of ${list.length}. ` : "";
+      setStatus(`${count}Opening the photo…`);
+      try { await job(list[i], (s) => setStatus(count + s)); } catch (e2) { problems.push(e2.message.startsWith(nameOf(list[i])) ? e2.message : `${nameOf(list[i])}: ${e2.message}`); }
     }
     setStatus(""); setErr(problems.join(" · ")); load();
   };
+  const onFiles = (e) => {
+    const files = [...(e.target.files || [])]; e.target.value = "";
+    if (files.length) each(files, (f) => f.name, "Photo", (f, onStep) => addPerfumePhoto(f, { onStep }));
+  };
+  const old = (items || []).filter((m) => m.usedBy && !m.backdrop); // on a perfume, still with its own background
+  const matchOld = () => each(old, (m) => m.filename, "Photo", async (m, onStep) => addPerfumePhoto(await libraryFile(m.url, m.filename), { onStep, replaces: m.id }));
   const del = (m) => window.confirm(m.usedBy ? `${m.filename} is used by ${m.usedBy} perfume${m.usedBy > 1 ? "s" : ""}. If you delete it they go back to the drawn bottle. Delete it?` : `Delete ${m.filename}?`)
     && api(`/media/${m.id}`, { method: "DELETE" }).then(() => { setErr(""); load(); }).catch((e) => setErr(e.message));
 
   return (
     <>
       <header className="adm-head"><h1>Photos</h1>
-        <label className="btn btn-dark">{status || "Upload photos"}<input type="file" accept={PHOTO_TYPES} multiple hidden disabled={!!status} onChange={onFiles} /></label>
+        <label className="btn btn-dark" aria-disabled={!!status}>Upload photos<input type="file" accept={PHOTO_TYPES} multiple hidden disabled={!!status} onChange={onFiles} /></label>
       </header>
-      <p className="muted">Upload pictures of your perfume bottles here, then pick them when you add or edit a perfume. Large photos are shrunk automatically. JPG, PNG, WebP or GIF.</p>
+      <p className="muted">Upload pictures of your perfume bottles here, then pick them when you add or edit a perfume. Each one is put on the shop&rsquo;s background, so they all match. JPG, PNG, WebP or GIF.</p>
+      <p className="photo-note" role="status">{status}</p>
+      {!status && old.length > 0 && (
+        <div className="photo-match">
+          <p>{old.length === 1 ? "1 photo in your store still has its own background." : `${old.length} photos in your store still have their own backgrounds.`} <small>Your originals stay in this library.</small></p>
+          <button type="button" className="btn btn-outline" onClick={matchOld}>Change {old.length === 1 ? "it" : "them"} to the shop&rsquo;s background</button>
+        </div>
+      )}
       {err && <p className="adm-err" role="alert">{err}</p>}
       {items && !items.length && <p className="empty">No photos yet. Press Upload photos and choose one or more pictures.</p>}
       <ul className="gallery big">
@@ -1131,7 +1206,7 @@ function Photos() {
             <img src={imgUrl(m.url)} alt={m.filename} loading="lazy" />
             <b title={m.filename}>{m.filename}</b>
             <small>{kb(m.size)} · {m.usedBy ? `Used by ${m.usedBy} perfume${m.usedBy > 1 ? "s" : ""}` : "Not used yet"}</small>
-            <button className="btn btn-outline" onClick={() => del(m)}>Delete</button>
+            <button className="btn btn-outline" disabled={!!status} onClick={() => del(m)}>Delete</button>
           </li>
         ))}
       </ul>

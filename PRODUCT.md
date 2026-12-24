@@ -86,7 +86,7 @@ The combination matters: knowledgeable, personal help across both modern perfume
 No supporting documents are in the repository. Do not strengthen these claims, for example into certifications or lab-tested results.
 
 **Assets**
-- Product photos exist. They are not in the repository. Until one is uploaded, a perfume shows a rendered bottle marked "Illustration"; the admin panel stores uploaded photos in the database.
+- Product photos exist. They are not in the repository. Until one is uploaded, a perfume shows a rendered bottle marked "Illustration"; the admin panel puts each uploaded photo on the shop's one backdrop and stores it in the database.
 
 **Missing: do not invent**
 - Customer reviews and ratings.

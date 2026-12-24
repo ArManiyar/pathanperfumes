@@ -1,5 +1,6 @@
 import { useId, useMemo } from "react";
 import { lookOf } from "../lib/catalog.js";
+import { photoClass } from "../lib/media.js";
 import { STEM, BOWL, DOTS } from "./Logo.jsx";
 
 const GLASS = {
@@ -141,6 +142,6 @@ function SprayBottle({ p, spray, vb, className, label }) {
 
 /** A perfume's own photo when the owner has uploaded one (true colours, never tinted), else the drawn bottle. */
 export function Picture({ p, eager = false, className = "" }) {
-  if (p.image) return <img className={`photo ${className}`} src={p.image} alt={p.name} loading={eager ? "eager" : "lazy"} decoding="async" />;
+  if (p.image) return <img className={`${photoClass(p.image)} ${className}`} src={p.image} alt={p.name} loading={eager ? "eager" : "lazy"} decoding="async" />;
   return <Bottle p={p} className={`bottle ${className}`} />;
 }
