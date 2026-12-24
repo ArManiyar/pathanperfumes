@@ -27,7 +27,7 @@ function devLog(channel, destination, message) {
 let transporter;
 
 /** Send one email. Without SMTP_HOST it is printed in the terminal in development, and refused in production. */
-export async function sendMail({ to, subject, text: body, html, attachments }) {
+export async function sendMail({ to, replyTo, subject, text: body, html, attachments }) {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM } = process.env;
   if (!SMTP_HOST) {
     if (isProd()) throw notConfigured("Email sending");
@@ -44,7 +44,7 @@ export async function sendMail({ to, subject, text: body, html, attachments }) {
       connectionTimeout: 10_000,
     });
   }
-  await transporter.sendMail({ from: MAIL_FROM || SMTP_USER, to, subject, text: body, html, attachments });
+  await transporter.sendMail({ from: MAIL_FROM || SMTP_USER, to, replyTo, subject, text: body, html, attachments });
 }
 
 async function sendEmail({ destination, name, code, purpose, ttlMinutes }) {

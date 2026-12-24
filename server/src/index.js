@@ -8,7 +8,7 @@ import helmet from "helmet";
 import { connectDB, closeDB, pool } from "./config/db.js";
 import { runMigrations } from "./db/runMigrations.js";
 import { errorHandler } from "./utils/errors.js";
-import healthRoutes from "./routes/health.js";
+import healthRoutes, { health } from "./routes/health.js";
 import authRoutes from "./routes/auth.js";
 import productRoutes from "./routes/products.js";
 import adminRoutes from "./routes/admin.js";
@@ -24,6 +24,7 @@ import savedRoutes from "./routes/saved.js";
 import reviewRoutes from "./routes/reviews.js";
 import shareRoutes from "./routes/share.js";
 import { sweepExpired } from "./services/paymentService.js";
+import { retryAlerts } from "./services/ownerAlert.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -98,12 +99,16 @@ async function startDatabase() {
   if (process.env.AUTO_MIGRATE !== "false") {
     try {
       await runMigrations();
+      health.tables = true;
     } catch (err) {
+      health.tables = false; // GET /api/hello then answers 503, so a monitor notices
       console.error("Auto-migration failed:", err.message);
     }
   }
   // Release online orders that were never paid (their stock is held meanwhile).
-  const sweep = () => sweepExpired().catch((err) => console.error("Payment sweep failed:", err.message));
+  // Then tell the owner about any order whose alert could not be sent at the time.
+  const sweep = () => sweepExpired().catch((err) => console.error("Payment sweep failed:", err.message))
+    .then(retryAlerts).catch((err) => console.error("Order alert sweep failed:", err.message));
   setInterval(sweep, 5 * 60_000).unref();
   sweep();
   return true;

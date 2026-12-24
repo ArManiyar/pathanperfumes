@@ -2,7 +2,7 @@ import express, { Router } from "express";
 import { asyncHandler } from "../utils/errors.js";
 import { verifyWebhookSignature } from "../services/razorpay.js";
 import * as orders from "../repositories/orderRepo.js";
-import { mailIfAutoConfirmed } from "../services/orderMail.js";
+import { mailNewOrder } from "../services/orderMail.js";
 
 const router = Router();
 
@@ -22,7 +22,7 @@ router.post("/razorpay/webhook", express.raw({ type: "*/*", limit: "256kb" }), a
   if ((event.event === "payment.captured" || event.event === "order.paid") && payment?.order_id && payment?.id) {
     const r = await orders.markPaid({ razorpayOrderId: payment.order_id, razorpayPaymentId: payment.id, via: "webhook" });
     if (!r) console.warn("Razorpay webhook for an unknown order", payment.order_id);
-    mailIfAutoConfirmed(r);
+    mailNewOrder(r);
   }
   res.json({ ok: true }); // anything other than 2xx makes Razorpay retry
 }));

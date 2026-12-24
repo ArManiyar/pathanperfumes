@@ -4,6 +4,7 @@ import { HttpError } from "../utils/errors.js";
 import { applyCoupon, previewCoupon, ymd } from "./adminRepo.js";
 import * as settings from "./settingsRepo.js";
 import { freeShippingMin, shippingFee } from "./settingsRepo.js";
+import { isEnabled as onlineEnabled } from "../services/razorpay.js";
 const r2 = (n) => Math.round(n * 100) / 100;
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 characters, no 0/O/1/I
 const newOrderNo = () => "PP-" + [...randomBytes(6)].map((b) => CODE_CHARS[b % 32]).join("");
@@ -11,8 +12,9 @@ const newOrderNo = () => "PP-" + [...randomBytes(6)].map((b) => CODE_CHARS[b % 3
 /**
  * Prices a cart from the database (the browser's prices are never trusted) and checks stock.
  * lock=true (placing an order) holds the rows and counts a coupon use; lock=false is a preview.
+ * `checkout` is the owner's checkout settings, read by the caller.
  */
-async function priceCart(db, items, couponCode, lock, extras = {}) {
+async function priceCart(db, items, couponCode, lock, extras, checkout) {
   const rows = await query(
     `SELECT v.id, v.sku, v.size_ml, v.price, v.stock, p.name, p.is_active, p.manual_confirm
        FROM product_variants v JOIN products p ON p.id = v.product_id
@@ -34,7 +36,6 @@ async function priceCart(db, items, couponCode, lock, extras = {}) {
   let coupon = { code: null, discount: 0 };
   if (couponCode) coupon = lock ? await applyCoupon(db, couponCode, subtotal) : await previewCoupon(couponCode, subtotal, db);
   // Express and gift wrapping are priced from the owner's settings; asking for one that is switched off is refused.
-  const { checkout } = await settings.get();
   const delivery = extras.delivery === "express" ? "express" : "standard";
   if (delivery === "express" && !checkout.express.enabled) throw new HttpError(409, "Express delivery is not available right now. Please choose standard delivery", "EXTRA_UNAVAILABLE");
   if (extras.giftWrap && !checkout.giftWrap.enabled) throw new HttpError(409, "Gift wrapping is not available right now", "EXTRA_UNAVAILABLE");
@@ -47,7 +48,7 @@ async function priceCart(db, items, couponCode, lock, extras = {}) {
 }
 
 export async function quote(items, couponCode, extras) {
-  const { subtotal, discount, couponCode: code, shipping, delivery, giftWrap, giftFee, total } = await priceCart(undefined, items, couponCode, false, extras);
+  const { subtotal, discount, couponCode: code, shipping, delivery, giftWrap, giftFee, total } = await priceCart(undefined, items, couponCode, false, extras || {}, (await settings.get()).checkout);
   return { subtotal, discount, couponCode: code, shipping, delivery, giftWrap, giftFee, total };
 }
 
@@ -63,15 +64,37 @@ const autoConfirm = async (db, orderId) => {
 };
 
 /**
+ * Cash orders cost nothing to place, so one customer may only have a few on the way: otherwise a single account could hold all the
+ * stock. Counted by account and by phone number, so a second account with the same number does not get round it.
+ */
+async function checkOpenCod(db, userId, phone, max) {
+  const [{ n }] = await query(
+    `SELECT COUNT(*) AS n FROM orders
+      WHERE payment_method = 'cod' AND payment_status = 'unpaid' AND status IN ('pending','confirmed','packed','shipped')
+        AND (user_id = ? OR customer_phone = ?)`, [userId, phone], db);
+  if (Number(n) < max) return;
+  throw new HttpError(409, `You already have ${n} cash on delivery ${Number(n) === 1 ? "order" : "orders"} on the way. You can place another once one is delivered${onlineEnabled() ? ", or pay online now" : ""}.`, "COD_LIMIT");
+}
+
+/**
  * Place an order. Everything happens in one transaction: if anything fails, nothing is saved.
- * Cash on delivery goes straight to 'pending', then on to 'confirmed' unless a perfume in it needs the owner (see needsOwner). Online orders wait in 'awaiting' (stock and coupon held) until
+ * Cash on delivery goes straight to 'pending', then on to 'confirmed' unless a perfume in it needs the owner (see needsOwner) or it is over the owner's limit. Online orders wait in 'awaiting' (stock and coupon held) until
  * markPaid() confirms the payment, or releaseOrder() gives everything back.
  */
-export const placeOrder = ({ user, items, address, couponCode, paymentMethod = "cod", extras = {} }) =>
-  withTransaction(async (db) => {
+export async function placeOrder({ user, items, address, couponCode, paymentMethod = "cod", extras = {} }) {
+  // Read before the transaction, never inside it: an order holds one database connection, and asking for a second one while holding
+  // it froze the whole site once as many orders came in together as there are connections (DB_POOL_MAX).
+  const { checkout } = await settings.get();
+  return withTransaction(async (db) => {
     const online = paymentMethod === "online";
     const status = online ? "awaiting" : "pending";
-    const p = await priceCart(db, items, couponCode, true, extras);
+    const cod = online ? null : checkout.cod;
+    // Two orders sent at once by the same customer are taken one after the other, so both are counted.
+    if (cod?.maxOpen) await query("SELECT id FROM users WHERE id = ? FOR UPDATE", [user.id], db);
+    const p = await priceCart(db, items, couponCode, true, extras, checkout);
+    // Counted only now that the stock is held: MariaDB refuses to lock a row that someone else changed after a plain read like this one.
+    if (cod?.maxOpen) await checkOpenCod(db, user.id, address.phone, cod.maxOpen);
+    const large = Boolean(cod?.confirmOver) && p.total > cod.confirmOver;
     const giftNote = p.giftWrap && extras.giftNote ? extras.giftNote : null;
     const id = randomUUID();
     let orderNo;
@@ -97,14 +120,16 @@ export const placeOrder = ({ user, items, address, couponCode, paymentMethod = "
       await query("UPDATE product_variants SET stock = stock - ? WHERE id = ?", [qty, v.id], db);
     }
     await query("INSERT INTO order_events (id, order_id, from_status, to_status, note) VALUES (?,?,?,?,?)",
-      [randomUUID(), id, null, status, online ? "Order created by customer, waiting for online payment" : "Order placed by customer (cash on delivery)"], db);
-    const autoConfirmed = !online && !p.lines.some(({ v }) => v.manual_confirm);
+      [randomUUID(), id, null, status, online ? "Order created by customer, waiting for online payment" : "Order placed by customer (cash on delivery)"
+        + (large ? `. Over ₹${cod.confirmOver.toLocaleString("en-IN")}, so it waits for you: speak to the customer before confirming` : "")], db);
+    const autoConfirmed = !online && !large && !p.lines.some(({ v }) => v.manual_confirm);
     if (autoConfirmed) await autoConfirm(db, id);
     return {
       id, orderNo, status: autoConfirmed ? "confirmed" : status, autoConfirmed, paymentMethod: online ? "online" : "cod", subtotal: p.subtotal, discount: p.discount, couponCode: p.couponCode,
       shipping: p.shipping, delivery: p.delivery, giftWrap: p.giftWrap, giftFee: p.giftFee, total: p.total,
     };
   });
+}
 
 // ---------- online payment ----------
 const logEvent = (db, orderId, from, to, note) =>

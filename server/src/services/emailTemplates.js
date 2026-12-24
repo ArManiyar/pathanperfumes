@@ -1,7 +1,7 @@
 import { fileURLToPath } from "url";
 
 /**
- * The look of every customer email. Pure functions: facts in, { subject, text, html, attachments } out, nothing is sent here.
+ * The look of every email, to customers and to the owner. Pure functions: facts in, { subject, text, html, attachments } out, nothing is sent here.
  * Built from tables with inline styles because Gmail and Outlook ignore flexbox, grid, SVG and most <style> rules.
  * The logo travels inside the email (cid:), so it shows even before the store has a public address.
  */
@@ -43,7 +43,8 @@ const facts = (rows) => table(rows.map(([k, v, strong]) =>
 const columns = (cells) => table(`<tr>${cells.map((c, i) =>
   `<td class="col" valign="top" width="${Math.floor(100 / cells.length)}%" style="padding-left:${i ? 12 : 0}px">${c}</td>`).join("")}</tr>`);
 
-function shell({ title, preview, body, why, ctx }) {
+/** `staff`: an email to the owner, whose foot leaves out the customer's help and shop links. */
+function shell({ title, preview, body, why, ctx, staff = false }) {
   const nav = [...ctx.collections, ...(ctx.collections.length ? [] : [{ name: "Shop", url: `${ctx.storeUrl}/#shop` }]), { name: "My orders", url: `${ctx.storeUrl}/#orders` }];
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title>
@@ -56,10 +57,10 @@ ${table(`
 ${`<tr><td align="center" bgcolor="${C.night}" style="background:${C.night};padding:30px 24px 22px;border-radius:20px 20px 0 0" class="card"><a href="${esc(ctx.storeUrl)}" style="text-decoration:none;color:#ffffff;font:600 28px/1.2 ${SERIF}"><img src="cid:${LOGO.cid}" width="264" height="100" alt="Pathan Perfumes" style="display:block;border:0;width:264px;height:auto"></a></td></tr>`}
 <tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:40px 40px 36px">${body}</td></tr>
 <tr><td align="center" bgcolor="${C.silk}" style="background:${C.silk};padding:28px 32px 32px;border-radius:0 0 20px 20px" class="card pad">
-<p style="margin:0;font:400 14px/1.5 ${SANS};color:${C.ink}">Questions? Reply to this email or WhatsApp us at ${link(waUrl(ctx, "Hello Pathan Perfumes"), phoneText(ctx.whatsapp), "white-space:nowrap")}.</p>
+${staff ? "" : `<p style="margin:0;font:400 14px/1.5 ${SANS};color:${C.ink}">Questions? Reply to this email or WhatsApp us at ${link(waUrl(ctx, "Hello Pathan Perfumes"), phoneText(ctx.whatsapp), "white-space:nowrap")}.</p>
 <p style="margin:14px 0 0;font:400 14px/1.8 ${SANS}">${nav.map((n) => link(n.url, n.name, "margin:0 10px;white-space:nowrap")).join(" ")}</p>
 <div style="width:48px;height:1px;line-height:1px;font-size:1px;background:${C.line};margin:14px auto">&nbsp;</div>
-<p style="margin:0;font:400 12px/1.6 ${SANS};color:${C.muted}">${esc(["Pathan Perfumes", ctx.address].filter(Boolean).join(" · "))}<br>${esc(why)}</p>
+`}<p style="margin:0;font:400 12px/1.6 ${SANS};color:${C.muted}">${esc(["Pathan Perfumes", ctx.address].filter(Boolean).join(" · "))}<br>${esc(why)}</p>
 </td></tr>`, { width: 600, style: "width:100%;max-width:600px" })}
 </td></tr>`, { attrs: `bgcolor="${C.page}"`, style: `background:${C.page}` })}
 </body></html>`;
@@ -150,6 +151,7 @@ function progress(status) {
 }
 
 const ORDER = {
+  pending: { subject: "We have your order", title: "Thank you, we have your order", lead: "we have your order. We will check it and call or WhatsApp you to confirm it.", cta: "View your order" },
   confirmed: { subject: "Your order is confirmed", title: "Thank you, your order is confirmed", lead: "we have your order and are getting it ready. We will call or WhatsApp you to confirm delivery.", cta: "View your order" },
   packed: { subject: "Your order is packed", title: "Your order is packed", lead: "your order is packed and will be handed to the courier soon.", cta: "View your order", list: "In this parcel" },
   shipped: { subject: "Your order is on its way", title: "Your order is on its way", lead: "your parcel has left us and is with the courier.", cta: "Track your order", list: "In this parcel" },
@@ -211,7 +213,7 @@ export function orderEmail({ order, note, ctx }) {
       list(m.list, "", true),
       table(`<tr><td class="col">${button(`${ctx.storeUrl}/#shop`, "Shop again")}</td><td class="col" style="padding-left:20px">${link(help, "Did not cancel this? Contact us", `font:500 15px/1.4 ${SANS}`)}</td></tr>`, { width: "auto" }),
     ]);
-  } else if (status === "confirmed") {
+  } else if (status === "confirmed" || status === "pending") {
     lead = hi + m.lead;
     extraText = totals.map(([k, v]) => `${k}: ${v}`);
     const lines = (parts) => `<div style="padding-top:6px;font:400 15px/1.5 ${SANS};color:${C.ink}">${parts.map(esc).join("<br>")}</div>`;
@@ -223,9 +225,9 @@ export function orderEmail({ order, note, ctx }) {
         box(`${label("Delivering to")}${lines([order.customer.name, a.line1, `${a.city}, ${a.state} ${a.pincode}`, order.customer.phone])}`),
         box(`${label("Ordered on")}${lines([indiaDate(order.createdAt)])}`),
       ]),
-      unbox[0],
+      status === "confirmed" && unbox[0],
     ]);
-    extraText = [...extraText, ...unbox[1]];
+    if (status === "confirmed") extraText = [...extraText, ...unbox[1]];
   } else {
     lead = hi + m.lead + (status === "returned" && reason ? ` Reason: ${reason}.` : "");
     const expected = status === "shipped" && order.expectedDelivery ? [["Expected delivery", dayName(order.expectedDelivery)]] : [];
@@ -246,6 +248,64 @@ export function orderEmail({ order, note, ctx }) {
     subject: `${m.subject} (${orderNo})`,
     text: [lead, "", `Order ${orderNo}`, ...itemsText, ...(extraText.length ? ["", ...extraText] : []), "", `See your order any time in My orders: ${ordersUrl}`, ...footerText(ctx, why)].join("\n"),
     html: shell({ title: m.title, preview: lead, body, why, ctx }),
+    attachments: [LOGO],
+  };
+}
+
+// ---------- to the owner ----------
+const ALERT_WHY = "You are getting this because new order alerts are on in Store design > Checkout.";
+
+/**
+ * A new order, for the owner: what to pack, who to call and whether anything is needed. Replying goes to the customer when they gave an email.
+ * An order that is already cancelled here was paid too late, so the money has to go back.
+ */
+export function ownerOrderEmail({ order, ctx }) {
+  const { orderNo, status, customer, address: a, payment } = order;
+  const refund = status === "cancelled";
+  const cod = payment.method === "cod";
+  const total = inr(order.total);
+  const title = refund ? `Refund ${total}` : `New order, ${total}`;
+  const pay = cod ? "Cash on delivery" : "Paid online";
+  const todo = refund ? `This payment arrived after order ${orderNo} was cancelled. Refund it in the Razorpay dashboard, then press "Record refund" on the order.`
+    : status === "pending" ? "This order is waiting for you to confirm it. Speak to the customer first, then confirm it in the admin panel."
+    : "This order is confirmed and ready to pack.";
+  const digits = String(customer.phone || "").replace(/\D/g, "");
+  const wa = `https://wa.me/${digits}?text=${encodeURIComponent(`Hello ${firstName(customer.name)}, this is Pathan Perfumes about your order ${orderNo}.`)}`;
+  const past = Number(order.customerHistory?.orders || 1) - 1;
+  const totals = [["Subtotal", inr(order.subtotal)], ...(Number(order.discount) > 0 ? [[`Discount${order.couponCode ? ` (${order.couponCode})` : ""}`, `-${inr(order.discount)}`]] : []),
+    ...(order.giftWrap ? [["Gift wrapping", inr(order.giftFee)]] : []),
+    [order.delivery === "express" ? "Express delivery" : "Delivery", Number(order.shippingFee) > 0 ? inr(order.shippingFee) : "Free"], ["Total", total, true], ["Payment", pay]];
+  const extras = [order.delivery === "express" && "Express delivery", order.giftWrap && `Gift wrap${order.giftNote ? `, card says: "${order.giftNote}"` : ""}`].filter(Boolean);
+  const where = [customer.name, a.line1, `${a.city}, ${a.state} ${a.pincode}`];
+  const known = past > 0 ? `${past} earlier ${past === 1 ? "order" : "orders"}` : "First order";
+  const admin = `${ctx.storeUrl}/#admin`;
+  const lines = (parts) => `<div style="padding-top:6px;font:400 15px/1.5 ${SANS};color:${C.ink}">${parts.map(esc).join("<br>")}</div>`;
+  const body = stack([
+    `${label(`Order ${orderNo} · ${pay}`, C.copper)}${h1(title)}${p(esc(todo))}`,
+    button(admin, "Open the admin panel"),
+    extras.length > 0 && box(extras.map((x) => `<div style="font:600 15px/1.6 ${SANS};color:${C.ink}">${esc(x)}</div>`).join(""), { fill: "#FBF5EF", border: "#EBD9C6" }),
+    `${label(refund ? "Was ordered" : "To pack")}<div style="padding-top:6px">${itemRows(order.items)}<div style="border-top:1px solid ${C.line};padding-top:10px">${facts(totals)}</div></div>`,
+    columns([
+      box(`${label("Deliver to")}${lines(where)}`),
+      box(`${label("Customer")}${lines([customer.name, known])}<div style="padding-top:4px;font:600 15px/1.8 ${SANS}">${link(`tel:+${digits}`, phoneText(digits), "white-space:nowrap")}<br>${link(wa, "Message on WhatsApp")}</div>`),
+    ]),
+  ]);
+  return {
+    subject: refund ? `Refund needed: ${orderNo}, ${total}` : `New order ${orderNo}: ${total}, ${cod ? "cash on delivery" : "paid online"}${status === "pending" ? " (confirm it)" : ""}`,
+    text: [title, todo, "", `Order ${orderNo}`, ...order.items.map((i) => `${i.name} ${i.sizeMl} ml x ${i.qty}: ${inr(i.unitPrice * i.qty)}`), ...totals.map(([k, v]) => `${k}: ${v}`),
+      ...(extras.length ? ["", ...extras] : []), "", ...where, `Phone: ${phoneText(digits)} (${known})`, "", `Admin panel: ${admin}`, "", ALERT_WHY].join("\n"),
+    html: shell({ title, preview: `${customer.name}, ${a.city}: ${order.items.map((i) => `${i.name} ${i.sizeMl} ml x ${i.qty}`).join(", ")}`, body, why: ALERT_WHY, ctx, staff: true }),
+    attachments: [LOGO],
+  };
+}
+
+export function alertTestEmail({ ctx }) {
+  const title = "Order alerts are working";
+  const lead = "This is a test. When a customer places an order, an email like this one tells you what to pack and who to call.";
+  return {
+    subject: "Test: Pathan Perfumes order alerts",
+    text: [title, lead, "", ALERT_WHY].join("\n"),
+    html: shell({ title, preview: lead, why: ALERT_WHY, ctx, staff: true, body: stack([`${label("Test", C.copper)}${h1(title)}${p(esc(lead))}`, button(`${ctx.storeUrl}/#admin`, "Open the admin panel")]) }),
     attachments: [LOGO],
   };
 }

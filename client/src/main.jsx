@@ -2,14 +2,17 @@ import { introDone } from "./intro.js"; // first, so the intro can be skipped be
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import Broken from "./components/Broken.jsx";
 import { AuthProvider } from "./auth/AuthContext.jsx";
 import "./styles.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <AuthProvider>
-      <App />
-    </AuthProvider>
+    <Broken>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </Broken>
   </React.StrictMode>
 );
 

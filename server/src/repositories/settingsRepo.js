@@ -18,7 +18,12 @@ export const DEFAULTS = Object.freeze({
     giftWrap: { enabled: false, price: 99 },
     express: { enabled: false, price: 149, days: "1–2 working days" },
     standardDays: "3–5 working days",
+    // Cash on delivery: how many unpaid cash orders one customer may have on the way, and the total above which a cash order
+    // waits for the owner instead of confirming itself. 0 switches either one off. Not sent to the storefront.
+    cod: { maxOpen: 3, confirmOver: 5000 },
   },
+  // Emails to the owner about new orders. An empty address means the business email. Not sent to the storefront.
+  alerts: { enabled: true, email: "" },
   // "Sale starts in" slide in the hero carousel, counting down to startsAt (an ISO date-time in India time).
   sale: { enabled: false, name: "", line: "", startsAt: "", productId: "" },
   // Who runs the store and its rules, filled into the privacy, terms and returns pages. All of it is public.
@@ -53,7 +58,9 @@ const merge = (d = {}) => ({
     giftWrap: { ...DEFAULTS.checkout.giftWrap, ...(d.checkout?.giftWrap || {}) },
     express: { ...DEFAULTS.checkout.express, ...(d.checkout?.express || {}) },
     standardDays: typeof d.checkout?.standardDays === "string" ? d.checkout.standardDays : DEFAULTS.checkout.standardDays,
+    cod: { ...DEFAULTS.checkout.cod, ...(d.checkout?.cod || {}) },
   },
+  alerts: { ...DEFAULTS.alerts, ...(d.alerts || {}) },
   sale: { ...DEFAULTS.sale, ...(d.sale || {}) },
   business: { ...DEFAULTS.business, ...(d.business || {}) },
 });
@@ -111,6 +118,13 @@ const rupees = (v, field) => {
   if (!Number.isInteger(n) || n < 0 || n > 5000) throw new HttpError(400, `${field} must be whole rupees, 0 to 5000`);
   return n;
 };
+const whole = (v, field, max) => {
+  if (v === undefined) return undefined;
+  const n = Number(v);
+  if (v === "" || !Number.isInteger(n) || n < 0 || n > max) throw new HttpError(400, `${field} must be a whole number, 0 to ${max.toLocaleString("en-IN")}`);
+  return n;
+};
+export const isEmail = (v) => /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(v);
 const defined = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
 /** b may hold any part of the settings; only what it holds changes. */
@@ -150,7 +164,14 @@ export async function update(b = {}) {
       enabled: bool(ck.express?.enabled, "Express delivery"), price: rupees(ck.express?.price, "The express delivery price"), days: text(ck.express?.days, "The express delivery time", 40),
     }) },
     standardDays: text(ck.standardDays, "The standard delivery time", 40) ?? cur.checkout.standardDays,
+    cod: { ...cur.checkout.cod, ...defined({
+      maxOpen: whole(ck.cod?.maxOpen, "The number of open cash orders", 50), confirmOver: whole(ck.cod?.confirmOver, "The amount above which you confirm cash orders", 1000000),
+    }) },
   };
+
+  const al = b.alerts || {};
+  const alerts = { ...cur.alerts, ...defined({ enabled: bool(al.enabled, "New order alerts"), email: text(al.email, "The alert address", 254) }) };
+  if (alerts.email && !isEmail(alerts.email)) throw new HttpError(400, "Enter one valid email address for the new order alerts");
 
   const sl = b.sale || {};
   const sale = { ...cur.sale, ...defined({
@@ -172,7 +193,7 @@ export async function update(b = {}) {
   if (business.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(business.email)) throw new HttpError(400, "Enter a valid business email");
   if (business.updatedOn && !/^\d{4}-\d{2}-\d{2}$/.test(business.updatedOn)) throw new HttpError(400, "Choose the date the policies were last updated");
 
-  const next = { motion: b.motion ?? cur.motion, hover: bool(b.hover, "Hover effects") ?? cur.hover, sections, popup, announce, checkout, sale, business };
+  const next = { motion: b.motion ?? cur.motion, hover: bool(b.hover, "Hover effects") ?? cur.hover, sections, popup, announce, checkout, alerts, sale, business };
   await query("INSERT INTO store_settings (id, data) VALUES (1, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)", [JSON.stringify(next)]);
   return get();
 }

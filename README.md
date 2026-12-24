@@ -22,7 +22,8 @@ client/src/           storefront UI (components/, data/dummy.js)
 ```
 
 ## API
-- GET  /api/hello                health check (also reports database status)
+- GET  /api/hello                health check for an uptime monitor: 200 when the store can take orders, 503 when the database does not
+                                 answer within 4 seconds or its tables could not be updated at start. Never cached
 - GET  /api/products             list (?q=, ?category=, ?page=, ?limit=)
 - GET  /api/products/:slug       one product
 - POST/PUT/DELETE /api/products  admin only (PUT with `variants` replaces the variant list)
@@ -47,6 +48,7 @@ client/src/           storefront UI (components/, data/dummy.js)
 Admin only, under `/api/admin`: `GET/POST /sections`, `PATCH/DELETE /sections/:id`, `PUT /sections/order` (`{ ids: [...] }`),
 `GET/POST /media` (POST the raw image bytes, `Content-Type: image/jpeg|png|webp|gif`, 6 MB max, `?name=` for the file name), `DELETE /media/:id`.
 Hero slides, admin only: `GET/POST /hero-slides`, `PATCH/DELETE /hero-slides/:id`, `PUT /hero-slides/order` (`{ ids: [...] }`), 12 slides at most.
+Order alerts, admin only: `POST /alerts/test` (`{ email }`, optional) sends a sample alert; 502 if the server cannot send email.
 Newsletter, admin only: `GET /subscribers` (`?q=`, `?page=`, `?limit=`), `GET /subscribers.csv` (the whole list), `DELETE /subscribers/:id`.
 Reviews, admin only: `GET /reviews?status=pending|approved|hidden` (with `counts`), `PATCH /reviews/:id` (`{ status: "approved" | "hidden" }`).
 `GET /stats` also returns `reviewsPending`.
@@ -57,6 +59,7 @@ Orders and payments (under `/api/orders`, see "Online payments (Razorpay)" below
 - POST   /                       signed in: place an order (`{ items, address, couponCode, paymentMethod: "cod" | "online", delivery, giftWrap, giftNote }`).
                                  `delivery` is `"standard"` (default) or `"express"`; `giftWrap` is `true`/`false`; `giftNote` is the card message (200 characters).
                                  Their prices come from the store settings. Asking for an extra that is switched off answers 409 `EXTRA_UNAVAILABLE`.
+                                 A cash order over the customer's limit of open cash orders answers 409 `COD_LIMIT`.
                                  Online orders come back with `razorpay: { keyId, orderId, amount, currency, expiresInMinutes }`
 - POST   /:orderNo/verify        signed in: Razorpay Checkout's result (`{ razorpayOrderId, razorpayPaymentId, razorpaySignature }`) -> marks it paid
 - POST   /:orderNo/pay           signed in: reopen payment for an order still awaiting it
@@ -91,6 +94,7 @@ opens `/#admin` is sent back to the store, and the API refuses their requests. W
   **Orders confirm themselves**: a cash-on-delivery order is confirmed the moment it is placed, and an online order as soon as its payment
   is verified; the customer gets the "order confirmed" email. Tick **"I confirm orders for this perfume myself"** on a perfume to stop that:
   any order containing it waits under **New** until you confirm it (migration `014`, column `products.manual_confirm`).
+  Cash orders over the amount in **Store design › Checkout** wait too. The customer of a waiting order gets a "we have your order" email.
 - **Sections**: the headings on the homepage ("Best Sellers", "Attars", ...). Create, rename, reorder and delete them, and put perfumes in them
   (move an existing one, or "Add new perfume here"). Deleting a section never deletes its perfumes; they move to "More Perfumes".
 - **Hero banner**: the rotating banner at the top of the homepage. Add a slide for each discount offer or premium perfume (badge such as "20% OFF", headline,
@@ -109,6 +113,12 @@ opens `/#admin` is sent back to the store, and the API refuses their requests. W
   express delivery with its price and delivery time; express replaces the standard fee), the **sale countdown** (a banner slide counting down
   to the start time, with an "Add to my calendar" button, gone by itself once the sale starts) and the **offer popup**. Gift wrap and express
   orders are marked on the order and in its email.
+- **Store design › Checkout › New order alerts**: an email to you for every new order (cash orders when placed, online ones once paid), with what to
+  pack, who to call and whether it waits for you. Also sent when a payment arrives for an order that was already cancelled, because it needs a refund.
+  On by default. They go to the address you enter there, else the business email, else the admin accounts; **Send a test email** shows whether the
+  server can send. A failed alert never affects the order and is tried again every 5 minutes for a day (migration `019`, column `orders.owner_alerted_at`).
+- **Store design › Checkout › Cash on delivery limits**: how many undelivered cash orders one customer may have (3 to start with, counted by account
+  and by phone number), and the total above which a cash order waits for you to confirm it (₹5,000 to start with). 0 switches either one off.
 - **Store design › Business & policies**: the registered business name, address, contact, GSTIN and your delivery, return and refund rules.
   They fill in the Privacy policy, Terms of service and Shipping and returns pages, which the footer links to once the name, address and email are saved.
   The source wording is in `docs/legal/`; have it checked before relying on it.

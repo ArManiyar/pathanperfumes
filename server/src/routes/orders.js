@@ -6,7 +6,7 @@ import { normalizePhone } from "../utils/contact.js";
 import * as orders from "../repositories/orderRepo.js";
 import * as payments from "../services/paymentService.js";
 import { isEnabled as onlineEnabled } from "../services/razorpay.js";
-import { mailIfAutoConfirmed } from "../services/orderMail.js";
+import { mailNewOrder } from "../services/orderMail.js";
 
 const router = Router();
 
@@ -74,13 +74,13 @@ router.post("/", protect, asyncHandler(async (req, res) => {
   if (!paymentMethods().includes(paymentMethod)) {
     throw new HttpError(400, paymentMethod === "online" ? "Online payment is not available right now. Please choose cash on delivery" : "Choose a payment method");
   }
-  const { id, autoConfirmed, ...order } = await orders.placeOrder({
+  const { id, autoConfirmed: _auto, ...order } = await orders.placeOrder({
     user: req.user, items: parseItems(req.body?.items), address: parseAddress(req.body?.address), couponCode: couponOf(req.body?.couponCode), paymentMethod,
     extras: parseExtras(req.body),
   });
   if (paymentMethod === "online") order.razorpay = await payments.startPayment({ id, ...order });
   res.status(201).json(order);
-  mailIfAutoConfirmed({ autoConfirmed, orderNo: order.orderNo });
+  if (paymentMethod === "cod") mailNewOrder(order); // an online order is announced once it is paid
 }));
 
 // Razorpay Checkout finished: check the signature and mark the order paid.

@@ -10,6 +10,7 @@ import { asyncHandler, protect, adminOnly } from "../middleware/auth.js";
 import { HttpError } from "../utils/errors.js";
 import { parseProduct, isSafeLink } from "../utils/validate.js";
 import { sendStatusEmail } from "../services/orderMail.js";
+import { sendTestAlert } from "../services/ownerAlert.js";
 
 const router = Router();
 router.use(protect, adminOnly); // every route below is admin-only
@@ -239,6 +240,12 @@ router.delete("/hero-slides/:id", asyncHandler(async (req, res) => {
 // ----- store design: motion, hover, homepage sections and the offer popup -----
 router.get("/settings", asyncHandler(async (_req, res) => res.json(await settings.get())));
 router.put("/settings", asyncHandler(async (req, res) => res.json(await settings.update(req.body || {}))));
+// Sends a sample new-order alert to the address in the form (saved or not), so the owner can see that email works.
+router.post("/alerts/test", asyncHandler(async (req, res) => {
+  const email = text(req.body?.email, 254);
+  if (email && !settings.isEmail(email)) throw new HttpError(400, "Enter one valid email address for the new order alerts");
+  res.json(await sendTestAlert(email));
+}));
 
 // ----- photos: upload once, then pick them for any perfume -----
 const MAX_PHOTO = 6 * 1024 * 1024;

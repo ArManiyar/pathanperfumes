@@ -1,7 +1,7 @@
 import * as rzp from "./razorpay.js";
 import * as orders from "../repositories/orderRepo.js";
 import { HttpError } from "../utils/errors.js";
-import { mailIfAutoConfirmed } from "./orderMail.js";
+import { mailNewOrder } from "./orderMail.js";
 
 /** Details the browser needs to open Razorpay Checkout for an order. */
 const checkoutFor = (order, rzpOrder) => ({
@@ -44,7 +44,7 @@ export async function verifyFromCheckout(userId, orderNo, { razorpayOrderId, raz
     throw new HttpError(400, "We could not verify this payment. If money was taken, it will be confirmed or refunded automatically", "BAD_SIGNATURE");
   }
   const result = await orders.markPaid({ razorpayOrderId, razorpayPaymentId, via: "checkout" });
-  mailIfAutoConfirmed(result);
+  mailNewOrder(result);
   const { autoConfirmed, ...forBrowser } = result || {};
   return result ? forBrowser : result;
 }
@@ -55,7 +55,7 @@ export async function reconcile(razorpayOrderId) {
   if (rzpOrder.status !== "paid") return false;
   const { items = [] } = await rzp.fetchOrderPayments(razorpayOrderId);
   const pay = items.find((p) => p.status === "captured") || items.find((p) => p.status === "authorized");
-  mailIfAutoConfirmed(await orders.markPaid({ razorpayOrderId, razorpayPaymentId: pay?.id || "unknown", via: "reconciled" }));
+  mailNewOrder(await orders.markPaid({ razorpayOrderId, razorpayPaymentId: pay?.id || "unknown", via: "reconciled" }));
   return true;
 }
 

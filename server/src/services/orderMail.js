@@ -4,6 +4,7 @@ import { emailContext, photoUrl } from "./emailContext.js";
 import { orderEmail } from "./emailTemplates.js";
 import { getOrder } from "../repositories/adminRepo.js";
 import { idByOrderNo } from "../repositories/orderRepo.js";
+import { alertOwner } from "./ownerAlert.js";
 
 /**
  * Tells the customer by email when an admin moves their order along (accepted, packed, shipped, …).
@@ -31,14 +32,17 @@ export async function sendStatusEmail(order, note) {
 }
 
 /**
- * After an order confirmed itself (placed or paid, with no perfume the owner confirms by hand), send the customer
- * the same "your order is confirmed" email an admin's confirm would. Fire and forget: it never delays or fails the order.
+ * A new order is real: cash on delivery placed, or an online payment verified. Tells the owner, and sends the customer
+ * "your order is confirmed", or "we have your order" when it waits for the owner to confirm it.
+ * `result` is what placeOrder or markPaid returned. Fire and forget: mail never delays or fails the order.
  */
-export function mailIfAutoConfirmed(result) {
-  if (!result?.autoConfirmed || !result.orderNo) return;
+export function mailNewOrder(result) {
+  if (!result?.orderNo || result.already || !["pending", "confirmed", "cancelled"].includes(result.status)) return;
+  alertOwner(result.orderNo);
+  if (result.late) return; // paid after it was cancelled: the owner refunds it, and nothing is on its way to the customer
   (async () => {
     const id = await idByOrderNo(result.orderNo);
     const order = id && (await getOrder(id));
     if (order) await sendStatusEmail(order, "");
-  })().catch((err) => console.error(`Confirmation email for ${result.orderNo} failed:`, err.message));
+  })().catch((err) => console.error(`New order email for ${result.orderNo} failed:`, err.message));
 }

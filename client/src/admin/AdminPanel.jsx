@@ -1580,11 +1580,11 @@ const SECTION_LABEL = [
 ];
 const SD_TABS = [
   ["promo", "Promotions", "Messages and offers you switch on for a festival or a sale."],
-  ["checkout", "Checkout", "Extras customers can choose when they pay."],
+  ["checkout", "Checkout", "Who hears about new orders, cash on delivery limits, delivery and extras."],
   ["look", "Look and feel", "How the store moves and which homepage sections show."],
   ["business", "Business & policies", "Your business details and rules. They fill in the privacy, terms and returns pages, which appear in the footer once the name, address and email are set."],
 ];
-const TAB_KEYS = { promo: ["announce", "sale", "popup"], checkout: ["checkout"], look: ["motion", "hover", "sections"], business: ["business"] };
+const TAB_KEYS = { promo: ["announce", "sale", "popup"], checkout: ["checkout", "alerts"], look: ["motion", "hover", "sections"], business: ["business"] };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const liveList = (s) => [
   s.announce.enabled && ["promo", "Announcement bar"], s.sale.enabled && ["promo", "Sale countdown"], s.popup.enabled && ["promo", "Offer popup"],
@@ -1621,6 +1621,27 @@ function Feature({ id, title, children, desc, on, onToggle }) {
   );
 }
 
+/** Where alerts go, with a test: the quickest way to find out that the server cannot send email. */
+function AlertAddress({ value, fallback, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null); // { ok, text }
+  const test = async () => {
+    setBusy(true); setResult(null);
+    try { const r = await api("/alerts/test", { method: "POST", body: { email: value.trim() || fallback } }); setResult({ ok: true, text: `Sent to ${r.sentTo.join(", ")}. If it is not there in a few minutes, look in spam.` }); }
+    catch (e) { setResult({ ok: false, text: e.message }); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <label className="sd-narrow">Send them to<input type="email" maxLength={254} value={value} onChange={(e) => { onChange(e.target.value); setResult(null); }} placeholder={fallback || "you@example.com"} />
+        <small>{value ? "One address." : fallback ? "Empty: they go to your business email." : "Empty: they go to the email you sign in with."}</small></label>
+      <div className="adm-row">
+        <button type="button" className="btn btn-outline" disabled={busy} onClick={test}><Icon name="mail" size={16} />{busy ? "Sending…" : "Send a test email"}</button>
+      </div>
+      {result && <p className={result.ok ? "sd-ok" : "adm-err"} role={result.ok ? "status" : "alert"}>{result.text}</p>}
+    </>
+  );
+}
+
 function StoreDesign() {
   const [saved, setSaved] = useState(null);
   const [f, setF] = useState(null);
@@ -1633,7 +1654,7 @@ function StoreDesign() {
   const [preview, setPreview] = useState(false);
   const [products, setProducts] = useState([]);
 
-  const take = (d) => { const s = { motion: d.motion, hover: d.hover, sections: d.sections, popup: d.popup, announce: d.announce, checkout: d.checkout, sale: { ...d.sale, startsAt: localInput(d.sale?.startsAt) }, business: d.business }; setSaved(s); setF(s); };
+  const take = (d) => { const s = { motion: d.motion, hover: d.hover, sections: d.sections, popup: d.popup, announce: d.announce, checkout: d.checkout, alerts: d.alerts, sale: { ...d.sale, startsAt: localInput(d.sale?.startsAt) }, business: d.business }; setSaved(s); setF(s); };
   useEffect(() => { api("/products").then((d) => setProducts(d.items)).catch(() => {}); }, []);
   useEffect(() => { api("/settings").then(take).catch((e) => setErr(e.message)); }, []);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 5000); return () => clearTimeout(t); }, [note]);
@@ -1671,7 +1692,8 @@ function StoreDesign() {
     const rupees = (v) => Math.round(Number(v) || 0);
     const body = {
       ...f, popup: { ...f.popup, delay: Number(f.popup.delay) || 0 },
-      checkout: { ...f.checkout, giftWrap: { ...f.checkout.giftWrap, price: rupees(f.checkout.giftWrap.price) }, express: { ...f.checkout.express, price: rupees(f.checkout.express.price) } },
+      checkout: { ...f.checkout, giftWrap: { ...f.checkout.giftWrap, price: rupees(f.checkout.giftWrap.price) }, express: { ...f.checkout.express, price: rupees(f.checkout.express.price) },
+        cod: { maxOpen: rupees(f.checkout.cod.maxOpen), confirmOver: rupees(f.checkout.cod.confirmOver) } },
       sale: { ...f.sale, startsAt: f.sale.startsAt ? new Date(f.sale.startsAt).toISOString() : "" },
       business: { ...f.business, ...Object.fromEntries(["returnDays", "refundDays", "damageReportDays", "minAge"].map((k) => [k, Math.round(Number(f.business[k]) || 0)])) },
     };
@@ -1771,6 +1793,18 @@ function StoreDesign() {
         </>}
 
         {tab === "checkout" && <>
+          <Feature id="alerts" title="New order alerts" desc="An email to you for every new order: what to pack, who to call, and whether it needs you to confirm it."
+            on={f.alerts.enabled} onToggle={(v) => set("alerts", "enabled", v)}>
+            <AlertAddress value={f.alerts.email} fallback={f.business.email} onChange={(v) => set("alerts", "email", v)} />
+          </Feature>
+          <Feature id="cod" title="Cash on delivery limits" desc="Cash orders cost nothing to place, so these stop one person holding all your stock. Enter 0 for no limit.">
+            <div className="pform-two">
+              <label>Open cash orders per customer<input type="number" inputMode="numeric" min={0} max={50} step={1} value={f.checkout.cod.maxOpen} onChange={(e) => ck("cod", "maxOpen", e.target.value)} />
+                <small>{Number(f.checkout.cod.maxOpen) > 0 ? "Counted until they are delivered. After that many, the customer has to wait or pay online." : "No limit: a customer can place any number of cash orders."}</small></label>
+              <label>Confirm cash orders over<span className="sd-money"><i aria-hidden="true">₹</i><input type="number" inputMode="numeric" min={0} max={1000000} step={1} value={f.checkout.cod.confirmOver} onChange={(e) => ck("cod", "confirmOver", e.target.value)} aria-label="Confirm cash orders over this many rupees" /></span>
+                <small>{Number(f.checkout.cod.confirmOver) > 0 ? "Larger ones wait under New until you have spoken to the customer." : "No limit: large cash orders confirm themselves."}</small></label>
+            </div>
+          </Feature>
           <Feature id="gift" title="Gift wrapping" desc="Customers add it in the bag or at checkout and can write a message for the card. It shows on the order."
             on={f.checkout.giftWrap.enabled} onToggle={(v) => ck("giftWrap", "enabled", v)}>
             <label className="sd-narrow">Price<span className="sd-money"><i aria-hidden="true">₹</i><input type="number" inputMode="numeric" min={0} max={5000} step={1} value={f.checkout.giftWrap.price} onChange={(e) => ck("giftWrap", "price", e.target.value)} aria-label="Gift wrap price in rupees" /></span></label>

@@ -11,3 +11,9 @@
   .maint-in > :nth-child(2) { animation-delay: .1s; } .maint-in > :nth-child(3) { animation-delay: .2s; } .maint-in > :nth-child(4) { animation-delay: .28s; } .maint-in > :nth-child(5) { animation-delay: .36s; }
 }
 @keyframes maint-up { from { opacity: 0; transform: translateY(14px); } }
+/* The same night lockup when a page crashes (components/Broken.jsx), with a way on. Shown at once: nobody should wait for the button to fade in. */
+.broken *, .broken *::before, .broken *::after { animation: none !important; }
+.broken h1 { margin-top: 28px; font-size: clamp(38px, 5vw, 60px); }
+.broken .goldbuy { margin: 30px 0 14px; }
+.broken-more { margin: 12px 0 0; font-size: 16px; line-height: 1.6; color: var(--mute); text-wrap: balance; }
+.broken-more a { color: var(--gold2); text-decoration: underline; text-underline-offset: 3px; } .broken-more a:hover { color: #fff; }
