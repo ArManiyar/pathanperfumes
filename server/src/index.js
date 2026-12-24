@@ -5,7 +5,7 @@ import { fileURLToPath } from "url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { connectDB, closeDB } from "./config/db.js";
+import { connectDB, closeDB, pool } from "./config/db.js";
 import { runMigrations } from "./db/runMigrations.js";
 import { errorHandler } from "./utils/errors.js";
 import healthRoutes from "./routes/health.js";
@@ -87,24 +87,38 @@ app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5001;
-async function boot() {
-  const connected = await connectDB();
+const DB_RETRY_MS = 30_000;
+
+/** Connect, update the tables, then start the payment sweep. Returns false if the database can't be reached. */
+async function startDatabase() {
+  if (!(await connectDB())) return false;
   // Create/update tables on every start (no-op when already up to date).
   // Set AUTO_MIGRATE=false to turn this off.
-  if (connected && process.env.AUTO_MIGRATE !== "false") {
+  if (process.env.AUTO_MIGRATE !== "false") {
     try {
       await runMigrations();
     } catch (err) {
       console.error("Auto-migration failed:", err.message);
     }
   }
-  const server = app.listen(PORT, () => console.log(`API running on port ${PORT}`));
   // Release online orders that were never paid (their stock is held meanwhile).
-  if (connected) {
-    const sweep = () => sweepExpired().catch((err) => console.error("Payment sweep failed:", err.message));
-    setInterval(sweep, 5 * 60_000).unref();
-    sweep();
-  }
+  const sweep = () => sweepExpired().catch((err) => console.error("Payment sweep failed:", err.message));
+  setInterval(sweep, 5 * 60_000).unref();
+  sweep();
+  return true;
+}
+
+/** The database was down at start: keep trying until it answers, so no restart is needed. */
+function retryDatabase() {
+  setTimeout(async () => {
+    if (!(await startDatabase())) retryDatabase();
+  }, DB_RETRY_MS).unref();
+}
+
+async function boot() {
+  const ready = await startDatabase();
+  const server = app.listen(PORT, () => console.log(`API running on port ${PORT}`));
+  if (!ready && pool) retryDatabase(); // no pool = DATABASE_URL is not set, so there is nothing to retry
   const shutdown = () => server.close(async () => { await closeDB(); process.exit(0); });
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
