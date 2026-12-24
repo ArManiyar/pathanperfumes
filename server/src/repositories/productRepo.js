@@ -69,6 +69,16 @@ export async function list({ q, category, page, limit }) {
   return { items: await hydrate(rows), total: Number(total), page, pages: Math.ceil(Number(total) / limit) };
 }
 
+/** Other live perfumes to link to from a perfume's page: its own section first, then its kind, newest first. */
+export const neighbours = (p, limit) =>
+  query(
+    `SELECT slug, name FROM products WHERE is_active = 1 AND id <> ?
+      ORDER BY (section_id IS NOT NULL AND section_id = ?) DESC, (category = ?) DESC, created_at DESC, id LIMIT ?`,
+    [p.id, p.sectionId || "", p.category, limit]);
+
+/** The address of every live perfume and when it last changed, for the sitemap. */
+export const addresses = () => query("SELECT slug, updated_at FROM products WHERE is_active = 1 ORDER BY created_at DESC, id LIMIT 5000");
+
 /** Every live perfume (used to build the homepage sections). */
 export async function listAllActive() {
   const rows = await query(`SELECT ${COLUMNS} FROM products p WHERE p.is_active = 1 ORDER BY p.created_at DESC, p.id LIMIT 1000`);

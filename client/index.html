@@ -3,10 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#F5EDE3" />
+    <!-- What search engines and link previews read about the store itself. On a perfume's own page (/perfume/<slug>) everything between
+         these two markers is replaced with that perfume's (server/src/services/perfumePage.js). -->
+    <!--page:head-->
     <title>Pathan Perfumes | Fragrance that stays with you</title>
     <meta name="description" content="Pathan Perfumes: a curated collection of fine fragrances and attars." />
-    <meta name="theme-color" content="#F5EDE3" />
-    <!-- Link previews for the store itself. A shared perfume goes through /p/<slug> on the API, which names that perfume. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Pathan Perfumes" />
     <meta property="og:title" content="Pathan Perfumes | Fragrance that stays with you" />
@@ -18,9 +20,11 @@
     <meta property="og:image:alt" content="Pathan Perfumes" />
     <meta property="og:locale" content="en_IN" />
     <meta name="twitter:card" content="summary_large_image" />
+    <!--/page:head-->
     <link rel="preload" href="/fonts/cormorant-garamond-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <noscript><style>.splash { display: none; } html.is-splash { overflow: auto; }</style></noscript>
     <!-- Brand intro. src/intro.js deals perfume photos onto a pile on the dark screen, then from where the pile stood the
          background opens out to fill the screen (black, gold lines on dark panels) and the logo writes itself on it (the P, its dots, the name, پٹھان پرفیومز).
          main.jsx removes the splash once the store is ready. Lettering is outlines, so no font waits. -->
@@ -104,7 +108,7 @@
 </g></svg></div>
       <button class="splash-skip" type="button">Skip intro</button>
     </div>
-    <div id="root"></div>
+    <div id="root"><!--page:body--></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -4,6 +4,7 @@ import "./admin.css";
 import { imgUrl, onShopBackdrop } from "../lib/media.js";
 import { onBackdrop } from "./backdrop.js";
 import { WHATSAPP_NUMBER } from "../lib/catalog.js";
+import { pts } from "../lib/points.js";
 import { authFetch } from "../auth/session.js";
 import { OfferPopup } from "../components/OfferPopup.jsx";
 import { Icon } from "../components/Icons.jsx";
@@ -252,6 +253,7 @@ function PackingSlip({ o }) {
           <dl className="slip-sum">
             <div><dt>Subtotal</dt><dd>{inr(o.subtotal)}</dd></div>
             {o.discount > 0 && <div><dt>Discount{o.couponCode ? ` (${o.couponCode})` : ""}</dt><dd>−{inr(o.discount)}</dd></div>}
+            {o.points.used > 0 && <div><dt>{pts(o.points.used)} used</dt><dd>−{inr(o.points.used)}</dd></div>}
             <div><dt>{o.delivery === "express" ? "Express delivery" : "Delivery"}</dt><dd>{o.shippingFee ? inr(o.shippingFee) : "Free"}</dd></div>
             <div className="slip-total"><dt>Total</dt><dd>{inr(o.total)}</dd></div>
           </dl>
@@ -270,6 +272,15 @@ function PackingSlip({ o }) {
     </article>,
     document.body,
   );
+}
+
+/** What this order does to the customer's points, so the owner can answer when they ask. Nothing for a deleted account, whose points are gone. */
+function pointsNote(o) {
+  const { used, earn } = o.points;
+  if (!o.hasAccount) return "";
+  if (o.status === "cancelled" || o.status === "returned") return used > 0 ? `The ${pts(used)} went back to the customer.` : "";
+  if (o.status === "awaiting" || !(earn > 0)) return "";
+  return o.status === "delivered" ? `Brought the customer ${pts(earn)}.` : `Brings the customer ${pts(earn)} when you mark it delivered.`;
 }
 
 /** One order, in a window over the list: everything needed to act on it, and the arrows step through the list. */
@@ -390,10 +401,12 @@ function Detail({ id, ids = [], onPick, onClose, onChanged }) {
                   <dl className="om-sum">
                     <div><dt>Subtotal</dt><dd>{inr(o.subtotal)}</dd></div>
                     {o.discount > 0 && <div><dt>Discount{o.couponCode && <code>{o.couponCode}</code>}</dt><dd>−{inr(o.discount)}</dd></div>}
+                    {o.points.used > 0 && <div><dt>{pts(o.points.used)} used</dt><dd>−{inr(o.points.used)}</dd></div>}
                     <div><dt>{o.delivery === "express" ? "Express delivery" : "Delivery"}</dt><dd>{o.shippingFee ? inr(o.shippingFee) : "Free"}</dd></div>
                     {o.giftWrap && <div><dt>Gift wrapping</dt><dd>{inr(o.giftFee)}</dd></div>}
                     <div className="om-total"><dt>Total</dt><dd>{inr(o.total)}</dd></div>
                   </dl>
+                  {pointsNote(o) && <p className="om-pts om-noprint"><Icon name="drop" size={16} />{pointsNote(o)}</p>}
                 </section>
 
                 {o.giftWrap && (
@@ -756,6 +769,106 @@ function Sales() {
           )}
         </section>
       )}
+    </>
+  );
+}
+
+// ---------- visitors ----------
+const VISIT_RANGES = [[7, "7 days"], [30, "30 days"], [90, "90 days"]];
+/** Each step towards an order: its name, and what to look at when most visits end just before it. */
+const VISIT_STEPS = {
+  visit: ["Came to the store"],
+  perfume: ["Looked at a perfume", "They leave before opening a perfume. Look at the top of your homepage: the first banner, and the perfumes shown first."],
+  bag: ["Put one in the bag", "They look at a perfume and go no further. Look at its price, its photo, the sizes in stock and its reviews."],
+  checkout: ["Opened checkout", "They fill a bag and stop. Look at the delivery charge and how far the bag is from free delivery."],
+  details: ["Signed in", "They stop when checkout asks them to sign in. Try it yourself with a new number or email and see that the code arrives quickly."],
+  pay: ["Pressed Place order", "They sign in but do not finish the address form. Try it on a phone, and look at the total they see there."],
+  order: ["Ordered", "They press Place order but no order is made. Look for payments that failed or were cancelled."],
+};
+const FEW_VISITS = 20; // below this, one person more or less changes the answer
+const VISIT_SOURCES = { direct: "Typed in, or a link that does not say", google: "Google", bing: "Bing", duckduckgo: "DuckDuckGo", instagram: "Instagram", facebook: "Facebook", whatsapp: "WhatsApp", youtube: "YouTube", website: "Another website" };
+const sourceName = (k) => VISIT_SOURCES[k] || k.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+const share = (n, of) => (of ? `${n && n / of < 0.1 ? (n / of * 100).toFixed(1) : Math.round(n / of * 100)}%` : "0%");
+
+/** Names with a count and a bar each, longest first, against the first one. */
+function CountBars({ rows }) {
+  const top = Math.max(1, ...rows.map((r) => r.n));
+  return (
+    <ul className="sl-codes vs-list">
+      {rows.map((r) => (
+        <li key={r.key}>
+          <b>{r.name}</b><span>{r.more}</span><b>{r.n.toLocaleString("en-IN")}</b>
+          <i aria-hidden="true"><em style={{ width: `${(r.n / top) * 100}%` }} /></i>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Visitors() {
+  const [days, setDays] = useState(30);
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let on = true;
+    setErr("");
+    api(`/visits?days=${days}`).then((d) => on && setData(d)).catch((e) => on && setErr(e.message));
+    return () => { on = false; };
+  }, [days]);
+
+  const d = data?.days === days ? data : null;
+  const steps = d ? d.steps.map((s, i) => ({ ...s, name: VISIT_STEPS[s.key][0], lost: i ? d.steps[i - 1].n - s.n : 0, from: i ? d.steps[i - 1].n : 0 })) : [];
+  const total = steps[0]?.n || 0, orders = steps[steps.length - 1]?.n || 0;
+  // Where the most visits end. It is a count, not a share: that is where there is the most to win back.
+  const worst = total >= FEW_VISITS ? steps.reduce((m, s) => (s.lost > (m?.lost || 0) ? s : m), null) : null;
+  const ordered = (n) => (n ? plural(n, "order") : "no orders");
+
+  return (
+    <>
+      <header className="adm-head">
+        <h1>Visitors</h1>
+        <div className="sl-ctrl"><Seg label="Show the last" options={VISIT_RANGES} value={days} onPick={setDays} /></div>
+      </header>
+
+      {err && <p className="adm-err" role="alert">{err}</p>}
+      <section className="sl-card" aria-busy={!d}>
+        {!d ? <p className="sl-wait">{err ? "The figures could not be loaded." : "Counting your visitors…"}</p>
+          : total === 0 ? <p className="sl-empty">{d.since ? `No visits in the last ${days} days.` : "No visits counted yet. They show here as soon as customers open your store. Your own visits are left out."}</p> : (<>
+            <div className="sl-sum">
+              <p><b>{total.toLocaleString("en-IN")}</b> {total === 1 ? "visit" : "visits"} in the last {days} days<span>{ordered(orders)}{orders ? ` (${share(orders, total)})` : ""}</span></p>
+            </div>
+            <ol className="vs-steps">
+              {steps.map((s) => (
+                <li key={s.key} className={s === worst ? "is-worst" : undefined}>
+                  <span className="vs-name">{s.name}</span>
+                  <span className="vs-bar">{s.n > 0 && <i aria-hidden="true" style={{ width: `${(s.n / total) * 100}%` }} />}<b>{s.n.toLocaleString("en-IN")}</b></span>
+                  <span className="vs-lost">{s.lost > 0 ? `${s.lost.toLocaleString("en-IN")} left before this (${share(s.lost, s.from)})` : ""}</span>
+                </li>
+              ))}
+            </ol>
+            {worst ? <p className="vs-hint"><b>Most visits end before “{worst.name}”.</b> {VISIT_STEPS[worst.key][1]}</p>
+              : total < FEW_VISITS && <p className="vs-hint"><b>Too few visits to judge yet.</b> Once there are {FEW_VISITS} or more, this shows where most of them end.</p>}
+          </>)}
+      </section>
+
+      {total > 0 && (
+        <div className="vs-pair">
+          <section className="sl-card">
+            <h3 className="om-k">Where they came from</h3>
+            <CountBars rows={d.sources.map((s) => ({ key: s.key, name: sourceName(s.key), n: s.visits, more: ordered(s.orders) }))} />
+            <p className="vs-note">{d.onPerfume ? `${plural(d.onPerfume, "visit")} began on a perfume’s own page, from a search or a shared link.` : "No visit has begun on a perfume’s own page yet. Google needs some weeks to find them."} Apps such as Instagram often do not say where a visitor came from. End a link you post with <code>?utm_source=instagram</code> and it is counted by that name.</p>
+            <h3 className="om-k">What they used</h3>
+            <CountBars rows={d.devices.map((x) => ({ key: x.key, name: x.key === "computer" ? "Computer" : "Phone", n: x.visits, more: ordered(x.orders) }))} />
+          </section>
+          <section className="sl-card">
+            <h3 className="om-k">Perfumes they looked at</h3>
+            {d.perfumes.length === 0 ? <p className="muted">Nobody has opened a perfume in this time.</p>
+              : <CountBars rows={d.perfumes.map((p) => ({ key: p.id, n: p.looked, more: p.added ? `${p.added.toLocaleString("en-IN")} put it in the bag` : "none put it in the bag",
+                name: p.live ? <a href={`/perfume/${p.slug}`} target="_blank" rel="noreferrer">{p.name}</a> : `${p.name} (hidden)` }))} />}
+          </section>
+        </div>
+      )}
+      {d?.since && <p className="vs-foot">Counting since {new Date(d.since).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" })}. A visit ends after half an hour away. No names or addresses are kept, and any browser an admin has signed in on is left out.</p>}
     </>
   );
 }
@@ -1580,15 +1693,15 @@ const SECTION_LABEL = [
 ];
 const SD_TABS = [
   ["promo", "Promotions", "Messages and offers you switch on for a festival or a sale."],
-  ["checkout", "Checkout", "Who hears about new orders, cash on delivery limits, delivery and extras."],
+  ["checkout", "Checkout", "Who hears about new orders, cash on delivery limits, loyalty points, delivery and extras."],
   ["look", "Look and feel", "How the store moves and which homepage sections show."],
   ["business", "Business & policies", "Your business details and rules. They fill in the privacy, terms and returns pages, which appear in the footer once the name, address and email are set."],
 ];
-const TAB_KEYS = { promo: ["announce", "sale", "popup"], checkout: ["checkout", "alerts"], look: ["motion", "hover", "sections"], business: ["business"] };
+const TAB_KEYS = { promo: ["announce", "sale", "popup"], checkout: ["checkout", "alerts", "points"], look: ["motion", "hover", "sections"], business: ["business"] };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const liveList = (s) => [
   s.announce.enabled && ["promo", "Announcement bar"], s.sale.enabled && ["promo", "Sale countdown"], s.popup.enabled && ["promo", "Offer popup"],
-  s.checkout.giftWrap.enabled && ["checkout", "Gift wrapping"], s.checkout.express.enabled && ["checkout", "Express delivery"],
+  s.points.enabled && ["checkout", "Loyalty points"], s.checkout.giftWrap.enabled && ["checkout", "Gift wrapping"], s.checkout.express.enabled && ["checkout", "Express delivery"],
 ].filter(Boolean);
 const timeUntil = (local) => {
   const ms = new Date(local) - Date.now();
@@ -1642,6 +1755,31 @@ function AlertAddress({ value, fallback, onChange }) {
   );
 }
 
+/** Loyalty points: the two numbers that decide what they cost, spelled out in rupees, and what customers hold already. */
+function Points({ p, was, set }) {
+  const [sum, setSum] = useState(null);
+  useEffect(() => { api("/points").then(setSum).catch(() => {}); }, []);
+  const earn = Math.round(Number(p.earn) || 0), share = Math.round(Number(p.share) || 0);
+  const n = (x) => x.toLocaleString("en-IN");
+  return (
+    <Feature id="points" title="Loyalty points" on={p.enabled} onToggle={(v) => set("enabled", v)}
+      desc={<>Customers earn points when an order is delivered and use them on a later one. One point is always worth ₹1.
+        {!p.enabled && sum?.held > 0 && ` Customers still hold ${pts(sum.held)}. Nobody can see or use them while this is off; they are kept for when you switch it on.`}</>}>
+      <div className="pform-two">
+        <label>Points for every ₹100<input type="number" inputMode="numeric" min={1} max={50} step={1} value={p.earn} onChange={(e) => set("earn", e.target.value)} />
+          <small>{earn > 0 ? `An order of ₹2,000 brings ${n(earn * 20)} points, so you give back ${earn}%.` : "Enter 1 to 50."}{earn > 10 && " That is a lot: compare it with what you make on a bottle."}</small></label>
+        <label>Most of an order points can pay<span className="sd-pct"><input type="number" inputMode="numeric" min={5} max={90} step={5} value={p.share} onChange={(e) => set("share", e.target.value)} aria-label="Most of an order points can pay, in percent" /><i aria-hidden="true">%</i></span>
+          <small>{share > 0 ? `On an order of ₹2,000, up to ₹${n(share * 20)}. The rest is paid as usual.` : "Enter 5 to 90."}</small></label>
+      </div>
+      <p className="sd-desc">Points count on what is paid for perfumes, after coupons, without delivery or gift wrapping. A cancelled or returned order puts everything back by itself. {was.enabled ? "A new rate applies to orders placed from now on." : "Orders placed before you switch this on bring none."}</p>
+      {sum && (sum.held > 0 || sum.coming > 0 || sum.used > 0) && (
+        <p className="sd-held"><b>{pts(sum.held)}</b> held by {plural(sum.customers, "customer")}, worth {inr(sum.held)} off their later orders.
+          {sum.coming > 0 && ` ${n(sum.coming)} more on the way with open orders.`}{sum.used > 0 && ` ${inr(sum.used)} used so far on ${plural(sum.usedOrders, "order")}.`}</p>
+      )}
+    </Feature>
+  );
+}
+
 function StoreDesign() {
   const [saved, setSaved] = useState(null);
   const [f, setF] = useState(null);
@@ -1654,7 +1792,7 @@ function StoreDesign() {
   const [preview, setPreview] = useState(false);
   const [products, setProducts] = useState([]);
 
-  const take = (d) => { const s = { motion: d.motion, hover: d.hover, sections: d.sections, popup: d.popup, announce: d.announce, checkout: d.checkout, alerts: d.alerts, sale: { ...d.sale, startsAt: localInput(d.sale?.startsAt) }, business: d.business }; setSaved(s); setF(s); };
+  const take = (d) => { const s = { motion: d.motion, hover: d.hover, sections: d.sections, popup: d.popup, announce: d.announce, checkout: d.checkout, alerts: d.alerts, points: d.points, sale: { ...d.sale, startsAt: localInput(d.sale?.startsAt) }, business: d.business }; setSaved(s); setF(s); };
   useEffect(() => { api("/products").then((d) => setProducts(d.items)).catch(() => {}); }, []);
   useEffect(() => { api("/settings").then(take).catch((e) => setErr(e.message)); }, []);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 5000); return () => clearTimeout(t); }, [note]);
@@ -1694,6 +1832,7 @@ function StoreDesign() {
       ...f, popup: { ...f.popup, delay: Number(f.popup.delay) || 0 },
       checkout: { ...f.checkout, giftWrap: { ...f.checkout.giftWrap, price: rupees(f.checkout.giftWrap.price) }, express: { ...f.checkout.express, price: rupees(f.checkout.express.price) },
         cod: { maxOpen: rupees(f.checkout.cod.maxOpen), confirmOver: rupees(f.checkout.cod.confirmOver) } },
+      points: { ...f.points, earn: rupees(f.points.earn), share: rupees(f.points.share) },
       sale: { ...f.sale, startsAt: f.sale.startsAt ? new Date(f.sale.startsAt).toISOString() : "" },
       business: { ...f.business, ...Object.fromEntries(["returnDays", "refundDays", "damageReportDays", "minAge"].map((k) => [k, Math.round(Number(f.business[k]) || 0)])) },
     };
@@ -1805,6 +1944,7 @@ function StoreDesign() {
                 <small>{Number(f.checkout.cod.confirmOver) > 0 ? "Larger ones wait under New until you have spoken to the customer." : "No limit: large cash orders confirm themselves."}</small></label>
             </div>
           </Feature>
+          <Points p={f.points} was={saved.points} set={(k, v) => set("points", k, v)} />
           <Feature id="gift" title="Gift wrapping" desc="Customers add it in the bag or at checkout and can write a message for the card. It shows on the order."
             on={f.checkout.giftWrap.enabled} onToggle={(v) => ck("giftWrap", "enabled", v)}>
             <label className="sd-narrow">Price<span className="sd-money"><i aria-hidden="true">₹</i><input type="number" inputMode="numeric" min={0} max={5000} step={1} value={f.checkout.giftWrap.price} onChange={(e) => ck("giftWrap", "price", e.target.value)} aria-label="Gift wrap price in rupees" /></span></label>
@@ -1908,6 +2048,7 @@ function StoreDesign() {
 const NAV = [
   ["orders", "Orders", "bag", "Everything customers have ordered, and what to do next."],
   ["sales", "Sales", "chart", "What you have sold, week by week, month by month or year by year, and what coupons gave away."],
+  ["visitors", "Visitors", "eye", "How many people came, what they looked at and where they gave up."],
   ["stock", "Products", "box", "Perfumes, sizes, prices and stock."],
   ["hero", "Hero banner", "slides", "The rotating slides at the top of the homepage."],
   ["design", "Store design", "store", "What your store shows and offers. Switch features on and off."],
@@ -1917,7 +2058,7 @@ const NAV = [
   ["subscribers", "Subscribers", "mail", "People who joined the newsletter."],
   ["reviews", "Reviews", "star", "What customers say about their perfumes. Approve before they show."],
 ];
-const PAGES = { orders: Orders, sales: Sales, stock: Products, hero: HeroSlides, design: StoreDesign, sections: Sections, photos: Photos, coupons: Coupons, subscribers: Subscribers, reviews: Reviews };
+const PAGES = { orders: Orders, sales: Sales, visitors: Visitors, stock: Products, hero: HeroSlides, design: StoreDesign, sections: Sections, photos: Photos, coupons: Coupons, subscribers: Subscribers, reviews: Reviews };
 
 export default function AdminPanel({ user }) {
   const [tab, setTab] = useState("orders");

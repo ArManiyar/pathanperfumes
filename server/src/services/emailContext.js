@@ -31,19 +31,19 @@ async function collections() {
   }
 }
 
-/** The owner's return rules, so the emails promise exactly what the returns page does. Defaults if settings can't be read. */
-async function returnRules() {
+/** The owner's return rules, so the emails promise exactly what the returns page does, and whether loyalty points are on. Defaults if settings can't be read. */
+async function storeRules() {
   try {
-    const { business: b } = await settings.get();
-    return { returnDays: Number(b.returnDays) || 0, damageReportDays: Number(b.damageReportDays) || 0, returnsPage: Boolean(b.legalName && b.address && b.email) };
+    const { business: b, points } = await settings.get();
+    return { points: points.enabled, returns: { returnDays: Number(b.returnDays) || 0, damageReportDays: Number(b.damageReportDays) || 0, returnsPage: Boolean(b.legalName && b.address && b.email) } };
   } catch {
-    return { returnDays: 0, damageReportDays: 0, returnsPage: false };
+    return { points: false, returns: { returnDays: 0, damageReportDays: 0, returnsPage: false } };
   }
 }
 
 export async function emailContext() {
   return {
-    returns: await returnRules(),
+    ...(await storeRules()),
     storeUrl: storeUrl(),
     whatsapp: (process.env.WHATSAPP_NUMBER || "919538217667").replace(/\D/g, ""), // same number as client/src/data/dummy.js
     address: (process.env.BUSINESS_ADDRESS || "").trim(), // printed at the foot of every email once set

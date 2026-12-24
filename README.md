@@ -37,8 +37,15 @@ client/src/           storefront UI (components/, data/dummy.js)
                                  `checkout: { standard: { fee, freeOver, days }, express: { price, days } | null, giftWrap: { price } | null }`.
                                  A part that is switched off comes back as `null`. Also `business` (registered name, address, contact and return rules for the
                                  policy pages) and `legalReady` (true once name, address and email are set; the footer links to `#privacy`, `#terms`, `#returns`)
+- GET  /perfume/:slug            a perfume's own page, written for search engines and link previews (title, price, photo, Google product data, `?size=`);
+                                 404 once a perfume is gone. Served by Express with `SERVE_CLIENT=true`, else by `perfume.php` (see "Put the site live")
+- GET  /api/pages/perfume/:slug  what `perfume.php` puts in that page: `{ status, head, body }`. Always 200; the page's own status is inside
+- GET  /api/pages/sitemap.xml    the home page and every perfume on sale (shown at `/sitemap.xml`)
+- GET  /p/:slug                  older shared links: sends people and robots on to the perfume's page
+- POST /api/visits               counts how far a visit got (`{ id, step, source, device, onPerfume, productId? }`, sent as text). Always 204; robots are left out
 - GET/POST /api/saved           signed in: the perfumes saved with the heart (`{ ids }`, product ids). POST `{ ids: [...] }` adds them;
   DELETE /api/saved/:id          removes one. All three answer with the whole list
+- GET  /api/points               signed in: loyalty points, `{ on, earn, share, balance, coming, moves }`; only `{ on: false }` while they are switched off
 - GET  /api/reviews/product/:id  approved reviews of a perfume: `{ rating: { avg, count }, items: [{ id, rating, body, author, createdAt }] }`.
                                  `author` is first name and last initial only
 - GET  /api/reviews/eligible     signed in: perfumes from the customer's delivered orders not reviewed yet (`{ items: [{ productId, name, slug, orderNo }], reviewed: [ids] }`)
@@ -50,15 +57,20 @@ Admin only, under `/api/admin`: `GET/POST /sections`, `PATCH/DELETE /sections/:i
 Hero slides, admin only: `GET/POST /hero-slides`, `PATCH/DELETE /hero-slides/:id`, `PUT /hero-slides/order` (`{ ids: [...] }`), 12 slides at most.
 Order alerts, admin only: `POST /alerts/test` (`{ email }`, optional) sends a sample alert; 502 if the server cannot send email.
 Newsletter, admin only: `GET /subscribers` (`?q=`, `?page=`, `?limit=`), `GET /subscribers.csv` (the whole list), `DELETE /subscribers/:id`.
+Visitors, admin only: `GET /visits?days=7|30|90`: `{ since, steps: [{ key, n }], sources, devices, perfumes, onPerfume }`.
+Loyalty points, admin only: `GET /points`: `{ held, customers, coming, used, usedOrders }`, what customers hold and have used.
 Reviews, admin only: `GET /reviews?status=pending|approved|hidden` (with `counts`), `PATCH /reviews/:id` (`{ status: "approved" | "hidden" }`).
 `GET /stats` also returns `reviewsPending`.
 Perfumes take a `sectionId` (or `null`) on `POST/PUT /api/admin/products`.
 
 Orders and payments (under `/api/orders`, see "Online payments (Razorpay)" below):
-- POST   /quote                  price a cart (`{ items, couponCode, delivery, giftWrap }`); also returns `paymentMethods` (`["cod"]` or `["cod","online"]`)
-- POST   /                       signed in: place an order (`{ items, address, couponCode, paymentMethod: "cod" | "online", delivery, giftWrap, giftNote }`).
+- POST   /quote                  price a cart (`{ items, couponCode, delivery, giftWrap, usePoints }`); also returns `paymentMethods` (`["cod"]` or `["cod","online"]`).
+                                 Signed in with `usePoints: true`, the price has as many points taken off as the order allows
+- POST   /                       signed in: place an order (`{ items, address, couponCode, paymentMethod: "cod" | "online", delivery, giftWrap, giftNote, usePoints }`).
                                  `delivery` is `"standard"` (default) or `"express"`; `giftWrap` is `true`/`false`; `giftNote` is the card message (200 characters).
                                  Their prices come from the store settings. Asking for an extra that is switched off answers 409 `EXTRA_UNAVAILABLE`.
+                                 `usePoints` is the exact number of points the customer was shown. If that is no longer possible the order is refused
+                                 with 409 `POINTS`, so nobody pays a total they did not see.
                                  A cash order over the customer's limit of open cash orders answers 409 `COD_LIMIT`.
                                  Online orders come back with `razorpay: { keyId, orderId, amount, currency, expiresInMinutes }`
 - POST   /:orderNo/verify        signed in: Razorpay Checkout's result (`{ razorpayOrderId, razorpayPaymentId, razorpaySignature }`) -> marks it paid
@@ -89,6 +101,10 @@ In `/api/sections` each product also has `rating: { avg, count }` from approved 
 Sign in with an admin account and press **Admin panel**: it sits in the header next to your name on a computer, and at the top of **Account** on a phone. Only admins see it. Anyone else who
 opens `/#admin` is sent back to the store, and the API refuses their requests. While the maintenance page is on, open `/#admin` to sign in.
 
+- **Visitors**: how many visits came in the last 7, 30 or 90 days and where they stopped on the way to an order (looked at a perfume, bag, checkout,
+  signed in, pressed Place order, ordered), where they came from and which perfumes they opened. The store counts this itself (migration `020`, tables
+  `visits` and `visit_perfumes`, `client/src/lib/visits.js`): no cookie, no name, account or IP address, nothing sent to another company, deleted after
+  400 days. A browser an admin has signed in on is not counted. End a link you post with `?utm_source=instagram` and it is counted by that name.
 - **Products**: add or edit a perfume, its sizes, prices and stock. With two or more sizes, **Default size** picks the one already selected when a
   customer opens it (migration `018`, column `products.default_size_ml`; empty, or sold out, means the smallest size in stock). A perfume with "Show in the store" ticked is on the website straight away.
   **Orders confirm themselves**: a cash-on-delivery order is confirmed the moment it is placed, and an online order as soon as its payment
@@ -113,6 +129,19 @@ opens `/#admin` is sent back to the store, and the API refuses their requests. W
   express delivery with its price and delivery time; express replaces the standard fee), the **sale countdown** (a banner slide counting down
   to the start time, with an "Add to my calendar" button, gone by itself once the sale starts) and the **offer popup**. Gift wrap and express
   orders are marked on the order and in its email.
+- **Store design › Checkout › Loyalty points** (off until you switch them on): customers earn points on what they pay for perfumes and use them on a later
+  order. One point is always worth ₹1. You choose how many points ₹100 brings (5 unless changed, so 5% back) and how much of an order they can pay
+  (50% unless changed). The card shows what customers hold: that is money you will give off later orders. The rules:
+  - Points count on the perfumes' price after coupon and points, never on delivery or gift wrapping. The number is fixed when the order is placed and
+    arrives when you mark it **Delivered**, so a new rate only applies to later orders.
+  - A cancelled or returned order, or an online order nobody paid, gives back the points used on it. A return also takes back what the order brought; if
+    those were already spent, the balance goes below zero and the next points fill the gap.
+  - Using points never costs a customer free delivery. Points don't expire and can't be exchanged for cash. Deleting an account deletes its points.
+  - Switching off hides points everywhere and loses nothing. Orders already placed still bring and return theirs.
+  - The terms and privacy pages describe all this by themselves while points are on.
+
+  Every change is a row in `point_moves` (migration `021`), at most one of each kind per order, and the balance is their sum; orders keep `points_used`
+  and `points_earn` (migration `022`). The rules are in `server/src/repositories/pointsRepo.js`.
 - **Store design › Checkout › New order alerts**: an email to you for every new order (cash orders when placed, online ones once paid), with what to
   pack, who to call and whether it waits for you. Also sent when a payment arrives for an order that was already cancelled, because it needs a refund.
   On by default. They go to the address you enter there, else the business email, else the admin accounts; **Send a test email** shows whether the
@@ -174,12 +203,20 @@ Frontend (Hostinger shared hosting):
 ```bash
 cd client && npm run build
 ```
-Upload everything inside `client/dist/` to `public_html`. Turn on SSL and Force HTTPS.
+Upload everything inside `client/dist/` to `public_html`, **including `.htaccess`** (file managers hide names that start with a dot). If `public_html`
+already has a `.htaccess`, add the lines to it instead of replacing it. Turn on SSL and Force HTTPS.
+
+**Perfume pages.** `/perfume/<slug>` is not a file: `.htaccess` hands it to `perfume.php`, which asks the API for that perfume and puts it into
+`index.html` (so the host needs Apache or LiteSpeed with PHP and its curl extension, as Hostinger shared hosting has). Put the API live first, then the
+website, and open one perfume's address directly. A "not found" page from the host means the `.htaccess` did not arrive or is not read.
+Then add the site to Google Search Console and submit `https://pathanperfumes.com/sitemap.xml`. Google takes days to weeks to list new pages, and lists
+nothing while the store is in maintenance (the pages answer 503).
 
 API: deploy `server/` to Hostinger "Node.js Apps", Render or Railway.
 Set these environment variables on the host (never commit `.env`):
 - `DATABASE_URL` (your MySQL connection string), `JWT_SECRET`
 - `CORS_ORIGIN=https://pathanperfumes.com,https://www.pathanperfumes.com`
+- `STORE_URL=https://pathanperfumes.com` (the addresses in emails, perfume pages and the sitemap) and `API_URL=https://api.pathanperfumes.com` (where photos are served from)
 - Build/start: `npm install` then `npm start` (root directory: `server`)
 - Run `npm run migrate` once (locally with the live `DATABASE_URL` is fine, if the host allows your IP).
 

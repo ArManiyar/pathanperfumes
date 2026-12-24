@@ -1,0 +1,9 @@
+# Static hosting (Hostinger and other Apache or LiteSpeed servers). A perfume's own page, /perfume/<slug>, and the sitemap are put
+# together by perfume.php from what the API says; every other address is a plain file.
+# If public_html already has a .htaccess, add these lines to it instead of replacing it.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteBase /
+RewriteRule ^perfume/([A-Za-z0-9-]+)/?$ perfume.php?slug=$1 [L,QSA]
+RewriteRule ^sitemap\.xml$ perfume.php?sitemap=1 [L]
+</IfModule>

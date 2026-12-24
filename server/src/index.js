@@ -7,7 +7,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { connectDB, closeDB, pool } from "./config/db.js";
 import { runMigrations } from "./db/runMigrations.js";
-import { errorHandler } from "./utils/errors.js";
+import { asyncHandler, errorHandler } from "./utils/errors.js";
 import healthRoutes, { health } from "./routes/health.js";
 import authRoutes from "./routes/auth.js";
 import productRoutes from "./routes/products.js";
@@ -23,8 +23,13 @@ import pincodeRoutes from "./routes/pincode.js";
 import savedRoutes from "./routes/saved.js";
 import reviewRoutes from "./routes/reviews.js";
 import shareRoutes from "./routes/share.js";
+import pageRoutes, { askedSize, originOf } from "./routes/pages.js";
+import visitRoutes from "./routes/visits.js";
+import pointsRoutes from "./routes/points.js";
 import { sweepExpired } from "./services/paymentService.js";
 import { retryAlerts } from "./services/ownerAlert.js";
+import { fillShell, isClosed, perfumePage, sitemap } from "./services/perfumePage.js";
+import { forgetOld } from "./repositories/visitRepo.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -71,14 +76,32 @@ app.use("/api/settings", settingsRoutes);
 app.use("/api/pincode", pincodeRoutes);
 app.use("/api/saved", savedRoutes);
 app.use("/api/reviews", reviewRoutes);
+app.use("/api/visits", visitRoutes);
+app.use("/api/points", pointsRoutes);
+app.use("/api/pages", pageRoutes);
 
-// Shared perfume links (/p/<slug>): a preview page for link robots, a redirect into the store for people.
+// Older shared links (/p/<slug>) lead to the perfume's own page.
 app.use("/p", shareRoutes);
 
 // Optionally serve the built React app (single-deployment mode)
 if (process.env.SERVE_CLIENT === "true") {
   const dist = path.resolve(__dirname, "../../client/dist");
   if (fs.existsSync(dist)) {
+    const shell = () => fs.promises.readFile(path.join(dist, "index.html"), "utf8");
+    // Each perfume's own page and the sitemap are written per request. On static hosting client/public/perfume.php does this instead.
+    app.get("/perfume/:slug", asyncHandler(async (req, res) => {
+      const html = await shell();
+      // 503 tells search engines "come back later" rather than "this page is empty"; people still get the store, which explains itself.
+      const page = isClosed(html) ? null : await perfumePage(req.params.slug, { size: askedSize(req), origin: originOf(req) })
+        .catch((err) => { console.error("Perfume page failed:", err.message); return null; });
+      if (!page) return res.status(503).set("Retry-After", "3600").type("html").send(html);
+      res.status(page.status).set("Cache-Control", "no-cache").type("html").send(fillShell(html, page));
+    }));
+    app.get("/sitemap.xml", asyncHandler(async (_req, res, next) => {
+      const xml = isClosed(await shell()) ? null : await sitemap().catch(() => null);
+      if (!xml) return next(); // the file in client/public lists the home page alone
+      res.set("Cache-Control", "no-cache").type("application/xml").send(xml);
+    }));
     app.use(express.static(dist));
     app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(path.join(dist, "index.html")));
   }
@@ -108,7 +131,8 @@ async function startDatabase() {
   // Release online orders that were never paid (their stock is held meanwhile).
   // Then tell the owner about any order whose alert could not be sent at the time.
   const sweep = () => sweepExpired().catch((err) => console.error("Payment sweep failed:", err.message))
-    .then(retryAlerts).catch((err) => console.error("Order alert sweep failed:", err.message));
+    .then(retryAlerts).catch((err) => console.error("Order alert sweep failed:", err.message))
+    .then(forgetOld).catch((err) => console.error("Old visits could not be cleared:", err.message));
   setInterval(sweep, 5 * 60_000).unref();
   sweep();
   return true;

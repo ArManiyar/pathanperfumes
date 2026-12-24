@@ -6,6 +6,8 @@ import { authFetch } from "../auth/session.js";
 import { useStore, useQuote, API } from "../store/Store.jsx";
 import { openCheckout } from "../cart/razorpay.js";
 import { askUrl, inr, kindOf, panelOf } from "../lib/catalog.js";
+import { reached } from "../lib/visits.js";
+import { pts } from "../lib/points.js";
 import EmptyHelp from "../components/EmptyHelp.jsx";
 import UnboxNote from "../components/UnboxNote.jsx";
 
@@ -62,11 +64,17 @@ export default function Checkout() {
   const [pending, setPending] = useState(null); // an online order created but not paid yet
   const errRef = useRef(null);
 
-  const { quote, error: quoteErr, code: quoteCode } = useQuote({ cart, coupon, extras, enabled: !demo && cart.length > 0 });
+  const [usePoints, setUsePoints] = useState(false);
+  const [again, setAgain] = useState(0); // asks the server for the price once more, when the points it depends on have changed
+  const { quote, error: quoteErr, code: quoteCode } = useQuote({ cart, coupon, extras, usePoints, again, enabled: !demo && cart.length > 0 });
+  const points = quote?.points;
   useEffect(() => { if (quoteCode === "COUPON") { setCouponErr(quoteErr); setCoupon(""); } }, [quoteCode, quoteErr]);
   const online = pay !== "cod";
   const onlineOk = quote?.paymentMethods?.includes("online");
   useEffect(() => { if (quote && !onlineOk && online) setPay("cod"); }, [quote, onlineOk]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (cart.length) reached("checkout"); }, [cart.length]);
+  useEffect(() => { if (user && cart.length) reached("details"); }, [user, cart.length]);
 
   // Prefill from the account, then from the last order's address.
   useEffect(() => {
@@ -103,9 +111,11 @@ export default function Checkout() {
     return () => { live = false; };
   }, [form.pincode]);
 
-  // The bag, coupon or extras changed after an online order was created: that order no longer matches, so give its stock back.
-  const sig = JSON.stringify([cart.map((i) => [i.variantId, i.qty]), coupon, extras.delivery, extras.giftWrap]);
-  useEffect(() => { setPending((p) => { if (p) call(`/${p.orderNo}/abandon`, {}).catch(() => {}); return null; }); }, [sig]);
+  // Lets go of an unpaid online order. Its stock is free again, and so are its points: the price is asked for once they are back.
+  const abandon = (o) => call(`/${o.orderNo}/abandon`, {}).catch(() => {}).then(() => { if (o.points?.used) setAgain((n) => n + 1); });
+  // The bag, coupon, extras or points changed after an online order was created: that order no longer matches, so give its stock back.
+  const sig = JSON.stringify([cart.map((i) => [i.variantId, i.qty]), coupon, extras.delivery, extras.giftWrap, usePoints]);
+  useEffect(() => { if (pending) abandon(pending); setPending(null); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (err) errRef.current?.focus(); }, [err]);
 
   if (!cart.length) {
@@ -139,11 +149,12 @@ export default function Checkout() {
     setCouponErr(""); setCoupon(c); setCouponIn("");
   };
   const finish = (order) => {
+    reached("order");
     setPlaced({ ...order, address: form, email: user?.email || null, giftNote: extras.giftWrap ? extras.giftNote : "" });
     setPending(null); clearBag(); setCoupon("");
     window.location.hash = "order";
   };
-  const dropPending = () => { if (pending) call(`/${pending.orderNo}/abandon`, {}).catch(() => {}); setPending(null); };
+  const dropPending = () => { if (pending) abandon(pending); setPending(null); };
 
   const payOnline = async (order, rz) => {
     setBusy("paying");
@@ -165,6 +176,7 @@ export default function Checkout() {
     setErrs(found);
     const first = FIELDS.find((k) => found[k]);
     if (first) { document.getElementById(`co-${first}`)?.focus(); return; }
+    reached("pay");
     setBusy(true); setErr("");
     try {
       if (pending) {
@@ -179,11 +191,13 @@ export default function Checkout() {
       const order = await call("", {
         items: cart.map((i) => ({ variantId: i.variantId, qty: i.qty })), couponCode: coupon || undefined, address: form,
         paymentMethod: online ? "online" : "cod", delivery: extras.delivery, giftWrap: extras.giftWrap, giftNote: extras.giftWrap ? extras.giftNote : undefined,
+        usePoints: points?.used || undefined, // the number in the total on screen: the server refuses rather than charge anything else
       });
       if (order.paymentMethod !== "online") return finish(order);
       setPending(order);
       await payOnline(order, order.razorpay);
     } catch (e2) {
+      if (e2.code === "POINTS") setAgain((n) => n + 1);
       setErr(e2.status === 401 ? "Your session has ended. Please sign in again to place your order." : e2.message);
     } finally { setBusy(false); }
   };
@@ -207,11 +221,13 @@ export default function Checkout() {
     <dl className="tot">
       <div><dt>Subtotal</dt><dd>{quote ? inr(quote.subtotal) : "…"}</dd></div>
       {quote?.discount > 0 && <div className="off"><dt>Coupon {quote.couponCode}</dt><dd>−{inr(quote.discount)}</dd></div>}
+      {points?.used > 0 && <div className="off"><dt>{pts(points.used)}</dt><dd>−{inr(points.used)}</dd></div>}
       <div><dt>{extras.delivery === "express" ? "Express delivery" : "Delivery"}</dt><dd>{quote ? (quote.shipping ? inr(quote.shipping) : "Free") : "…"}</dd></div>
       {quote?.giftFee > 0 && <div><dt>Gift wrapping</dt><dd>{inr(quote.giftFee)}</dd></div>}
       <div className="grand"><dt>Total</dt><dd>{quote ? inr(quote.total) : "…"}</dd></div>
     </dl>
   );
+  const brings = points?.earn > 0 && <p className="co-brings"><Icon name="drop" size={18} /><span>This order brings you <b>{pts(points.earn)}</b> once it is delivered{user ? "" : `, worth ${inr(points.earn)} off a later one`}.</span></p>;
 
   return (
     <section className="page checkout">
@@ -244,6 +260,7 @@ export default function Checkout() {
               <h2>Your order</h2>
               {itemList}
               {totals}
+              {brings}
               {quoteErr && quoteCode !== "COUPON" && <p className="err" role="alert">{quoteErr}</p>}
               <p className="fine">Have a coupon? You can add it once you sign in.</p>
             </aside>
@@ -340,7 +357,18 @@ export default function Checkout() {
                 </div>
               )}
               {couponErr && <p className="err" id="co-coupon-err" role="alert">{couponErr}</p>}
+              {points?.usable > 0 && (
+                <div className={`giftrow co-pts${usePoints ? " on" : ""}`}>
+                  <label className="gift-toggle">
+                    <input type="checkbox" checked={usePoints} disabled={Boolean(busy)} onChange={(e) => { setErr(""); setUsePoints(e.target.checked); }} />
+                    <span className="gico"><Icon name="drop" size={20} /></span>
+                    <span><b>Use {pts(points.usable)}</b><small>{inr(points.usable)} off.{points.usable < points.balance ? ` You have ${pts(points.balance)}; they can pay for up to ${settings.points?.share || 50}% of the perfumes.` : ""}</small></span>
+                    <span className="sw" aria-hidden="true" />
+                  </label>
+                </div>
+              )}
               {totals}
+              {brings}
               {quoteErr && quoteCode !== "COUPON" && <p className="err" role="alert">{quoteErr}</p>}
               {err && <p className="err" role="alert" tabIndex={-1} ref={errRef}>{err}{" "}
                 <a href={askUrl(`Hello Pathan Perfumes, I couldn't place my order${pending ? ` ${pending.orderNo}` : ""}. Can you help?`)} target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a></p>}

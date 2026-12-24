@@ -4,6 +4,7 @@ import { Mark, UrduName } from "../components/Logo.jsx";
 import { useAuth, takeReturn, peekReturn } from "../auth/AuthContext.jsx";
 import { inr } from "../lib/catalog.js";
 import { useStore } from "../store/Store.jsx";
+import { address, goToPage } from "../lib/address.js";
 
 export const firstName = (name) => (name || "").trim().split(/\s+/)[0];
 
@@ -31,7 +32,8 @@ function useArrive() {
   return (who, isNew) => {
     const name = firstName(who?.name);
     toast(isNew ? `Welcome to Pathan Perfumes${name ? `, ${name}` : ""}. Your account is ready.` : `Welcome back${name ? `, ${name}` : ""}.`);
-    const back = takeReturn();
+    const back = takeReturn() || (lastPage === "checkout" ? "#checkout" : ""); // signed in from the menu half way through an order
+    if (!back && lastPerfume) return goToPage(lastPerfume);
     window.location.hash = back && back !== "#" ? back.slice(1) : "";
     if (!back) window.scrollTo(0, 0);
   };
@@ -40,10 +42,19 @@ function useArrive() {
 /* ---------- leaving: the close button goes back to the last page that was not a sign-in step ---------- */
 const AUTH_PAGES = ["signin", "signup", "verify", "forgot"];
 const pageOf = (h) => h.replace(/^#/, "").split(/[?&]/)[0];
-let lastPage = AUTH_PAGES.includes(pageOf(window.location.hash)) ? "" : window.location.hash.slice(1);
-window.addEventListener("hashchange", () => { if (!AUTH_PAGES.includes(pageOf(window.location.hash))) lastPage = window.location.hash.slice(1); });
+let lastPage = "", lastPerfume = ""; // a "#" page, or the address of the perfume page they were reading
+const remember = () => {
+  if (AUTH_PAGES.includes(pageOf(window.location.hash))) return;
+  lastPage = window.location.hash.slice(1);
+  lastPerfume = address().perfume && !address().inWindow ? window.location.pathname + window.location.search : "";
+};
+remember();
+window.addEventListener("hashchange", remember);
+window.addEventListener("popstate", remember);
+document.addEventListener("click", remember, true); // pages opened inside the app raise neither event
 function leave() {
   takeReturn(); // they chose not to sign in, so forget where sign-in would have led
+  if (lastPerfume) return goToPage(lastPerfume);
   // Account pages need a sign-in and would only send them straight back here.
   const to = ["account", "orders"].includes(pageOf(lastPage)) ? "" : lastPage;
   window.location.hash = to;

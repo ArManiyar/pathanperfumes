@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { query, withTransaction } from "../config/db.js";
 import { HttpError } from "../utils/errors.js";
+import * as points from "./pointsRepo.js";
 
 export const STATUSES = ["awaiting", "pending", "confirmed", "packed", "shipped", "delivered", "cancelled", "returned"];
 // The only moves an admin may make. Cancelled and returned are final.
@@ -25,7 +26,8 @@ const toOrder = (o) => ({
   address: { line1: o.ship_line1, city: o.ship_city, state: o.ship_state, pincode: o.ship_pincode },
   payment: { method: o.payment_method, status: o.payment_status, razorpayOrderId: o.razorpay_order_id ?? null, razorpayPaymentId: o.razorpay_payment_id ?? null, paidAt: o.paid_at ?? null },
   subtotal: o.subtotal, shippingFee: o.shipping_fee, delivery: o.delivery_speed || "standard",
-  giftWrap: Boolean(o.gift_wrap), giftFee: o.gift_fee ?? 0, giftNote: o.gift_note ?? null, couponCode: o.coupon_code ?? null, discount: o.discount ?? 0, total: o.total,
+  giftWrap: Boolean(o.gift_wrap), giftFee: o.gift_fee ?? 0, giftNote: o.gift_note ?? null, couponCode: o.coupon_code ?? null, discount: o.discount ?? 0,
+  points: { used: o.points_used ?? 0, earn: o.points_earn ?? 0 }, total: o.total,
   courier: o.courier, trackingNo: o.tracking_no, expectedDelivery: ymd(o.expected_delivery), createdAt: o.created_at, updatedAt: o.updated_at,
   ...(o.summary !== undefined && { summary: o.summary }),
 });
@@ -99,7 +101,13 @@ export async function getOrder(id, db) {
   };
 }
 
-/** Move an order one step along NEXT. Cancelling puts the stock back. Everything happens in one transaction. */
+/** Put an order's bottles back on the shelf, size by size in the same order a new order takes them, so the two never block each other. */
+export async function returnStock(db, orderId) {
+  const items = await query("SELECT variant_id, qty FROM order_items WHERE order_id = ? AND variant_id IS NOT NULL ORDER BY variant_id FOR UPDATE", [orderId], db);
+  for (const i of items) await query("UPDATE product_variants SET stock = stock + ? WHERE id = ?", [i.qty, i.variant_id], db);
+}
+
+/** Move an order one step along NEXT. Cancelling puts the stock back, and the customer's points follow. Everything happens in one transaction. */
 export const changeStatus = (id, adminId, { to, note, courier, trackingNo, expectedDelivery }) =>
   withTransaction(async (db) => {
     const [o] = await query("SELECT * FROM orders WHERE id = ? FOR UPDATE", [id], db);
@@ -114,12 +122,8 @@ export const changeStatus = (id, adminId, { to, note, courier, trackingNo, expec
     if (to === "delivered" && o.payment_method === "cod" && o.payment_status === "unpaid") sets.push("payment_status = 'paid'");
     await query(`UPDATE orders SET ${sets.join(", ")} WHERE id = ?`, [...vals, id], db);
 
-    if (to === "cancelled") {
-      await query(
-        "UPDATE product_variants v JOIN order_items i ON i.variant_id = v.id SET v.stock = v.stock + i.qty WHERE i.order_id = ?",
-        [id], db
-      );
-    }
+    await points.follow(db, o, to);
+    if (to === "cancelled") await returnStock(db, id);
     await logEvent(db, id, o.status, to, note, adminId);
     return getOrder(id, db);
   });

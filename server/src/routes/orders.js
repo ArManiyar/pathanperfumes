@@ -55,6 +55,13 @@ function parseExtras(b = {}) {
   return { delivery, giftWrap: b.giftWrap === true, giftNote };
 }
 
+/** The points to use: in a preview `true` for as many as possible, in an order the number that was shown. */
+function pointsOf(v) {
+  if (v === undefined || v === null || v === false) return 0;
+  if (!Number.isInteger(v) || v < 0 || v > 10_000_000) throw new HttpError(400, "Choose how many points to use");
+  return v;
+}
+
 const couponOf = (v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 20) : undefined);
 
 const paymentMethods = () => (onlineEnabled() ? ["cod", "online"] : ["cod"]);
@@ -63,9 +70,14 @@ const orderNoOf = (v) => {
   return v;
 };
 
-// Price a cart (and an optional coupon) without saving anything. Works signed out.
-router.post("/quote", asyncHandler(async (req, res) => {
-  res.json({ ...(await orders.quote(parseItems(req.body?.items), couponOf(req.body?.couponCode), parseExtras(req.body))), paymentMethods: paymentMethods() });
+// Price a cart (and an optional coupon) without saving anything. Works signed out; signed in, it also says what the customer's points can do.
+const knowCustomer = (req, res, next) => (req.headers.authorization ? protect(req, res, next) : next());
+router.post("/quote", knowCustomer, asyncHandler(async (req, res) => {
+  const priced = await orders.quote({
+    items: parseItems(req.body?.items), couponCode: couponOf(req.body?.couponCode), extras: parseExtras(req.body),
+    userId: req.user?.id, usePoints: req.body?.usePoints === true,
+  });
+  res.set("Cache-Control", "no-store").json({ ...priced, paymentMethods: paymentMethods() });
 }));
 
 // Place an order: cash on delivery, or online through Razorpay. Customers must be signed in.
@@ -76,7 +88,7 @@ router.post("/", protect, asyncHandler(async (req, res) => {
   }
   const { id, autoConfirmed: _auto, ...order } = await orders.placeOrder({
     user: req.user, items: parseItems(req.body?.items), address: parseAddress(req.body?.address), couponCode: couponOf(req.body?.couponCode), paymentMethod,
-    extras: parseExtras(req.body),
+    extras: parseExtras(req.body), usePoints: pointsOf(req.body?.usePoints),
   });
   if (paymentMethod === "online") order.razorpay = await payments.startPayment({ id, ...order });
   res.status(201).json(order);

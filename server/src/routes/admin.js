@@ -6,6 +6,8 @@ import * as hero from "../repositories/heroRepo.js";
 import * as subscribers from "../repositories/subscriberRepo.js";
 import * as settings from "../repositories/settingsRepo.js";
 import * as reviews from "../repositories/reviewRepo.js";
+import * as visits from "../repositories/visitRepo.js";
+import * as points from "../repositories/pointsRepo.js";
 import { asyncHandler, protect, adminOnly } from "../middleware/auth.js";
 import { HttpError } from "../utils/errors.js";
 import { parseProduct, isSafeLink } from "../utils/validate.js";
@@ -36,6 +38,15 @@ router.get("/stats", asyncHandler(async (_req, res) => {
 }));
 
 // Sales and coupon discounts per week, month or year, for the Sales page's chart.
+// What customers hold in loyalty points, for the card in Store design.
+router.get("/points", asyncHandler(async (_req, res) => { res.json(await points.summary()); }));
+
+// How far visits got in the last 7, 30 or 90 days, where they came from and what they looked at.
+router.get("/visits", asyncHandler(async (req, res) => {
+  const days = Number(req.query.days);
+  res.json(await visits.report([7, 30, 90].includes(days) ? days : 30));
+}));
+
 router.get("/sales", asyncHandler(async (req, res) => {
   const range = repo.SALES_RANGES.includes(req.query.range) ? req.query.range : "month";
   res.json(await repo.salesReport(range));

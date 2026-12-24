@@ -80,9 +80,27 @@ export async function query(sql, params = [], db = pool) {
   return result;
 }
 
-/** Run several statements atomically. `fn` receives a connection to pass to query(..., db). */
+/** Two requests got in each other's way (a deadlock, or MariaDB noticing that a row changed meanwhile). The database has undone all of this one. */
+const CLASH = new Set(["ER_LOCK_DEADLOCK", "ER_CHECKREAD"]);
+const TRIES = 6;
+
+/**
+ * Run several statements atomically. `fn` receives a connection to pass to query(..., db).
+ * After a clash it runs again from the start, so `fn` must do nothing but talk to the database.
+ */
 export async function withTransaction(fn) {
   if (!pool) throw notConfigured();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await runOnce(fn);
+    } catch (err) {
+      if (!CLASH.has(err.code) || attempt === TRIES) throw err;
+      await new Promise((r) => setTimeout(r, Math.random() * 30 * attempt)); // apart from each other, and holding no connection
+    }
+  }
+}
+
+async function runOnce(fn) {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();

@@ -181,6 +181,32 @@ function unboxNote(ctx, orderNo) {
   return [html, text];
 }
 
+/** An order's totals as [name, amount, strong] rows, the same in the customer's email and the owner's. */
+const totalRows = (order, payText) => [["Subtotal", inr(order.subtotal)],
+  ...(Number(order.discount) > 0 ? [[`Discount${order.couponCode ? ` (${order.couponCode})` : ""}`, `-${inr(order.discount)}`]] : []),
+  ...(order.points?.used > 0 ? [[`${pointsText(order.points.used)} used`, `-${inr(order.points.used)}`]] : []),
+  ...(order.giftWrap ? [["Gift wrapping", inr(order.giftFee)]] : []),
+  [order.delivery === "express" ? "Express delivery" : "Delivery", Number(order.shippingFee) > 0 ? inr(order.shippingFee) : "Free"], ["Total", inr(order.total), true], ["Payment", payText]];
+
+const pointsText = (n) => `${Number(n).toLocaleString("en-IN")} ${Number(n) === 1 ? "point" : "points"}`;
+/**
+ * What this email's change did to the customer's points, or "" when it did nothing. Points that come back are always mentioned; earned ones only
+ * while the owner has points switched on, because otherwise the customer has nowhere to see or use them.
+ */
+function pointsLine(order, ctx) {
+  const { used = 0, earn = 0 } = order.points || {};
+  if (!order.hasAccount) return ""; // the account was deleted, and its points with it
+  const back = used > 0 ? `The ${pointsText(used)} you used ${used === 1 ? "is" : "are"} back in your account.` : "";
+  switch (order.status) {
+    case "pending": case "confirmed": return ctx.points && earn > 0 ? `This order brings you ${pointsText(earn)} once it is delivered. Each point takes ₹1 off a later order.` : "";
+    case "delivered": return ctx.points && earn > 0 ? `${pointsText(earn)} from this order ${earn === 1 ? "is" : "are"} now in your account. Each point takes ₹1 off your next order.` : "";
+    case "cancelled": return back;
+    // An order can come back without ever having been delivered; then it never brought any points.
+    case "returned": return [back, ctx.points && earn > 0 && order.events?.some((e) => e.to === "delivered") ? `The ${pointsText(earn)} this order brought ${earn === 1 ? "has" : "have"} been taken back.` : ""].filter(Boolean).join(" ");
+    default: return "";
+  }
+}
+
 /** `order` is the admin view of the order, its items carrying `photo`. Null when a status has no email. */
 export function orderEmail({ order, note, ctx }) {
   const m = ORDER[order.status];
@@ -192,9 +218,9 @@ export function orderEmail({ order, note, ctx }) {
   const why = "You are getting this email about your order with Pathan Perfumes.";
   const paid = payment.status === "paid";
   const payText = payment.method === "cod" ? "Cash on delivery" : "Paid online";
-  const totals = [["Subtotal", inr(order.subtotal)], ...(Number(order.discount) > 0 ? [[`Discount${order.couponCode ? ` (${order.couponCode})` : ""}`, `-${inr(order.discount)}`]] : []),
-    ...(order.giftWrap ? [["Gift wrapping", inr(order.giftFee)]] : []),
-    [order.delivery === "express" ? "Express delivery" : "Delivery", Number(order.shippingFee) > 0 ? inr(order.shippingFee) : "Free"], ["Total", inr(order.total), true], ["Payment", payText]];
+  const totals = totalRows(order, payText);
+  const pts = pointsLine(order, ctx);
+  const ptsBox = pts && box(p(esc(pts)), { fill: "#FBF5EF", border: "#EBD9C6" });
   const itemsText = order.items.map((i) => `${i.name} ${i.sizeMl} ml x ${i.qty}: ${inr(i.unitPrice * i.qty)}`);
   const list = (name, extra = "", struck = false) => `${label(name)}<div style="padding-top:6px">${itemRows(order.items, struck)}${extra}</div>`;
   let lead, body, extraText = [];
@@ -209,7 +235,7 @@ export function orderEmail({ order, note, ctx }) {
     const help = waUrl(ctx, `Hello Pathan Perfumes, I did not cancel order ${orderNo}. `);
     body = stack([
       `<span style="display:inline-block;background:#F3E4E1;color:#8A2E22;font:600 13px/1.3 ${SANS};padding:6px 12px;border-radius:999px">Cancelled</span>${h1(m.title)}${p(esc(lead))}`,
-      box(`${label("Your refund")}${refund}`, { fill: "", border: C.line, pad: "20px 22px", radius: 16 }),
+      box(`${label("Your refund")}${refund}${pts ? `<div style="padding-top:10px">${p(esc(pts))}</div>` : ""}`, { fill: "", border: C.line, pad: "20px 22px", radius: 16 }),
       list(m.list, "", true),
       table(`<tr><td class="col">${button(`${ctx.storeUrl}/#shop`, "Shop again")}</td><td class="col" style="padding-left:20px">${link(help, "Did not cancel this? Contact us", `font:500 15px/1.4 ${SANS}`)}</td></tr>`, { width: "auto" }),
     ]);
@@ -225,6 +251,7 @@ export function orderEmail({ order, note, ctx }) {
         box(`${label("Delivering to")}${lines([order.customer.name, a.line1, `${a.city}, ${a.state} ${a.pincode}`, order.customer.phone])}`),
         box(`${label("Ordered on")}${lines([indiaDate(order.createdAt)])}`),
       ]),
+      ptsBox,
       status === "confirmed" && unbox[0],
     ]);
     if (status === "confirmed") extraText = [...extraText, ...unbox[1]];
@@ -239,6 +266,7 @@ export function orderEmail({ order, note, ctx }) {
       status !== "returned" && progress(status),
       showParcel && box(facts(parcel), { fill: "", border: C.line, pad: "14px 22px", radius: 16 }),
       button(ordersUrl, m.cta),
+      ptsBox,
       status === "shipped" && unbox[0],
       list(m.list),
     ]);
@@ -246,7 +274,7 @@ export function orderEmail({ order, note, ctx }) {
 
   return {
     subject: `${m.subject} (${orderNo})`,
-    text: [lead, "", `Order ${orderNo}`, ...itemsText, ...(extraText.length ? ["", ...extraText] : []), "", `See your order any time in My orders: ${ordersUrl}`, ...footerText(ctx, why)].join("\n"),
+    text: [lead, "", `Order ${orderNo}`, ...itemsText, ...(extraText.length ? ["", ...extraText] : []), ...(pts ? ["", pts] : []), "", `See your order any time in My orders: ${ordersUrl}`, ...footerText(ctx, why)].join("\n"),
     html: shell({ title: m.title, preview: lead, body, why, ctx }),
     attachments: [LOGO],
   };
@@ -272,9 +300,7 @@ export function ownerOrderEmail({ order, ctx }) {
   const digits = String(customer.phone || "").replace(/\D/g, "");
   const wa = `https://wa.me/${digits}?text=${encodeURIComponent(`Hello ${firstName(customer.name)}, this is Pathan Perfumes about your order ${orderNo}.`)}`;
   const past = Number(order.customerHistory?.orders || 1) - 1;
-  const totals = [["Subtotal", inr(order.subtotal)], ...(Number(order.discount) > 0 ? [[`Discount${order.couponCode ? ` (${order.couponCode})` : ""}`, `-${inr(order.discount)}`]] : []),
-    ...(order.giftWrap ? [["Gift wrapping", inr(order.giftFee)]] : []),
-    [order.delivery === "express" ? "Express delivery" : "Delivery", Number(order.shippingFee) > 0 ? inr(order.shippingFee) : "Free"], ["Total", total, true], ["Payment", pay]];
+  const totals = totalRows(order, pay);
   const extras = [order.delivery === "express" && "Express delivery", order.giftWrap && `Gift wrap${order.giftNote ? `, card says: "${order.giftNote}"` : ""}`].filter(Boolean);
   const where = [customer.name, a.line1, `${a.city}, ${a.state} ${a.pincode}`];
   const known = past > 0 ? `${past} earlier ${past === 1 ? "order" : "orders"}` : "First order";

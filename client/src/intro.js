@@ -5,7 +5,7 @@
 //     panels edged in thin gold lines (drawn in index.html), whose lines then draw themselves in.
 //  3. On it the logo writes itself: the P, its dots, the name and پٹھان پرفیومز.
 // Every other arrival gets the finished logo, still, for only as long as the store takes to paint: a returning visitor,
-// any link into the site (#perfume-…, #checkout, #shop-…, a shared link), the owner's motion set to off, or a device that
+// any link into the site (/perfume/…, #checkout, #shop-…, a shared link), the owner's motion set to off, or a device that
 // asks for reduced motion. Nobody waits for the intro twice, and nobody following a link waits for it at all.
 // `introDone` resolves when the logo has finished and been seen, when the visitor skips (button or Escape), or at once on
 // the quick path; main.jsx then takes the splash away.
@@ -27,7 +27,7 @@ const stored = (key) => { try { return localStorage.getItem(key); } catch { retu
 /** The full intro is for a first visit that starts on the home page itself, with motion allowed. */
 function wantsFullIntro() {
   if (stored(SEEN)) return false;
-  if (window.location.hash.replace(/^#/, "")) return false;
+  if (window.location.pathname.startsWith("/perfume/") || window.location.hash.replace(/^#/, "")) return false;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
   try { if (JSON.parse(stored("pp_design"))?.motion === "off") return false; } catch { /* no cached settings yet */ }
   return true;

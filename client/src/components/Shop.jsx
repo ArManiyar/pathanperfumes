@@ -8,6 +8,8 @@ import { askUrl, bagCap, bagKey, firstVariant, hasNotes, inr, KIND, kindOf, pane
 import { motionLevel } from "../lib/storeSettings.js";
 import { trust } from "../lib/content.js";
 import { SMELLS, finderWorks } from "../lib/scent.js";
+import { address, note, perfumePath, plainClick } from "../lib/address.js";
+import { fillHeart, openedFrom } from "../lib/motion.js";
 
 const EASE = "cubic-bezier(.22,1,.36,1)";
 const moving = () => motionLevel() === "full";
@@ -71,25 +73,28 @@ function useNightTone(ref) {
 const keyNotes = (p) => ["Top", "Heart", "Base"].map((t) => p.notes[t][0]).filter(Boolean).join(" · ");
 
 /** One perfume on the stone wall: picture panel, kind, name, size, price, and Add (or − n + once it is in the bag). */
-function Card({ p, featured }) {
-  const { openProduct, add, qtyOf, setQty, saved, toggleSaved } = useStore();
+export function Card({ p, featured }) {
+  const { demo, openProduct, add, qtyOf, setQty, saved, toggleSaved } = useStore();
   const v = firstVariant(p);
   const out = soldOut(p);
   const many = p.variants.length > 1;
   const left = v && !out && !many && v.stock <= 5 ? v.stock : 0;
   const inBag = v && !many ? qtyOf(bagKey(v)) : 0;
   const isSaved = saved.includes(p.id);
+  const open = (e) => { openedFrom(e.currentTarget.closest(".card")); openProduct(p.id); };
   const tag = out ? "Sold out" : left ? `Only ${left} left` : null;
   return (
-    <article className={`card${out ? " out" : ""}`} data-panel={panelOf(p)} data-photo={p.image ? "" : undefined}>
+    <article className={`card${out ? " out" : ""}`} data-id={p.id} data-panel={panelOf(p)} data-photo={p.image ? "" : undefined}>
       <div className="media"><Picture p={p} eager={featured} /></div>
-      <button type="button" className="open" onClick={() => openProduct(p.id)} aria-label={`View ${p.name}, ${kindOf(p)}`} />
+      {demo || !p.slug
+        ? <button type="button" className="open" onClick={open} aria-label={`View ${p.name}, ${kindOf(p)}`} />
+        : <a className="open" href={perfumePath(p)} aria-label={`View ${p.name}, ${kindOf(p)}`} onClick={(e) => { if (plainClick(e)) { e.preventDefault(); open(e); } }} />}
       <div className="top">
         <span className="tl">
           {tag && <span className={`tag${left ? " warm" : ""}`}>{tag}</span>}
           {!p.image && <span className="art-note">Illustration</span>}
         </span>
-        <button type="button" className="heart" aria-pressed={isSaved} aria-label={isSaved ? `Remove ${p.name} from saved` : `Save ${p.name} for later`} onClick={() => toggleSaved(p)}>
+        <button type="button" className="heart" aria-pressed={isSaved} aria-label={isSaved ? `Remove ${p.name} from saved` : `Save ${p.name} for later`} onClick={(e) => { if (!isSaved) fillHeart(e.currentTarget); toggleSaved(p); }}>
           <Icon name="heart" fill={isSaved ? "currentColor" : "none"} />
         </button>
       </div>
@@ -102,15 +107,15 @@ function Card({ p, featured }) {
         </div>
         <span className="price">{many && <small>from </small>}{inr(p.price)}</span>
         {out ? null : many ? (
-          <button type="button" className="add add--txt" onClick={() => openProduct(p.id)} aria-label={`Choose a size of ${p.name}`}>Choose size</button>
+          <button type="button" className="add add--txt" onClick={open} aria-label={`Choose a size of ${p.name}`}>Choose size</button>
         ) : inBag ? (
           <div className="step" role="group" aria-label={`${p.name} in your bag`}>
             <button type="button" onClick={() => setQty(bagKey(v), inBag - 1)} aria-label={inBag === 1 ? `Remove ${p.name} from your bag` : `Remove one ${p.name}`}><Icon name="minus" /></button>
             <span aria-live="polite">{inBag}</span>
-            <button type="button" onClick={() => add(p, v, 1, { quiet: true })} disabled={inBag >= bagCap(v)} aria-label={`Add another ${p.name}, ${inBag} in your bag`}><Icon name="plus" /></button>
+            <button type="button" onClick={(e) => add(p, v, 1, { quiet: true, from: e.currentTarget })} disabled={inBag >= bagCap(v)} aria-label={`Add another ${p.name}, ${inBag} in your bag`}><Icon name="plus" /></button>
           </div>
         ) : (
-          <button type="button" className="add add--txt" onClick={() => add(p, v)} aria-label={`Add ${p.name} to bag`}><Icon name="plus" size={18} />Add</button>
+          <button type="button" className="add add--txt" onClick={(e) => add(p, v, 1, { from: e.currentTarget })} aria-label={`Add ${p.name} to bag`}><Icon name="plus" size={18} />Add</button>
         )}
       </div>
     </article>
@@ -229,8 +234,8 @@ export default function Shop({ hash }) {
     return () => clearTimeout(t);
   }, [q, qDeb]);
   useEffect(() => {
-    if (!touched.current) return;
-    history.replaceState(null, "", window.location.pathname + window.location.search + shopHash({ slug: filter, q: qDeb, type, sort, stock: stockOnly }));
+    if (!touched.current || address().inWindow) return;
+    note(`/${window.location.search}${shopHash({ slug: filter, q: qDeb, type, sort, stock: stockOnly })}`);
   }, [filter, qDeb, type, sort, stockOnly]);
 
   // Unsaving the last perfume while looking at "Saved" goes back to everything rather than an empty shelf.

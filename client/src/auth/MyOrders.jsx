@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { authFetch } from "./session.js";
 import { inr } from "../lib/catalog.js";
+import { pts } from "../lib/points.js";
 import { Icon } from "../components/Icons.jsx";
 import { StarInput } from "../components/Stars.jsx";
 import { Picture } from "../components/Bottle.jsx";
@@ -40,7 +41,7 @@ function Track({ o }) {
         const done = i <= last;
         const when = done && at(s);
         return (
-          <li key={s} className={`${done ? "is-done" : ""}${closed && i === last ? " is-stop" : ""}`} aria-current={i === last ? "step" : undefined}>
+          <li key={s} style={{ "--i": i }} className={`${done ? "is-done" : ""}${closed && i === last ? " is-stop" : ""}`} aria-current={i === last ? "step" : undefined}>
             <span className="track-dot" aria-hidden="true" />
             <b>{LABEL[s]}</b>
             {when && <small>{day(when)}</small>}
@@ -104,7 +105,7 @@ function Order({ o, toReview = [], thanks = [], onReviewed }) {
     : (paid === "paid" ? "Cash on delivery, paid" : "Cash on delivery");
   const tone = closed ? "stop" : o.status === "delivered" ? "done" : o.status === "awaiting" ? "wait" : "live";
   // Order lines carry the perfume's name, not its id: find it in the shop for its photo, else draw a stand-in bottle.
-  const { products } = useStore();
+  const { products, settings } = useStore();
   const pic = products.find((p) => p.name === first.name) || { id: first.name, name: first.name, category: "" };
   return (
     <li className="myo">
@@ -127,6 +128,7 @@ function Order({ o, toReview = [], thanks = [], onReviewed }) {
       {closed && (reason || refunded) && (
         <p className="myo-line myo-line--stop">{reason && <>Reason: {reason}{/[.!?]$/.test(reason) ? "" : "."}</>}{reason && refunded && " "}{refunded && "Your refund has been issued."}</p>
       )}
+      {closed && o.points.used > 0 && <p className="myo-line">The <b>{pts(o.points.used)}</b> you used {o.points.used === 1 ? "is" : "are"} back in your account.</p>}
       {o.trackingNo && (
         <p className="myo-line">Courier <b>{o.courier}</b>, tracking number <b className="myo-num">{o.trackingNo}</b></p>
       )}
@@ -146,6 +148,7 @@ function Order({ o, toReview = [], thanks = [], onReviewed }) {
         <ul>
           {o.items.map((i, n) => <li key={n}><span>{i.name}, {i.sizeMl} ml × {i.qty}</span><span>{inr(i.unitPrice * i.qty)}</span></li>)}
           {o.discount > 0 && <li><span>Coupon {o.couponCode}</span><span>−{inr(o.discount)}</span></li>}
+          {o.points.used > 0 && <li><span>{pts(o.points.used)} used</span><span>−{inr(o.points.used)}</span></li>}
           <li><span>{o.delivery === "express" ? "Express delivery" : "Delivery"}</span><span>{o.shippingFee ? inr(o.shippingFee) : "Free"}</span></li>
           {o.giftWrap && <li><span>Gift wrapping</span><span>{inr(o.giftFee)}</span></li>}
           <li className="myo-sum"><span>Total</span><span>{inr(o.total)}</span></li>
@@ -153,6 +156,7 @@ function Order({ o, toReview = [], thanks = [], onReviewed }) {
         <dl>
           <div><dt>Delivering to</dt><dd>{o.address.line1}, {o.address.city}, {o.address.state} {o.address.pincode}</dd></div>
           <div><dt>Payment</dt><dd>{payment}</dd></div>
+          {settings.points && !closed && o.status !== "awaiting" && o.points.earn > 0 && <div><dt>Points</dt><dd>{o.status === "delivered" ? `This order brought you ${pts(o.points.earn)}` : `${pts(o.points.earn)} when it is delivered`}</dd></div>}
           {o.giftNote && <div><dt>Card message</dt><dd>“{o.giftNote}”</dd></div>}
         </dl>
       </details>

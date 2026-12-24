@@ -3,6 +3,8 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import { useStore } from "../store/Store.jsx";
 import { inr, askUrl } from "../lib/catalog.js";
 import UnboxNote from "../components/UnboxNote.jsx";
+import { PointsFlacon } from "../components/Points.jsx";
+import { pts } from "../lib/points.js";
 
 /** Thank you: order number, what happens next, and where to follow it. Reached only right after placing an order. */
 export default function OrderPlaced() {
@@ -41,6 +43,12 @@ export default function OrderPlaced() {
           : <>Please keep <b>{inr(placed.total)}</b> ready in cash. You pay when the parcel reaches you.</>}
           {" "}{placed.email ? <>We have emailed the details to <b>{placed.email}</b>.</> : null}</p>
         <ol className="tl">{steps.map(([t, d, on]) => <li key={t} className={on ? "on" : ""}><b>{t}</b><span>{d}</span></li>)}</ol>
+        {settings.points && placed.points?.earn > 0 && (
+          <div className="placed-pts">
+            <span className="pts-pic"><PointsFlacon points={150} from={70} /></span>
+            <p><b>This order brings you {pts(placed.points.earn)}</b>{placed.points.earn === 1 ? "It is" : "They are"} yours once it is delivered. Each point takes ₹1 off a later order. <a href="#points">See your points</a></p>
+          </div>
+        )}
         <div className="placed-meta">
           {where && <div><span className="k">Delivering to</span><span>{where}</span></div>}
           <div><span className="k">Delivery</span><span>{express ? "Express" : "Standard"}{placed.giftWrap ? " · Gift wrapped" : ""}</span></div>

@@ -37,6 +37,15 @@ After you order, we will contact you by phone or WhatsApp to confirm it. We may 
 
 You can order up to 10 of each item at a time. Coupons have their own conditions, such as a minimum order or an expiry date, and only one can be used per order.
 
+## Loyalty points
+
+(Shown while the store has points switched on. The numbers come from Admin › Store design › Checkout.)
+
+- You get [5] points for every ₹100 you pay for perfumes. They arrive when your order is delivered.
+- Each point takes ₹1 off a later order. Points can pay for up to [50]% of an order's perfumes, after any coupon. Delivery and gift wrapping are paid as usual, and using points never costs you free delivery.
+- If an order is cancelled or returned, the points you used on it come back, and the points it brought are taken back.
+- Your points don't run out while you have an account. They can't be exchanged for cash.
+
 ## Payment
 
 We accept cash on delivery. Please have the full amount ready when your parcel arrives.

@@ -5,6 +5,7 @@ import { useStore, useQuote } from "../store/Store.jsx";
 import { useDialog } from "./useDialog.js";
 import EmptyHelp from "./EmptyHelp.jsx";
 import { inr, kindOf, panelOf } from "../lib/catalog.js";
+import { pts } from "../lib/points.js";
 
 export default function BagDialog() {
   const { bagOpen, closeBag } = useStore();
@@ -100,6 +101,7 @@ function Bag({ onClose }) {
                 {toFree > 0 ? <>Add <b>{inr(toFree)}</b> more for free delivery. </> : std.freeOver ? "Delivery is free. " : ""}
                 {extras.giftWrap && gift ? `Includes gift wrapping. ` : ""}
                 Pay cash on delivery{quote?.paymentMethods?.includes("online") ? " or online" : ""}. Coupons and delivery options at checkout.
+                {quote?.points?.earn > 0 && ` This order brings you ${pts(quote.points.earn)}, worth ${inr(quote.points.earn)} off a later one.`}
               </p>
               <button type="button" className="goldbuy goldbuy--wide" onClick={go} disabled={demo || Boolean(error)}>Checkout <Icon name="arrow" size={18} /></button>
               <button type="button" className="linkbtn more" onClick={onClose}>Continue shopping</button>

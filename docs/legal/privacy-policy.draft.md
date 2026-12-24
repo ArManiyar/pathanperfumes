@@ -12,7 +12,7 @@ This policy explains what personal information Pathan Perfumes collects on patha
 
 **When you create an account:** your name, your email address or mobile number, and a password. We store your password only in scrambled (hashed) form, so we cannot read it.
 
-**When you place an order:** your name, mobile number, delivery address, what you bought, any coupon you used, and your email address if your account has one. We also keep the order's status, delivery tracking details and any notes about a cancellation or return.
+**When you place an order:** your name, mobile number, delivery address, what you bought, any coupon or loyalty points you used, and your email address if your account has one. We also keep the order's status, delivery tracking details and any notes about a cancellation or return.
 
 **When you join our newsletter:** your email address and the date you joined.
 
@@ -49,11 +49,11 @@ Some of these companies may store information outside India. [Confirm with each 
 
 ## What is stored in your browser
 
-The site keeps two things in your browser's storage: a sign-in token, so you stay signed in for up to 7 days, and the contents of your cart. We do not use advertising or analytics trackers. You can clear this storage at any time in your browser settings.
+The site keeps two things in your browser's storage: a sign-in token, so you stay signed in for up to 7 days, and the contents of your cart. While a tab is open it also holds a random number, so that one visit is counted once; it goes when you close the tab. We count which perfumes were opened, how far towards an order a visit got, phone or computer, and the site or link that led here, without your name, account, order or IP address, and keep the counts for about 13 months. We do not use advertising trackers or any other company's analytics. You can clear this storage at any time in your browser settings.
 
 ## How long we keep it
 
-- **Account details:** until you delete your account.
+- **Account details and loyalty points:** until you delete your account.
 - **Orders:** [number] years, so we can handle returns and meet tax and accounting rules. Order records, including your name, mobile number and address, are kept for this time even if you delete your account.
 - **Newsletter email:** until you ask us to remove it. Deleting your account does not remove you from the newsletter.
 

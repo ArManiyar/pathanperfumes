@@ -229,6 +229,8 @@
 .sd-narrow { max-width: 320px; }
 .adm .sd-ok { padding: 10px 14px; border-radius: 12px; background: #EEF6F0; color: #22583A; font-size: 14px; }
 .sd-warn { color: var(--a-bad) !important; }
+.sd-pct { position: relative; display: block; } .sd-pct i { position: absolute; right: 38px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--a-soft); pointer-events: none; }
+.sd-held { padding: 12px 14px; border-radius: 12px; background: #FBF6EF; font-size: 14px; color: var(--a-soft); } .sd-held b { color: var(--a-ink); }
 .sd-money { position: relative; display: block; }
 .sd-money i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--a-soft); pointer-events: none; }
 .adm .sd-money input[type=number] { padding-left: 28px !important; font-variant-numeric: tabular-nums; }
@@ -345,6 +347,7 @@
 .om-amt { min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
 .om-sum { display: grid; gap: 6px; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--a-line); font-size: 14px; }
 .om-sum div, .om-ship div { display: flex; justify-content: space-between; gap: 12px; }
+.om-pts { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 13.5px; color: var(--a-soft); } .om-pts svg { flex: none; color: var(--a-copper); }
 .om-sum dt { display: flex; align-items: center; gap: 8px; color: var(--a-soft); } .om-sum dd, .om-ship dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
 .om-total { margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--a-field); font-size: 17px; font-weight: 700; } .om-total dt { color: var(--a-ink); }
 .om-gift .adm-quote { margin: 0; }
@@ -520,9 +523,28 @@
 .sl-codes b { font-variant-numeric: tabular-nums; }
 .sl-codes i { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: var(--a-line2); overflow: hidden; }
 .sl-codes em { display: block; height: 100%; border-radius: 99px; background: var(--a-copper); }
+/* Visitors: one bar per step, all from the same left edge, so the drop from one to the next can be seen */
+.vs-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.vs-steps li { display: grid; grid-template-columns: 168px minmax(0, 1fr) 210px; align-items: center; gap: 4px 16px; min-height: 44px; }
+.vs-name { font-size: 14.5px; font-weight: 600; }
+.vs-bar { display: flex; align-items: center; gap: 10px; padding-right: 64px; }
+.vs-bar i { flex: none; min-width: 2px; height: 22px; border-radius: 0 4px 4px 0; background: var(--a-copper); }
+.vs-bar b { margin-right: -64px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vs-lost { font-size: 13.5px; color: var(--a-soft); font-variant-numeric: tabular-nums; }
+.vs-steps .is-worst .vs-lost { font-weight: 700; color: var(--a-ink); }
+.vs-hint { padding: 14px max(0px, calc(100% - 72ch)) 0 0; border-top: 1px solid var(--a-line2); font-size: 14.5px; color: var(--a-soft); }
+.vs-hint b { color: var(--a-ink); font-weight: 600; }
+.vs-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 18px; }
+.vs-pair .sl-card { align-content: start; }
+.vs-list li { grid-template-columns: minmax(0, 1fr) auto auto; }
+.vs-list b:first-child { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; }
+.vs-list a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--a-field); } .vs-list a:hover { text-decoration-color: currentColor; }
+.vs-list i { height: 6px; }
+.vs-note, .vs-foot { font-size: 13.5px; color: var(--a-soft); } .vs-note { max-width: 62ch; } .vs-note code { white-space: nowrap; } .vs-foot { margin-top: 18px; max-width: 72ch; }
 @media (max-width: 700px) {
   .sl-ctrl { width: 100%; flex-direction: column; } .seg { display: flex; } .seg button { flex: 1; padding: 0 8px; }
   .sl-card { padding: 16px 14px; }
+  .vs-steps { gap: 14px; } .vs-steps li { grid-template-columns: 1fr; min-height: 0; }
   .sl-returns li { grid-template-columns: 1fr auto; } .sl-returns code { justify-self: start; } .sl-returns span { grid-column: 1 / -1; order: 3; }
   .sl-sum p b { display: block; font-size: 30px; } .sl-sum p span { display: block; white-space: normal; margin-top: 2px; } .sl-sum p span::before { content: none; }
 }

@@ -3,6 +3,9 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import { authFetch } from "../auth/session.js";
 import { DEMO, bagCap, bagKey, toProduct } from "../lib/catalog.js";
 import { DEFAULT_SETTINGS, cachedSettings, rememberSettings } from "../lib/storeSettings.js";
+import { address, go, goToPage, note, openOver, perfumePath, underneath, useAddress } from "../lib/address.js";
+import { reached } from "../lib/visits.js";
+import { dropIntoBag } from "../lib/motion.js";
 
 export const API = import.meta.env.VITE_API_URL || "";
 const Store = createContext(null);
@@ -12,12 +15,8 @@ const load = (key, fallback) => { try { const v = JSON.parse(localStorage.getIte
 const keep = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 const UUID = /^[0-9a-f-]{36}$/i;
 
-/** A perfume has its own address on the home page: #perfume-<slug>, with ?size=<ml> when a size was chosen. */
-const PERFUME = /^#perfume-([a-z0-9-]+)(?:\?size=(\d+))?$/i;
-export const perfumeHash = (p, sizeMl) => `#perfume-${p.slug}${sizeMl ? `?size=${sizeMl}` : ""}`;
-const readRoute = () => { const m = window.location.hash.match(PERFUME); return m ? { slug: m[1].toLowerCase(), size: m[2] ? Number(m[2]) : null } : null; };
-/** The link a customer shares: the API's /p/<slug> page carries the preview (photo, name, price) and sends people on to the store. */
-export const shareUrl = (p, sizeMl) => `${API || window.location.origin}/p/${encodeURIComponent(p.slug)}${sizeMl ? `?size=${sizeMl}` : ""}`;
+/** The link a customer shares: the perfume's own page, whose preview carries its photo, name and price. */
+export const shareUrl = (p, sizeMl) => window.location.origin + perfumePath(p, sizeMl);
 
 /** Every perfume once, in shop order (a perfume can sit in more than one section). */
 const flatten = (sections) => {
@@ -69,16 +68,18 @@ export function StoreProvider({ inAdmin, children }) {
   }, [ready, settings.checkout]);
 
   const qtyOf = useCallback((key) => cart.find((i) => i.key === key)?.qty || 0, [cart]);
-  /** Adds qty of size v. Returns false (and says why) when it can't. */
-  const add = useCallback((p, v, qty = 1, { quiet = false } = {}) => {
+  /** Adds qty of size v. Returns false (and says why) when it can't. `from` is the button pressed: a drop falls from it into the bag. */
+  const add = useCallback((p, v, qty = 1, { quiet = false, from = null } = {}) => {
     if (!v) return false;
     if (v.demo) { toast("The store is offline right now, so this cannot be ordered yet. Please try again shortly."); return false; }
     if (v.stock < 1) { toast(`Sorry, ${p.name} is sold out.`); return false; }
     const key = bagKey(v), cap = bagCap(v), have = qtyOf(key), can = Math.min(qty, cap - have);
     if (can <= 0) { toast(v.stock <= 10 ? `Only ${v.stock} of ${p.name} (${v.sizeMl} ml) in stock.` : "You can order up to 10 of one size."); return false; }
+    dropIntoBag(from);
     setCart((c) => (c.some((i) => i.key === key)
       ? c.map((i) => (i.key === key ? { ...i, qty: i.qty + can, price: v.price, stock: v.stock } : i))
       : [...c, { key, variantId: v.id, productId: p.id, slug: p.slug, name: p.name, brand: p.brand, category: p.category, image: p.image, sizeMl: v.sizeMl, price: v.price, stock: v.stock, qty: can }]));
+    reached("bag", p.id);
     if (!quiet) toast(`${p.name} added to your bag`, { label: "View bag", run: () => openBagRef.current() });
     return true;
   }, [qtyOf, toast]);
@@ -113,57 +114,43 @@ export function StoreProvider({ inAdmin, children }) {
   }, [saved, user, toast]);
 
   // ---------- dialogs ----------
-  // On the home page the open perfume lives in the address, so Back closes it and a shared link opens it.
-  // Elsewhere (your account, saved perfumes) it is plain state and the address stays put.
-  const [route, setRoute] = useState(readRoute);
+  // Opened from the home page, a perfume shows in a window over it at the perfume's own address (lib/address.js), so Back closes it.
+  // On a perfume's page another perfume opens its page. Elsewhere (your account, saved perfumes) the window is plain state.
+  const at = useAddress();
   const [localId, setLocalId] = useState(null);
-  useEffect(() => {
-    const on = () => setRoute(readRoute());
-    window.addEventListener("hashchange", on);
-    window.addEventListener("popstate", on);
-    return () => { window.removeEventListener("hashchange", on); window.removeEventListener("popstate", on); };
-  }, []);
-  const routed = route && ready ? products.find((p) => p.slug === route.slug) : null;
-  const productId = route ? routed?.id || null : localId;
-  // A link to a perfume that is gone (or never was) opens the shop instead of nothing.
-  useEffect(() => { if (route && ready && !routed) window.location.replace("#shop"); }, [route, ready, routed]);
+  const productId = at.inWindow ? products.find((p) => p.slug === at.perfume.slug)?.id || null : localId;
 
   const openProduct = useCallback((id) => {
     const p = byId(id); if (!p) return;
-    if (document.body.dataset.view === "home" && p.slug) {
-      history.pushState({ ppPerfume: true }, "", perfumeHash(p));
-      setRoute({ slug: p.slug, size: null });
-    } else setLocalId(id);
+    const view = document.body.dataset.view;
+    if (view === "home" && p.slug) openOver({ ppPerfume: true }, perfumePath(p));
+    else if (view === "perfume" && p.slug) goToPage(perfumePath(p));
+    else setLocalId(id);
   }, [byId]);
-  const closeProduct = useCallback(() => {
+  /** `stay`: the caller is going somewhere itself, so the address is left to it. */
+  const closeProduct = useCallback(({ stay = false } = {}) => {
     setLocalId(null);
-    if (!readRoute()) { setRoute(null); return; }
-    if (history.state?.ppPerfume) history.back(); // opened here: step back to where the visitor was
-    else window.location.replace("#shop"); // arrived on a shared link: go on to the shop rather than off the site
+    if (!stay && address().inWindow) history.back(); // step back to where the visitor was on the shelf
   }, []);
   /** The size picked in the open perfume, kept in the address without adding a Back step. */
-  const keepSize = useCallback((p, sizeMl) => {
-    if (!readRoute() || readRoute().slug !== p.slug) return;
-    history.replaceState(history.state, "", window.location.pathname + window.location.search + perfumeHash(p, sizeMl));
-  }, []);
+  const keepSize = useCallback((p, sizeMl) => { if (address().perfume?.slug === p.slug) note(perfumePath(p, sizeMl)); }, []);
   // The scent finder is a history step like the bag, so Back closes it. Choosing a perfume in it puts the perfume in its place.
   const [finderOpen, setFinderOpen] = useState(false);
   const openFinder = useCallback(() => {
     setToastMsg(null);
     if (history.state?.ppBag) { history.replaceState({ ppFinder: true }, ""); setBagOpen(false); } // from the empty bag: the finder takes its place
-    else if (!history.state?.ppFinder) history.pushState({ ppFinder: true }, "");
+    else if (!history.state?.ppFinder) openOver({ ppFinder: true });
     setFinderOpen(true);
   }, []);
   const closeFinder = useCallback(() => { if (history.state?.ppFinder) history.back(); else setFinderOpen(false); }, []);
-  /** Opens a perfume from the finder or the bag, in that sheet's place, so Back goes to where the visitor was before either. */
   /** Opens a perfume from the scent finder or a bag line, in that sheet's place (at the bag's size, when given). */
   const finderPick = useCallback((id, sizeMl = null) => {
     const p = byId(id); if (!p) return;
     setFinderOpen(false); setBagOpen(false);
-    if ((history.state?.ppFinder || history.state?.ppBag) && p.slug && document.body.dataset.view === "home") {
-      history.replaceState({ ppPerfume: true }, "", window.location.pathname + window.location.search + perfumeHash(p, sizeMl));
-      setRoute({ slug: p.slug, size: sizeMl });
-    } else openProduct(id);
+    const view = document.body.dataset.view;
+    if ((history.state?.ppFinder || history.state?.ppBag) && p.slug && view === "home") go(perfumePath(p, sizeMl), { replace: true, state: { ppPerfume: true } });
+    else if (p.slug && view === "perfume") goToPage(perfumePath(p, sizeMl));
+    else openProduct(id);
   }, [byId, openProduct]);
   useEffect(() => {
     const on = () => { if (!history.state?.ppFinder) setFinderOpen(false); };
@@ -179,16 +166,15 @@ export function StoreProvider({ inAdmin, children }) {
       // From the scent finder: the bag takes its place, so Back still goes to where the visitor was before either.
       history.replaceState({ ppBag: true }, "");
       setFinderOpen(false);
-    } else if (readRoute() && history.state?.ppPerfume) {
-      // From a perfume opened here: the bag takes the perfume's place, so Back goes to where the visitor was before either.
-      history.replaceState({ ppBag: true }, "", window.location.pathname + window.location.search + "#shop");
-      setRoute(null); setLocalId(null);
+    } else if (address().inWindow) {
+      // From a perfume opened here: the bag takes its window's place, so Back goes to where the visitor was before either.
+      go(underneath(), { replace: true, state: { ppBag: true } });
     } else {
-      if (productId) closeProduct();
-      if (!history.state?.ppBag) history.pushState({ ppBag: true }, "");
+      setLocalId(null);
+      if (!history.state?.ppBag) openOver({ ppBag: true });
     }
     setBagOpen(true);
-  }, [productId, closeProduct]);
+  }, []);
   const openBagRef = useRef(openBag);
   openBagRef.current = openBag;
   const closeBag = useCallback(() => { if (history.state?.ppBag) history.back(); else setBagOpen(false); }, []);
@@ -217,8 +203,8 @@ export function StoreProvider({ inAdmin, children }) {
     setPlacedState(o);
     try {
       if (o) {
-        const { orderNo, total, paid, status, delivery, giftWrap } = o;
-        sessionStorage.setItem("pp_placed", JSON.stringify({ orderNo, total, paid, status, delivery, giftWrap }));
+        const { orderNo, total, paid, status, delivery, giftWrap, points } = o;
+        sessionStorage.setItem("pp_placed", JSON.stringify({ orderNo, total, paid, status, delivery, giftWrap, points }));
       }
       else sessionStorage.removeItem("pp_placed");
     } catch { /* storage unavailable */ }
@@ -228,7 +214,7 @@ export function StoreProvider({ inAdmin, children }) {
     sections, products, byId, demo, heroSlides, settings, ready,
     cart, count, extras, setExtras, qtyOf, add, setQty, restoreLine, clearBag,
     saved, toggleSaved,
-    productId, routeSize: route?.size || null, openProduct, closeProduct, keepSize,
+    productId, routeSize: at.inWindow ? at.perfume.size : null, openProduct, closeProduct, keepSize,
     bagOpen, openBag, closeBag, leaveBag,
     finderOpen, openFinder, closeFinder, finderPick,
     toast, toastMsg, clearToast: () => setToastMsg(null),
@@ -238,23 +224,25 @@ export function StoreProvider({ inAdmin, children }) {
 }
 
 /**
- * The server's price for the bag: stock, coupon, delivery and gift wrapping. The browser only shows what it returns.
- * Errors with code COUPON clear the coupon; EXTRA_UNAVAILABLE means the owner switched an extra off mid-visit.
+ * The server's price for the bag: stock, coupon, delivery, gift wrapping and, for a signed-in customer, their points. The browser only
+ * shows what it returns. Errors with code COUPON clear the coupon; EXTRA_UNAVAILABLE means the owner switched an extra off mid-visit.
+ * Changing `again` asks once more, when something the price depends on changed on the server.
  */
-export function useQuote({ cart, coupon, extras, enabled = true }) {
+export function useQuote({ cart, coupon, extras, usePoints = false, again = 0, enabled = true }) {
+  const { user } = useAuth();
   const [state, setState] = useState({ quote: null, error: "", code: "" });
   const lines = cart.filter((i) => i.variantId).map((i) => ({ variantId: i.variantId, qty: i.qty }));
-  const sig = JSON.stringify([lines, coupon, extras.delivery, extras.giftWrap]);
+  const sig = JSON.stringify([lines, coupon, extras.delivery, extras.giftWrap, usePoints, again, user?.id]);
   useEffect(() => {
     if (!enabled || !lines.length) { setState({ quote: null, error: "", code: "" }); return; }
     let live = true;
-    fetch(`${API}/api/orders/quote`, {
+    authFetch("/api/orders/quote", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: lines, couponCode: coupon || undefined, delivery: extras.delivery, giftWrap: extras.giftWrap }),
+      body: JSON.stringify({ items: lines, couponCode: coupon || undefined, delivery: extras.delivery, giftWrap: extras.giftWrap, usePoints }),
     })
       .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || "We couldn't work out your total just now. Your bag is safe; please try again in a moment."), { code: d.code }); return d; })
       .then((q) => live && setState({ quote: q, error: "", code: "" }))
-      .catch((e) => live && setState({ quote: null, error: e.message === "Failed to fetch" ? "Cannot reach the server. Check your connection and try again." : e.message, code: e.code || "" }));
+      .catch((e) => live && setState({ quote: null, error: ["Failed to fetch", "Load failed"].includes(e.message) ? "Cannot reach the server. Check your connection and try again." : e.message, code: e.code || "" }));
     return () => { live = false; };
   }, [enabled, sig]); // eslint-disable-line react-hooks/exhaustive-deps
   return state;

@@ -1,9 +1,10 @@
 import { randomBytes, randomUUID } from "crypto";
 import { query, withTransaction } from "../config/db.js";
 import { HttpError } from "../utils/errors.js";
-import { applyCoupon, previewCoupon, ymd } from "./adminRepo.js";
+import { applyCoupon, previewCoupon, returnStock, ymd } from "./adminRepo.js";
 import * as settings from "./settingsRepo.js";
 import { freeShippingMin, shippingFee } from "./settingsRepo.js";
+import * as points from "./pointsRepo.js";
 import { isEnabled as onlineEnabled } from "../services/razorpay.js";
 const r2 = (n) => Math.round(n * 100) / 100;
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 characters, no 0/O/1/I
@@ -12,9 +13,12 @@ const newOrderNo = () => "PP-" + [...randomBytes(6)].map((b) => CODE_CHARS[b % 3
 /**
  * Prices a cart from the database (the browser's prices are never trusted) and checks stock.
  * lock=true (placing an order) holds the rows and counts a coupon use; lock=false is a preview.
- * `checkout` is the owner's checkout settings, read by the caller.
+ * `rules` is the owner's settings, read by the caller. `userId` is the signed-in customer, if any. `usePoints` is true for as many points as
+ * the order can take, or the number the customer was shown: they pay the total they saw or are told that it changed.
  */
-async function priceCart(db, items, couponCode, lock, extras, checkout) {
+async function priceCart(db, { items, couponCode, extras = {}, userId, usePoints }, lock, { checkout, points: loyalty }) {
+  // The sizes first, always in the same order: two orders for the same bottles then wait for each other instead of colliding.
+  if (lock) await query("SELECT id FROM product_variants WHERE id IN (?) ORDER BY id FOR UPDATE", [items.map((i) => i.variantId)], db);
   const rows = await query(
     `SELECT v.id, v.sku, v.size_ml, v.price, v.stock, p.name, p.is_active, p.manual_confirm
        FROM product_variants v JOIN products p ON p.id = v.product_id
@@ -41,15 +45,24 @@ async function priceCart(db, items, couponCode, lock, extras, checkout) {
   if (extras.giftWrap && !checkout.giftWrap.enabled) throw new HttpError(409, "Gift wrapping is not available right now", "EXTRA_UNAVAILABLE");
   const shipping = delivery === "express" ? Number(checkout.express.price) : (subtotal - coupon.discount >= freeShippingMin() ? 0 : shippingFee());
   const giftFee = extras.giftWrap ? Number(checkout.giftWrap.price) : 0;
+  // Points come off last and only off the perfumes, after any coupon. Paying with them never costs anyone free delivery.
+  // The balance is read here, once the rows above are locked (see balanceOf).
+  const due = r2(subtotal - coupon.discount);
+  const balance = loyalty.enabled && userId ? await points.balanceOf(userId, db) : 0;
+  const usable = points.usableOn(due, balance, loyalty.share);
+  const used = usePoints === true ? usable : usePoints || 0;
+  if (used > usable) throw new HttpError(409, "The points you can use have changed. Please check the new total, then order again", "POINTS");
   return {
     lines, subtotal, discount: coupon.discount, couponCode: coupon.code, shipping, delivery, giftWrap: Boolean(extras.giftWrap), giftFee,
-    total: r2(subtotal - coupon.discount + shipping + giftFee),
+    points: loyalty.enabled ? { earn: points.earnedOn(due - used, loyalty.earn), used, ...(userId && { balance, usable }) } : null,
+    total: r2(due - used + shipping + giftFee),
   };
 }
 
-export async function quote(items, couponCode, extras) {
-  const { subtotal, discount, couponCode: code, shipping, delivery, giftWrap, giftFee, total } = await priceCart(undefined, items, couponCode, false, extras || {}, (await settings.get()).checkout);
-  return { subtotal, discount, couponCode: code, shipping, delivery, giftWrap, giftFee, total };
+/** `points` is null while the owner has them switched off, and holds the customer's balance only when they are signed in. */
+export async function quote(cart) {
+  const { lines: _lines, ...priced } = await priceCart(undefined, cart, false, await settings.get());
+  return priced;
 }
 
 /** A new order confirms itself unless one of its perfumes is marked for the owner to confirm by hand. */
@@ -81,17 +94,18 @@ async function checkOpenCod(db, userId, phone, max) {
  * Cash on delivery goes straight to 'pending', then on to 'confirmed' unless a perfume in it needs the owner (see needsOwner) or it is over the owner's limit. Online orders wait in 'awaiting' (stock and coupon held) until
  * markPaid() confirms the payment, or releaseOrder() gives everything back.
  */
-export async function placeOrder({ user, items, address, couponCode, paymentMethod = "cod", extras = {} }) {
+export async function placeOrder({ user, items, address, couponCode, paymentMethod = "cod", extras = {}, usePoints = 0 }) {
   // Read before the transaction, never inside it: an order holds one database connection, and asking for a second one while holding
   // it froze the whole site once as many orders came in together as there are connections (DB_POOL_MAX).
-  const { checkout } = await settings.get();
+  const rules = await settings.get();
   return withTransaction(async (db) => {
     const online = paymentMethod === "online";
     const status = online ? "awaiting" : "pending";
-    const cod = online ? null : checkout.cod;
-    // Two orders sent at once by the same customer are taken one after the other, so both are counted.
-    if (cod?.maxOpen) await query("SELECT id FROM users WHERE id = ? FOR UPDATE", [user.id], db);
-    const p = await priceCart(db, items, couponCode, true, extras, checkout);
+    const cod = online ? null : rules.checkout.cod;
+    // Two orders sent at once by the same customer are taken one after the other, so both are counted and points are never spent twice.
+    await query("SELECT id FROM users WHERE id = ? FOR UPDATE", [user.id], db);
+    const p = await priceCart(db, { items, couponCode, extras, userId: user.id, usePoints }, true, rules);
+    const { used = 0, earn = 0 } = p.points || {};
     // Counted only now that the stock is held: MariaDB refuses to lock a row that someone else changed after a plain read like this one.
     if (cod?.maxOpen) await checkOpenCod(db, user.id, address.phone, cod.maxOpen);
     const large = Boolean(cod?.confirmOver) && p.total > cod.confirmOver;
@@ -103,10 +117,10 @@ export async function placeOrder({ user, items, address, couponCode, paymentMeth
       try {
         await query(
           `INSERT INTO orders (id, order_no, user_id, customer_name, customer_phone, customer_email, ship_line1, ship_city, ship_state, ship_pincode,
-             status, payment_method, payment_status, subtotal, shipping_fee, delivery_speed, gift_wrap, gift_fee, gift_note, coupon_code, discount, total)
-           VALUES (?,?,?,?,?,?,?,?,?,?, ?, ?, 'unpaid', ?,?,?,?,?,?,?,?,?)`,
+             status, payment_method, payment_status, subtotal, shipping_fee, delivery_speed, gift_wrap, gift_fee, gift_note, coupon_code, discount, points_used, points_earn, total)
+           VALUES (?,?,?,?,?,?,?,?,?,?, ?, ?, 'unpaid', ?,?,?,?,?,?,?,?,?,?,?)`,
           [id, orderNo, user.id, address.name, address.phone, user.email || null, address.line1, address.city, address.state, address.pincode,
-           status, online ? "online" : "cod", p.subtotal, p.shipping, p.delivery, p.giftWrap ? 1 : 0, p.giftFee, giftNote, p.couponCode, p.discount, p.total], db
+           status, online ? "online" : "cod", p.subtotal, p.shipping, p.delivery, p.giftWrap ? 1 : 0, p.giftFee, giftNote, p.couponCode, p.discount, used, earn, p.total], db
         );
         break;
       } catch (e) {
@@ -119,6 +133,7 @@ export async function placeOrder({ user, items, address, couponCode, paymentMeth
         [randomUUID(), id, v.id, v.name, v.size_ml, v.sku, v.price, qty], db);
       await query("UPDATE product_variants SET stock = stock - ? WHERE id = ?", [qty, v.id], db);
     }
+    if (used) await points.take(db, user.id, id, used);
     await query("INSERT INTO order_events (id, order_id, from_status, to_status, note) VALUES (?,?,?,?,?)",
       [randomUUID(), id, null, status, online ? "Order created by customer, waiting for online payment" : "Order placed by customer (cash on delivery)"
         + (large ? `. Over ₹${cod.confirmOver.toLocaleString("en-IN")}, so it waits for you: speak to the customer before confirming` : "")], db);
@@ -126,7 +141,7 @@ export async function placeOrder({ user, items, address, couponCode, paymentMeth
     if (autoConfirmed) await autoConfirm(db, id);
     return {
       id, orderNo, status: autoConfirmed ? "confirmed" : status, autoConfirmed, paymentMethod: online ? "online" : "cod", subtotal: p.subtotal, discount: p.discount, couponCode: p.couponCode,
-      shipping: p.shipping, delivery: p.delivery, giftWrap: p.giftWrap, giftFee: p.giftFee, total: p.total,
+      shipping: p.shipping, delivery: p.delivery, giftWrap: p.giftWrap, giftFee: p.giftFee, points: { used, earn }, total: p.total,
     };
   });
 }
@@ -172,13 +187,14 @@ export const markPaid = ({ razorpayOrderId, razorpayPaymentId, via }) =>
     return { orderNo: o.order_no, status: autoConfirmed ? "confirmed" : to, paymentStatus: "paid", late, autoConfirmed };
   });
 
-/** Cancel an unpaid online order and give back its stock and coupon use. Does nothing unless it is still awaiting payment. */
+/** Cancel an unpaid online order and give back its stock, points and coupon use. Does nothing unless it is still awaiting payment. */
 export const releaseOrder = (id, note) =>
   withTransaction(async (db) => {
-    const [o] = await query("SELECT id, status, coupon_code FROM orders WHERE id = ? FOR UPDATE", [id], db);
+    const [o] = await query("SELECT id, user_id, status, coupon_code, points_used, points_earn FROM orders WHERE id = ? FOR UPDATE", [id], db);
     if (!o || o.status !== "awaiting") return false;
+    await points.follow(db, o, "cancelled");
     await query("UPDATE orders SET status = 'cancelled' WHERE id = ?", [id], db);
-    await query("UPDATE product_variants v JOIN order_items i ON i.variant_id = v.id SET v.stock = v.stock + i.qty WHERE i.order_id = ?", [id], db);
+    await returnStock(db, id);
     if (o.coupon_code) await query("UPDATE coupons SET used_count = GREATEST(used_count - 1, 0) WHERE code = ?", [o.coupon_code], db);
     await logEvent(db, id, "awaiting", "cancelled", note);
     return true;
@@ -194,7 +210,7 @@ export const staleAwaiting = (minutes) =>
  */
 export async function listForUser(userId, limit = 50) {
   const orders = await query(
-    `SELECT id, order_no, status, payment_method, payment_status, subtotal, shipping_fee, delivery_speed, gift_wrap, gift_fee, gift_note, coupon_code, discount, total,
+    `SELECT id, order_no, status, payment_method, payment_status, subtotal, shipping_fee, delivery_speed, gift_wrap, gift_fee, gift_note, coupon_code, discount, points_used, points_earn, total,
             ship_line1, ship_city, ship_state, ship_pincode, courier, tracking_no, expected_delivery, created_at, updated_at
        FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`,
     [userId, limit]
@@ -216,7 +232,7 @@ export async function listForUser(userId, limit = 50) {
     orderNo: o.order_no, status: o.status, createdAt: o.created_at, updatedAt: o.updated_at,
     payment: { method: o.payment_method, status: o.payment_status },
     subtotal: Number(o.subtotal), shippingFee: Number(o.shipping_fee), delivery: o.delivery_speed || "standard",
-    giftWrap: Boolean(o.gift_wrap), giftFee: Number(o.gift_fee ?? 0), giftNote: o.gift_note ?? null, couponCode: o.coupon_code ?? null, discount: Number(o.discount ?? 0), total: Number(o.total),
+    giftWrap: Boolean(o.gift_wrap), giftFee: Number(o.gift_fee ?? 0), giftNote: o.gift_note ?? null, couponCode: o.coupon_code ?? null, discount: Number(o.discount ?? 0), points: { used: o.points_used, earn: o.points_earn }, total: Number(o.total),
     address: { line1: o.ship_line1, city: o.ship_city, state: o.ship_state, pincode: o.ship_pincode },
     courier: o.courier ?? null, trackingNo: o.tracking_no ?? null, expectedDelivery: ymd(o.expected_delivery),
     items: items.filter((i) => i.order_id === o.id).map((i) => ({ name: i.product_name, brand: i.brand || null, sizeMl: i.size_ml, unitPrice: Number(i.unit_price), qty: i.qty })),

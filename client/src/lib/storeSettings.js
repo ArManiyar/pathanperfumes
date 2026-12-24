@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS = {
   popup: null,
   announce: null,
   checkout: { standard: { fee: 99, freeOver: 999, days: "3–5 working days" }, express: null, giftWrap: null },
+  points: null, // loyalty points, once the owner switches them on: { earn, share }
   sale: null,
   business: null,
   legalReady: false,
@@ -24,7 +25,7 @@ export function cachedSettings() {
 }
 
 export function rememberSettings(s) {
-  try { localStorage.setItem(KEY, JSON.stringify({ motion: s.motion, hover: s.hover, sections: s.sections })); } catch { /* storage unavailable */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ motion: s.motion, hover: s.hover, sections: s.sections, points: s.points })); } catch { /* storage unavailable */ }
 }
 
 /** The stylesheet reads these two attributes. Leaving the store (the admin panel) removes them. */

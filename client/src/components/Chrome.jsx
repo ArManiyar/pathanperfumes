@@ -8,7 +8,7 @@ import { LEGAL_PAGES } from "../pages/Legal.jsx";
 
 const firstName = (n) => (n || "").trim().split(/\s+/)[0];
 
-const ACCOUNT_PAGES = ["account", "orders", "saved"];
+const ACCOUNT_PAGES = ["account", "orders", "saved", "points"];
 /** Signs out, leaves the account pages for the home page and says so, from wherever it is pressed. */
 export function useSignOut() {
   const { signOut } = useAuth();
@@ -27,6 +27,7 @@ function AccountMenu({ user, page }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null), btn = useRef(null), byKey = useRef(false);
   const signOut = useSignOut();
+  const { settings } = useStore();
   useEffect(() => {
     if (!open) return;
     const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
@@ -48,6 +49,7 @@ function AccountMenu({ user, page }) {
           <ul className="am-list">
             <li><a href="#account" onClick={() => setOpen(false)}><Icon name="user" size={18} />Your account</a></li>
             <li><a href="#orders" onClick={() => setOpen(false)}><Icon name="bag" size={18} />Your orders</a></li>
+            {settings.points && <li><a href="#points" onClick={() => setOpen(false)}><Icon name="drop" size={18} />Your points</a></li>}
             <li><a href="#saved" onClick={() => setOpen(false)}><Icon name="heart" size={18} />Saved perfumes</a></li>
             {user.role === "admin" && <li><a href="#admin" onClick={() => setOpen(false)}><Icon name="grid" size={18} />Admin panel</a></li>}
           </ul>
@@ -120,7 +122,7 @@ export function Header({ page }) {
         </nav>
         <div className="hr">
           {user ? <AccountMenu user={user} page={page} /> : <a href="#signin"><Icon name="user" size={22} />Sign in</a>}
-          <button type="button" onClick={openBag} aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`}>
+          <button type="button" data-bag onClick={openBag} aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`}>
             <Icon name="bag" size={22} />Bag {count > 0 && <span className="bag-count" key={count}>{count}</span>}
           </button>
         </div>
@@ -138,8 +140,8 @@ export function MobileTabs({ page }) {
     <nav className="mtab" aria-label="Quick links">
       <a className={`t-home${page === "home" ? " on" : ""}`} href="#" onClick={() => window.scrollTo({ top: 0 })}><Icon name="home" size={22} />Home</a>
       <a className="t-shop" href="#shop"><Icon name="flask" size={22} />Shop</a>
-      <button type="button" onClick={openBag} aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`}><Icon name="bag" size={22} />Bag{count > 0 && <span className="bag-count" key={count}>{count}</span>}</button>
-      <a className={`t-acct${["account", "orders", "saved", "signin", "signup", "forgot", "verify"].includes(page) ? " on" : ""}`} href={user ? "#account" : "#signin"}><Icon name="user" size={22} />Account</a>
+      <button type="button" data-bag onClick={openBag} aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`}><Icon name="bag" size={22} />Bag{count > 0 && <span className="bag-count" key={count}>{count}</span>}</button>
+      <a className={`t-acct${[...ACCOUNT_PAGES, "signin", "signup", "forgot", "verify"].includes(page) ? " on" : ""}`} href={user ? "#account" : "#signin"}><Icon name="user" size={22} />Account</a>
     </nav>
   );
 }

@@ -22,6 +22,9 @@ export const DEFAULTS = Object.freeze({
     // waits for the owner instead of confirming itself. 0 switches either one off. Not sent to the storefront.
     cod: { maxOpen: 3, confirmOver: 5000 },
   },
+  // Loyalty points: how many a customer earns for every ₹100 paid for perfumes, and the largest share (%) of an order's perfumes that
+  // points may pay for. One point is always worth ₹1 (see pointsRepo). Off until the owner decides, because points are money owed.
+  points: { enabled: false, earn: 5, share: 50 },
   // Emails to the owner about new orders. An empty address means the business email. Not sent to the storefront.
   alerts: { enabled: true, email: "" },
   // "Sale starts in" slide in the hero carousel, counting down to startsAt (an ISO date-time in India time).
@@ -60,6 +63,7 @@ const merge = (d = {}) => ({
     standardDays: typeof d.checkout?.standardDays === "string" ? d.checkout.standardDays : DEFAULTS.checkout.standardDays,
     cod: { ...DEFAULTS.checkout.cod, ...(d.checkout?.cod || {}) },
   },
+  points: { ...DEFAULTS.points, ...(d.points || {}) },
   alerts: { ...DEFAULTS.alerts, ...(d.alerts || {}) },
   sale: { ...DEFAULTS.sale, ...(d.sale || {}) },
   business: { ...DEFAULTS.business, ...(d.business || {}) },
@@ -93,6 +97,7 @@ export async function storefront() {
       express: c.express.enabled ? { price: c.express.price, days: c.express.days } : null,
       giftWrap: c.giftWrap.enabled ? { price: c.giftWrap.price } : null,
     },
+    points: s.points.enabled ? { earn: s.points.earn, share: s.points.share } : null,
     sale: saleOn ? { name: sale.name, line: sale.line, startsAt: sale.startsAt, productId: sale.productId || null } : null,
     business: s.business,
     legalReady: Boolean(s.business.legalName && s.business.address && s.business.email),
@@ -118,10 +123,10 @@ const rupees = (v, field) => {
   if (!Number.isInteger(n) || n < 0 || n > 5000) throw new HttpError(400, `${field} must be whole rupees, 0 to 5000`);
   return n;
 };
-const whole = (v, field, max) => {
+const whole = (v, field, max, min = 0) => {
   if (v === undefined) return undefined;
   const n = Number(v);
-  if (v === "" || !Number.isInteger(n) || n < 0 || n > max) throw new HttpError(400, `${field} must be a whole number, 0 to ${max.toLocaleString("en-IN")}`);
+  if (v === "" || !Number.isInteger(n) || n < min || n > max) throw new HttpError(400, `${field} must be a whole number, ${min} to ${max.toLocaleString("en-IN")}`);
   return n;
 };
 export const isEmail = (v) => /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(v);
@@ -169,6 +174,12 @@ export async function update(b = {}) {
     }) },
   };
 
+  // The share stops at 90%, so points alone never pay for an order: something is always left to pay on delivery or online.
+  const pt = b.points || {};
+  const points = { ...cur.points, ...defined({
+    enabled: bool(pt.enabled, "Loyalty points"), earn: whole(pt.earn, "The points for every ₹100", 50, 1), share: whole(pt.share, "The share of an order points can pay for", 90, 5),
+  }) };
+
   const al = b.alerts || {};
   const alerts = { ...cur.alerts, ...defined({ enabled: bool(al.enabled, "New order alerts"), email: text(al.email, "The alert address", 254) }) };
   if (alerts.email && !isEmail(alerts.email)) throw new HttpError(400, "Enter one valid email address for the new order alerts");
@@ -193,7 +204,7 @@ export async function update(b = {}) {
   if (business.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(business.email)) throw new HttpError(400, "Enter a valid business email");
   if (business.updatedOn && !/^\d{4}-\d{2}-\d{2}$/.test(business.updatedOn)) throw new HttpError(400, "Choose the date the policies were last updated");
 
-  const next = { motion: b.motion ?? cur.motion, hover: bool(b.hover, "Hover effects") ?? cur.hover, sections, popup, announce, checkout, alerts, sale, business };
+  const next = { motion: b.motion ?? cur.motion, hover: bool(b.hover, "Hover effects") ?? cur.hover, sections, popup, announce, checkout, points, alerts, sale, business };
   await query("INSERT INTO store_settings (id, data) VALUES (1, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)", [JSON.stringify(next)]);
   return get();
 }
