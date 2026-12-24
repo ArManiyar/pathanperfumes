@@ -189,7 +189,7 @@ A warm, low-saturation palette of cream, cocoa ink and copper by day, with near-
 **The Plain Price Rule.** Prices are Hanken Grotesk 600 with tabular figures, with the size beside them or in the size pills above. They never animate, fade or move.
 
 ## Layout
-Content sits in a 1360px column with 5% side gutters (4 to 4.5% on phones). Home sections breathe at 100px top and bottom (64px on phones); the shop grid is `repeat(auto-fill, minmax(270px, 1fr))` with 40px rows and 22px columns, dense-packed so the featured perfume can span two columns and two rows. The featured card goes to the first perfume (in the owner's order) that has notes, and leads the shelf; with no notes anywhere there is no featured card. Phones get exactly two columns (26px rows, 12px columns).
+Content sits in a 1360px column with 5% side gutters (4 to 4.5% on phones). Home sections breathe at 100px top and bottom (64px on phones); the shop grid is `repeat(auto-fill, minmax(270px, 1fr))` with 40px rows and 22px columns and every perfume card the same size, in the owner's order. Phones get exactly two columns (26px rows, 12px columns).
 
 Breakpoints are 860px (header and hero rearrange) and 700px (phone layout: two-column shelf, bottom sheets, a tab bar under the thumb). Checkout is a wrapping flex row: the form takes the room, and the summary (340 to 440px) sits beside it, sticky on desktop and below it on phones.
 
@@ -210,7 +210,7 @@ Depth is mostly tonal (cream against white boxes, night against stone panels) wi
 ### Named Rules
 **The Never Wait Rule.** Nothing a customer needs to buy is held back by motion. The intro plays once per browser and only when arriving on the plain home page; every other arrival gets the finished logo for as long as the page takes to paint. The intro itself (six pictures dealt onto a pile, the room opening out, the logo writing itself) takes about 3 seconds and is cut off at 5 whatever happens; a tap anywhere skips it, and a 48px "Skip intro" pill sits where the thumb rests (bottom centre on phones, bottom right on wide screens). Price and Add to bag never fade in, and the carousel's first turn waits until the intro is over.
 
-**The Shopper Turns It Rule.** Perfumes never move by themselves. Only the hero carousel turns on its own (every 6.5 seconds), and it stops while pointed at, focused, behind an open window or with reduced motion.
+**The Shopper Turns It Rule.** Perfumes never move by themselves. When the shelf is first scrolled into view its cards come in from the left and right edges, one by one (full motion only; under 2 seconds for a screenful, price and button riding with their card, never fading). Only the hero carousel turns on its own (every 6.5 seconds), and it stops while pointed at, focused, behind an open window or with reduced motion.
 
 ## Shapes
 Every action is a full pill (999px), including size pills, filter chips and the quantity stepper. Shelf panels are nearly square-cornered (6px) so the bottles read as objects on a plinth. Boxes that hold a task are softly rounded (22px; 18px on phones), the bag and phone sheets 26px, the perfume window 30px. Text fields are 12px with a 1px warm border (#D9C8B6).

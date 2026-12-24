@@ -4,7 +4,7 @@ import { Picture } from "./Bottle.jsx";
 import { Mark } from "./Logo.jsx";
 import { avgText, ratingText } from "./Stars.jsx";
 import { useStore } from "../store/Store.jsx";
-import { askUrl, bagCap, bagKey, firstVariant, hasNotes, inr, KIND, kindOf, panelOf, soldOut, sizesText } from "../lib/catalog.js";
+import { askUrl, bagCap, bagKey, firstVariant, inr, KIND, kindOf, panelOf, soldOut, sizesText } from "../lib/catalog.js";
 import { motionLevel } from "../lib/storeSettings.js";
 import { trust } from "../lib/content.js";
 import { SMELLS, finderWorks } from "../lib/scent.js";
@@ -13,6 +13,8 @@ import { fillHeart, openedFrom } from "../lib/motion.js";
 
 const EASE = "cubic-bezier(.22,1,.36,1)";
 const moving = () => motionLevel() === "full";
+/** Cards coming onto the shelf, in ms: the gap between one card and the next, and the longest any card waits for its turn. */
+const NEXT_CARD = 130, LONGEST_WAIT = 910;
 
 /** Type chips, in this order, for the categories present. */
 const TYPES = [["men", "Men"], ["women", "Women"], ["unisex", "Unisex"], ["attar", "Attar"], ["gift-set", "Gift sets"]];
@@ -73,7 +75,7 @@ function useNightTone(ref) {
 const keyNotes = (p) => ["Top", "Heart", "Base"].map((t) => p.notes[t][0]).filter(Boolean).join(" · ");
 
 /** One perfume on the stone wall: picture panel, kind, name, size, price, and Add (or − n + once it is in the bag). */
-export function Card({ p, featured }) {
+export function Card({ p, eager }) {
   const { demo, openProduct, add, qtyOf, setQty, saved, toggleSaved } = useStore();
   const v = firstVariant(p);
   const out = soldOut(p);
@@ -85,7 +87,7 @@ export function Card({ p, featured }) {
   const tag = out ? "Sold out" : left ? `Only ${left} left` : null;
   return (
     <article className={`card${out ? " out" : ""}`} data-id={p.id} data-panel={panelOf(p)} data-photo={p.image ? "" : undefined}>
-      <div className="media"><Picture p={p} eager={featured} /></div>
+      <div className="media"><Picture p={p} eager={eager} /></div>
       {demo || !p.slug
         ? <button type="button" className="open" onClick={open} aria-label={`View ${p.name}, ${kindOf(p)}`} />
         : <a className="open" href={perfumePath(p)} aria-label={`View ${p.name}, ${kindOf(p)}`} onClick={(e) => { if (plainClick(e)) { e.preventDefault(); open(e); } }} />}
@@ -249,11 +251,8 @@ export default function Shop({ hash }) {
   const cats = new Set(base.map((p) => p.category));
   const types = TYPES.filter(([k]) => cats.has(k) || k === type);
   const tools = products.length >= TOOLS_FROM;
-  // The big card goes to the first perfume with notes, so the most space carries the most to read; it leads the shelf.
-  const featuredId = !current && !active && list.length >= 5 ? list.find(hasNotes)?.id || null : null;
-  const shelf = featuredId ? [list.find((p) => p.id === featuredId), ...list.filter((p) => p.id !== featuredId)] : list;
-  const items = [...shelf.map((p) => ({ key: p.id, p })), ...(current || active ? [{ key: "_ask" }] : [])]; // the help card above the shop covers the full shelf
-  if (settings.sections?.trust !== false) items.splice(Math.min(featuredId ? 3 : 4, shelf.length), 0, { key: "_trust" });
+  const items = [...list.map((p) => ({ key: p.id, p })), ...(current || active ? [{ key: "_ask" }] : [])]; // the help card above the shop covers the full shelf
+  if (settings.sections?.trust !== false) items.splice(Math.min(4, list.length), 0, { key: "_trust" });
 
   // A search that finds nothing, for a note we know ("jasmine"): name its family and the notes of that family the shelf does carry.
   const near = (() => {
@@ -292,20 +291,30 @@ export default function Shop({ hash }) {
     });
   }, [filter, qDeb, type, sort, stockOnly]);
 
-  // First sight: cards rise into place in reading order as they scroll in. Prices and buttons are inside, so they come with them, never after.
+  // First sight: cards come in one after another as they scroll into view, the left half of the shelf from the left edge of the screen and
+  // the rest from the right. In a row the inner cards go first, so none passes over one already in place. Nothing fades: price and button
+  // ride in with their card. Without overflow clip (old browsers) the right-hand ones would widen the page, so there the shelf stays still.
   useEffect(() => {
-    const g = grid.current; if (!g || !moving() || !("IntersectionObserver" in window)) return;
+    const g = grid.current; if (!g || !moving() || !("IntersectionObserver" in window) || !CSS.supports("overflow-x", "clip")) return;
+    let next = 0; // when the next card may set off
     const io = new IntersectionObserver((es) => {
-      es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top || a.boundingClientRect.left - b.boundingClientRect.left)
-        .forEach((e, i) => {
-          const el = e.target; io.unobserve(el); el.classList.remove("wait");
-          el.animate([{ opacity: 0, transform: "translateY(36px)" }, { opacity: 1, transform: "none" }], { duration: 850, delay: i * 75, easing: EASE, fill: "backwards" });
-          el.querySelector(".media > *")?.animate([{ transform: "translateY(22px) scale(.94)" }, { transform: "none" }], { duration: 1150, delay: i * 75 + 60, easing: EASE, fill: "backwards" });
+      const shelf = g.getBoundingClientRect(), middle = shelf.left + shelf.width / 2, now = performance.now();
+      es.filter((e) => e.isIntersecting)
+        .map((e) => ({ el: e.target, r: e.boundingClientRect, off: Math.round(e.boundingClientRect.left + e.boundingClientRect.width / 2 - middle) }))
+        .sort((a, b) => Math.round(a.r.top - b.r.top) || Math.abs(a.off) - Math.abs(b.off) || a.off - b.off)
+        .forEach(({ el, r, off }) => {
+          const left = off < -1, x = left ? -r.right : document.documentElement.clientWidth - r.left;
+          const delay = Math.min(Math.max(next - now, 0), LONGEST_WAIT);
+          next = now + delay + NEXT_CARD;
+          io.unobserve(el); el.classList.remove("wait");
+          el.animate([{ transform: `translateX(${x}px)` }, { transform: "none" }], { duration: 900, delay, easing: EASE, fill: "backwards" });
+          el.querySelector(".media > *")?.animate([{ transform: `translateX(${left ? -34 : 34}px) scale(.94)` }, { transform: "none" }], { duration: 1200, delay: delay + 60, easing: EASE, fill: "backwards" });
         });
-    }, { threshold: 0.06 });
+    }, { threshold: 0.2 });
     const fold = innerHeight;
     [...g.children].forEach((c) => { if (c.dataset.seen) return; c.dataset.seen = "1"; if (c.getBoundingClientRect().top > fold * 0.9) { c.classList.add("wait"); io.observe(c); } });
-    return () => { io.disconnect(); [...g.children].forEach((c) => c.classList.remove("wait")); };
+    // The shelf can change before it is reached (the store finishes loading, a filter): cards still waiting are looked at afresh.
+    return () => { io.disconnect(); [...g.children].forEach((c) => { if (c.classList.contains("wait")) { c.classList.remove("wait"); delete c.dataset.seen; } }); };
   }, [items.length, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const count = list.length;
@@ -378,9 +387,9 @@ export default function Shop({ hash }) {
         )}
         {!base.length ? <p className="shop-empty">Our collection is being updated. Please check back soon.</p> : (
           <div id="grid" ref={grid} className={ready ? "" : "loading"}>
-            {items.map((it) => (
-              <div key={it.key} data-key={it.key} className={`cell${it.p && it.p.id === featuredId ? " feat" : ""}${it.p && soldOut(it.p) ? " out" : ""}${it.key === "_ask" ? " ask" : ""}${it.key === "_trust" ? " trustcell" : ""}`}>
-                {it.p ? <Card p={it.p} featured={it.p.id === featuredId} /> : it.key === "_trust" ? <Promises freeOver={settings.checkout?.standard?.freeOver ?? 999} /> : <AskCell />}
+            {items.map((it, i) => (
+              <div key={it.key} data-key={it.key} className={`cell${it.p && soldOut(it.p) ? " out" : ""}${it.key === "_ask" ? " ask" : ""}${it.key === "_trust" ? " trustcell" : ""}`}>
+                {it.p ? <Card p={it.p} eager={i === 0} /> : it.key === "_trust" ? <Promises freeOver={settings.checkout?.standard?.freeOver ?? 999} /> : <AskCell />}
               </div>
             ))}
           </div>

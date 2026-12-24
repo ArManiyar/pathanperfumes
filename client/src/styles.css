@@ -267,7 +267,6 @@ body.dark .pill.on { background: var(--gold2); border-color: var(--gold2); color
 #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-auto-flow: dense; gap: 40px 22px; }
 #grid.loading { opacity: .55; transition: opacity .3s; }
 .cell { position: relative; min-height: 470px; container-type: inline-size; }
-.cell.feat { grid-column: span 2; grid-row: span 2; }
 .cell.wait { opacity: 0; }
 .shop-empty { padding: 40px 0; color: var(--soft); font-size: 18px; } body.dark .shop-empty { color: var(--mute); }
 .card { --p: var(--stone); position: absolute; inset: 0; color: var(--ink); transition: color .9s ease;
@@ -275,12 +274,11 @@ body.dark .pill.on { background: var(--gold2); border-color: var(--gold2); color
 .card[data-panel="clay"] { --p: var(--clay); } .card[data-panel="sand"] { --p: var(--sand); } .card[data-panel="shade"] { --p: var(--shade); }
 body.dark .card { color: var(--ivory); }
 .card .media { grid-area: 1 / 1; position: relative; min-height: 0; border-radius: 6px; padding: 56px 24px 34px; background: var(--p); display: flex; align-items: center; justify-content: center; overflow: hidden; transition: padding .4s var(--ease); }
-.feat .card .media { padding: 70px 30px 50px; }
 .card .media > svg, .card .media > img { height: 100%; width: auto; max-width: 100%; object-fit: contain; transition: transform 1s var(--ease2); }
 .card[data-photo] .media > img { mix-blend-mode: multiply; }
 /* A photo on the shop's backdrop already ends in the panel's stone, so it fills the panel in its true colours, with no blending. */
 .card .media > img.shopbg { position: absolute; inset: 0; width: 100%; height: 100%; }
-@media (min-width: 701px) { .cell:not(.feat) .card .media > img.shopbg { height: calc(100% - 30px); } } /* the bottle stands above the Add button; on phones the button is off the picture */
+@media (min-width: 701px) { .cell .card .media > img.shopbg { height: calc(100% - 30px); } } /* the bottle stands above the Add button; on phones the button is off the picture */
 img.photo.shopbg { mix-blend-mode: normal !important; }
 :is(.bthumb, .sv-pic, .myo-pic):has(> .shopbg) { padding: 0; }
 :is(.bthumb, .sv-pic, .myo-pic) > .shopbg { width: 100%; border-radius: 6px; }
@@ -300,11 +298,9 @@ img.photo.shopbg { mix-blend-mode: normal !important; }
 .heart[aria-pressed="true"] { color: #6B3820; }
 .card .info { display: contents; }
 .card .meta { grid-area: 2 / 1; position: relative; min-height: 84px; display: flex; flex-direction: column; pointer-events: none; }
-.feat .card .meta { min-height: 100px; }
 .card .kicker { color: var(--copper); } body.dark .card .kicker { color: var(--gold); }
 .card .rate { color: var(--soft); font-weight: 500; font-variant-numeric: tabular-nums; } body.dark .card .rate { color: var(--mute); }
 .card h3 { font: 500 30px/1.1 var(--serif); padding-right: 92px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; text-wrap: balance; }
-.feat .card h3 { font-size: 44px; }
 .card .sub { margin-top: 5px; font-size: 14px; color: var(--soft); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; transition: color .9s ease; }
 .card .nts { margin-top: 3px; font-size: 14px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .9s ease; }
 body.dark .card .nts { color: var(--mute); }
@@ -313,7 +309,6 @@ body.dark .card .sub { color: var(--mute); }
 .cell.trustcell { display: none; }
 .card .price small { font: inherit; }
 .card .add, .card .step { grid-area: 1 / 1; align-self: end; justify-self: end; position: relative; z-index: 2; margin: 0 14px 14px 0; box-shadow: 0 0 0 3px var(--p); }
-.feat .card .add, .feat .card .step { margin: 0 18px 18px 0; }
 .card .add { width: 50px; height: 50px; border-radius: 99px; border: 0; background: var(--on); color: var(--ivory); display: flex; align-items: center; justify-content: center; transition: background .3s ease, transform .3s ease; }
 .card .add:hover { background: var(--copper); color: #fff; transform: scale(1.06); }
 .card .add--txt { width: auto; padding: 0 18px 0 16px; gap: 6px; font-size: 15px; font-weight: 600; white-space: nowrap; }
@@ -323,7 +318,7 @@ body.dark .card .sub { color: var(--mute); }
 .card .step button:hover:not(:disabled) { background: rgba(246, 241, 233, .16); }
 .card .step button:disabled { opacity: .4; cursor: not-allowed; }
 .card .step span { min-width: 24px; text-align: center; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.cell:not(.feat):has(.step) .media { padding-bottom: 74px; }
+.cell:has(.step) .media { padding-bottom: 74px; }
 .card .top :focus-visible, .card .info :focus-visible { outline-color: #6B3820; }
 @media (hover: hover) and (pointer: fine) {
   :root:not([data-hover="off"]):not([data-motion="off"]) .card:hover .media > svg, :root:not([data-hover="off"]):not([data-motion="off"]) .card:hover .media > img { transform: translateY(-6px) scale(1.025); }
@@ -907,9 +902,6 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 @keyframes offer-down { to { transform: translateY(100%); } }
 
 /* ---------- phones ---------- */
-@media (max-width: 860px) {
-  .cell.feat { grid-row: auto; }
-}
 @media (max-width: 700px) {
   html { scroll-padding-top: 110px; }
   body:not([data-view="checkout"]) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
@@ -954,12 +946,12 @@ input[aria-invalid="true"] { border-color: var(--bad); }
   .pill, .fbar .fsort select { height: 44px; }
   .gw { padding: 16px 4% 0; }
   #grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 12px; }
-  .cell { min-height: 326px; } .cell.feat { grid-column: span 2; min-height: 440px; } .cell.ask { grid-column: span 2; min-height: 290px; }
+  .cell { min-height: 326px; } .cell.ask { grid-column: span 2; min-height: 290px; }
   .card { row-gap: 10px; }
-  .card .media { padding: 44px 12px 36px; } .feat .card .media { padding: 56px 20px 40px; }
+  .card .media { padding: 44px 12px 36px; }
   .card .top { left: 8px; right: 2px; top: 2px; gap: 4px; } .card .tag { font-size: 11.5px; }
-  .card .meta { min-height: 80px; } .feat .card .meta { min-height: 88px; }
-  .card h3 { font-size: 23px; padding-right: 0; } .feat .card h3 { font-size: 36px; }
+  .card .meta { min-height: 80px; }
+  .card h3 { font-size: 23px; padding-right: 0; }
   .card .kicker { font-size: 12.5px; } .card .sub { margin-top: 2px; font-size: 12.5px; } .card .nts { margin-top: 1px; font-size: 12.5px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   /* Each card ends in one row: price on the left, Add or Choose size on the right, clear of the bottle. Cards in a row
      end at the same height, so their prices line up. */
@@ -967,9 +959,7 @@ input[aria-invalid="true"] { border-color: var(--bad); }
   .card .price { grid-area: 3 / 1; align-self: center; justify-self: start; font-size: 16px; }
   .card .add, .card .step { grid-area: 3 / 1; align-self: center; justify-self: end; margin: 0; box-shadow: none; }
   .card .add { width: 44px; height: 44px; } .card .add--txt { width: auto; padding: 0 12px 0 10px; font-size: 13px; gap: 4px; } .card .step { --b: 44px; }
-  .feat .card .price { font-size: 18px; } .feat .card .add, .feat .card .step { margin: 0; }
   .card .price small { display: block; font-size: 12px; font-weight: 500; line-height: 1.1; color: var(--soft); } body.dark .card .price small { color: var(--mute); }
-  .feat .card .price small { display: inline; font-size: inherit; font-weight: inherit; color: inherit; }
   /* Off the panel, on the night shop: the champagne outline that marks actions on night. */
   body.dark .card .add, body.dark .card .step { background: transparent; border: 1px solid rgba(201, 176, 138, .7); color: var(--gold2); }
   body.dark .card .add:hover { background: var(--gold); border-color: var(--gold); color: var(--on); }
