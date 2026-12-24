@@ -101,8 +101,8 @@ In `/api/sections` each product also has `rating: { avg, count }` from approved 
 
 ## Managing the store from the admin panel (`/#admin`)
 
-Sign in with an admin account and press **Admin panel**: it sits in the header next to your name on a computer, and at the top of **Account** on a phone. Only admins see it. Anyone else who
-opens `/#admin` is sent back to the store, and the API refuses their requests. While the maintenance page is on, open `/#admin` to sign in.
+Sign in with an admin account and press **Admin panel**: it sits in the header next to your name on a computer, and at the top of **Account** on a phone. Only admins see it. **Sign out** is at the foot of the
+admin menu on a computer and in its top bar on a phone. Anyone else who opens `/#admin` is sent back to the store, and the API refuses their requests. While the maintenance page is on, open `/#admin` to sign in.
 
 - **Visitors**: how many visits came in the last 7, 30 or 90 days and where they stopped on the way to an order (looked at a perfume, bag, checkout,
   signed in, pressed Place order, ordered), where they came from and which perfumes they opened. The store counts this itself (migration `020`, tables

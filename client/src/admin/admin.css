@@ -31,6 +31,7 @@
 .adm-av { width: 30px; height: 30px; flex: none; border-radius: 99px; background: var(--a-copper); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; }
 .adm-back { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; border: 1px solid rgba(217, 180, 90, .22); border-radius: 12px; color: var(--a-side-ink); text-decoration: none; transition: background .2s, color .2s; }
 .adm-back:hover { background: rgba(255, 255, 255, .06); color: #fff; }
+.adm-out { width: 100%; background: none; text-align: left; }
 .adm-side *:focus-visible { outline-color: var(--a-gold2); }
 
 /* main column */
@@ -276,7 +277,7 @@
   .adm-side { position: sticky; top: 0; z-index: 30; height: auto; flex: none; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; }
   .adm-brand { padding: 0; border: 0; } .adm-mark { width: 26px; } .adm-brand b { font-size: 18px; } .adm-brand span span { font-size: 10px; }
   .adm-me { flex-direction: row; } .adm-who { display: none; }
-  .adm-back { min-height: 40px; padding: 0 12px; font-size: 13.5px; } .adm-back svg { display: none; }
+  .adm-me { gap: 8px; } .adm-back { min-height: 44px; padding: 0 12px; font-size: 13.5px; white-space: nowrap; } .adm .adm-out { width: auto; font-size: 13.5px; } .adm-back svg { display: none; }
   .adm-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; flex-direction: row; gap: 0; overflow-x: auto; scrollbar-width: none; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: var(--a-side); border-top: 1px solid rgba(217, 180, 90, .22); }
   .adm-nav::-webkit-scrollbar { display: none; }
   .adm-nav button { flex: 1 0 74px; flex-direction: column; justify-content: center; gap: 3px; min-height: 56px; padding: 0 4px; border-radius: 0; font-size: 11.5px; line-height: 1.15; text-align: center; white-space: nowrap; }
@@ -308,6 +309,8 @@
   .stock-table td:nth-child(n+4)::before { flex: 0 0 72px; content: "In stock"; font-size: 13px; color: var(--a-soft); } .stock-table td:nth-child(5)::before { content: "Add stock"; }
   .adm .stock-table td input[type=number] { flex: 1; width: 0 !important; min-width: 60px; }
 }
+/* narrow phones: Back to store keeps only its picture, so Sign out has room for its words */
+@media (max-width: 480px) { .adm-back:not(.adm-out) { padding: 0 12px; } .adm-back:not(.adm-out) span { display: none; } .adm-back:not(.adm-out) svg { display: block; } }
 @media (prefers-reduced-motion: reduce) { .adm-view, .om, .om-scrim, .picker-box { animation: none; } }
 .sd-body .pform-two { align-items: start; }
 

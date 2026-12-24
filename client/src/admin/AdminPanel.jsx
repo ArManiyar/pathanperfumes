@@ -5,7 +5,7 @@ import { imgUrl, onShopBackdrop } from "../lib/media.js";
 import { onBackdrop } from "./backdrop.js";
 import { WHATSAPP_NUMBER } from "../lib/catalog.js";
 import { pts } from "../lib/points.js";
-import { authFetch } from "../auth/session.js";
+import { authFetch, signOut } from "../auth/session.js";
 import { OfferPopup } from "../components/OfferPopup.jsx";
 import { Icon } from "../components/Icons.jsx";
 import { Mark } from "../components/Logo.jsx";
@@ -2066,6 +2066,9 @@ const NAV = [
 ];
 const PAGES = { orders: Orders, sales: Sales, visitors: Visitors, stock: Products, hero: HeroSlides, design: StoreDesign, sections: Sections, photos: Photos, coupons: Coupons, subscribers: Subscribers, reviews: Reviews };
 
+/** Goes to the home page, then signs out: done while the panel still shows, it would lead to the sign-in form instead. */
+const leaveAndSignOut = () => { window.addEventListener("hashchange", () => signOut(), { once: true }); window.location.hash = ""; };
+
 export default function AdminPanel({ user }) {
   const [tab, setTab] = useState("orders");
   const [toConfirm, setToConfirm] = useState(0);
@@ -2100,7 +2103,8 @@ export default function AdminPanel({ user }) {
         </nav>
         <div className="adm-me">
           <span className="adm-who"><span className="adm-av" aria-hidden="true">{(user.name || "A").trim()[0].toUpperCase()}</span>{user.name}</span>
-          <a className="adm-back" href="#"><Icon name="exit" size={18} /><span>Back to store</span></a>
+          <a className="adm-back" href="#" aria-label="Back to store"><Icon name="store" size={18} /><span>Back to store</span></a>
+          <button type="button" className="adm-back adm-out" onClick={leaveAndSignOut}><Icon name="exit" size={18} /><span>Sign out</span></button>
         </div>
       </aside>
       <main className="adm-main">
