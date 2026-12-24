@@ -82,6 +82,7 @@ export default function Checkout() {
 
   // A full pincode fills in the city and state (both stay editable).
   const [pin, setPin] = useState({ state: "idle", text: "" });
+  const filled = useRef(null); // the city and state the last pincode gave
   useEffect(() => {
     const code = form.pincode.trim();
     if (!/^[1-9]\d{5}$/.test(code)) { setPin({ state: "idle", text: "" }); return; }
@@ -90,8 +91,15 @@ export default function Checkout() {
     const fallback = "Could not look up this pincode. Please enter your city and state";
     fetch(`${API}/api/pincode/${code}`).catch(() => { throw new Error(fallback); })
       .then(async (res) => { const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error || fallback); return d; })
-      .then((d) => { if (!live) return; setForm((f) => ({ ...f, city: d.city, state: d.state })); setErrs((x) => ({ ...x, city: "", state: "" })); setPin({ state: "found", text: `${d.city}, ${d.state}` }); })
-      .catch((e) => { if (live) setPin({ state: "error", text: e.message }); });
+      .then((d) => { if (!live) return; filled.current = d; setForm((f) => ({ ...f, city: d.city, state: d.state })); setErrs((x) => ({ ...x, city: "", state: "" })); setPin({ state: "found", text: `${d.city}, ${d.state}` }); })
+      .catch((e) => {
+        if (!live) return;
+        // Don't leave the previous pincode's city and state beside this one; anything typed by hand stays.
+        const old = filled.current;
+        filled.current = null;
+        if (old) setForm((f) => (f.city === old.city && f.state === old.state ? { ...f, city: "", state: "" } : f));
+        setPin({ state: "error", text: e.message });
+      });
     return () => { live = false; };
   }, [form.pincode]);
 
@@ -259,8 +267,8 @@ export default function Checkout() {
                 <label htmlFor="co-line1">House, street and area<input required autoComplete="street-address" maxLength={300} placeholder="Flat 4B, Rose Apartments, MG Road" {...field("line1")} />{errOf("line1")}</label>
                 <div className="three">
                   <label htmlFor="co-pincode">Pincode
-                    <input required inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" autoComplete="postal-code"
-                      {...field("pincode", { describe: "co-pin-note", clean: (v) => v.replace(/\D/g, "") })} />
+                    <input required inputMode="numeric" pattern="[1-9][0-9]{5}" autoComplete="postal-code"
+                      {...field("pincode", { describe: "co-pin-note", clean: (v) => v.replace(/\D/g, "").slice(0, 6) })} />
                     {errOf("pincode")}
                   </label>
                   <label htmlFor="co-city">City<input required autoComplete="address-level2" maxLength={100} {...field("city")} />{errOf("city")}</label>
